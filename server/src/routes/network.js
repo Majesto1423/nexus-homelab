@@ -71,6 +71,8 @@ function summary(d) {
     limits: parseJson(d.limits, {}),
     port_watch: parseJson(d.port_watch, []),
     has_community: !!community,
+    // down because something in front of it is down: that one was reported, this one stayed quiet
+    behind: d.status === 'down' ? parseJson(state, {}).outage?.behind || null : null,
     // ink and paper change slowly, so the last values are worth showing while the printer is off
     printer: d.monitor === 'snmp' && info?.printer ? { ...info.printer, ts: parseJson(portsJson, {}).ts ?? null } : null,
     // values of a device that stopped answering SNMP would be out of date

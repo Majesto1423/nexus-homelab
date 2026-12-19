@@ -144,6 +144,8 @@ function checkPrinter(d, state, p, now, send, settings) {
   }
 }
 
+const watchesDown = (d, settings) => d.notify !== 0 && !d.may_be_off && settings.deviceDown !== false;
+
 // `r`: { status, sample, ports, printer, rebooted, uptime, snmpFailed }; returns the new state for the database
 export function evaluate(d, r, now = Date.now()) {
   const state = parseJson(d.alert_state, {});
@@ -164,10 +166,17 @@ export function evaluate(d, r, now = Date.now()) {
   // a device that may be switched off comes and goes without a word
   const calm = !!d.may_be_off;
   const known = d.status && d.status !== 'unknown';
-  const down = on && !calm && settings.deviceDown !== false && known && r.status !== d.status;
-  if (down && r.status === 'down') push('error', ' ist nicht erreichbar');
-  const back = down && d.status === 'down';
-  if (back) push('ok', ` ist wieder erreichbar${rebooted ? ' (wurde neu gestartet)' : ''}`);
+  // "ist nicht erreichbar" is decided after the round by reportOutages: a device behind another one that is down
+  // stays quiet. The first check of a device reports nothing.
+  if (r.status === 'down' && d.status !== 'down') {
+    state.outage = known && watchesDown(d, settings) ? { since: now } : { since: now, quiet: 1 };
+  }
+  const back = d.status === 'down' && r.status !== 'down';
+  // outages from before reportOutages existed were reported right away
+  if (back && (state.outage ? state.outage.sent : true) && watchesDown(d, settings)) {
+    push('ok', ` ist wieder erreichbar${rebooted ? ' (wurde neu gestartet)' : ''}`);
+  }
+  if (back) delete state.outage;
   if (rebooted && !back && on && !calm && settings.deviceEvents !== false) push('warning', ' wurde neu gestartet');
 
   if (r.status === 'down') delete state.snmpSince;
@@ -185,4 +194,122 @@ export function evaluate(d, r, now = Date.now()) {
   checkPorts(d, state, r.ports, now, sendEvent);
   checkPrinter(d, state, r.printer, now, sendLimit, settings);
   return state;
+}
+
+// ---------- Outages behind outages ----------
+
+// When a switch dies, everything plugged into it stops answering as well; only the switch is worth a message.
+// How things are connected comes from the network plan. A device that is down borders on something the portal
+// still reaches: then it is the cause and is reported. Everything cut off behind it stays quiet.
+//
+// `links`: [{ a, b }] of the plan. `states`: key -> 'up' (the portal reaches it), 'down', 'suspect' (answered before,
+// missed its last check: may be about to go down) or 'open' (not watched: passes on what reaches it; so is any key
+// that is not listed). `ask`: the keys to decide. Returns key -> { cause: true } | { behind: [keys] } | { wait: true }.
+export function outageCauses(links, states, ask) {
+  const near = new Map();
+  const join = (a, b) => { if (!near.has(a)) near.set(a, new Set()); near.get(a).add(b); };
+  for (const { a, b } of links) if (a && b && a !== b) { join(a, b); join(b, a); }
+  const neighbours = (k) => near.get(k) || new Set();
+  const state = (k) => states.get(k) || 'open';
+  const spread = (start, pass) => {
+    const hops = new Map(start.map((k) => [k, 0]));
+    const queue = [...start];
+    for (let i = 0; i < queue.length; i++) {
+      for (const n of neighbours(queue[i])) {
+        if (!hops.has(n) && pass(n)) { hops.set(n, hops.get(queue[i]) + 1); queue.push(n); }
+      }
+    }
+    return hops;
+  };
+
+  // what the portal reaches: everything that answers, and what is not watched but hangs on it
+  const reached = spread([...states].filter(([, s]) => s === 'up').map(([k]) => k), (k) => state(k) === 'open');
+  const touches = (k) => [...neighbours(k)].some((n) => reached.has(n));
+  let fromInternet = null;
+
+  const out = new Map();
+  for (const key of ask) {
+    if (!neighbours(key).size || touches(key)) { out.set(key, { cause: true }); continue; }
+    // the part around it that is cut off, and where that part borders on what still answers
+    const region = [...spread([key], (k) => !reached.has(k)).keys()];
+    let gates = region.filter(touches);
+    if (!gates.length) {
+      // nothing around it answers (the portal itself may be cut off): what is nearest to the internet goes first
+      fromInternet ||= spread(['inet'], () => true);
+      const watched = region.filter((k) => k !== 'inet' && state(k) !== 'open' && fromInternet.has(k));
+      const nearest = Math.min(...watched.map((k) => fromInternet.get(k)));
+      gates = watched.filter((k) => fromInternet.get(k) === nearest);
+      if (!gates.length || gates.includes(key)) { out.set(key, { cause: true }); continue; }
+    }
+    out.set(key, gates.some((g) => state(g) === 'suspect') ? { wait: true } : { behind: gates });
+  }
+  return out;
+}
+
+const MAX_WAIT = 5 * 60000; // longest wait for a device in front of it that might be about to go down
+
+function deviceState(d, now, missed) {
+  if (d.monitor !== 'ping' && d.monitor !== 'snmp') return 'open';
+  // inside its maintenance window it is not checked: what is behind it may be gone with it
+  if (d.status === 'down' || inMaintenance(d, now)) return 'down';
+  if (d.status === 'up' || d.status === 'warn') return missed(d.id) ? 'suspect' : 'up';
+  return 'open';
+}
+
+// After every round of checks: report the outages that are their own cause. `rows`: all of net_devices. `plan`:
+// { nodes, links } of the network plan, or null if it could not be built (then every outage is reported).
+// `missed(id)`: the device answered before but not at its last check. Returns the changed alert states by id.
+export function reportOutages(rows, plan, { now = Date.now(), missed = () => false } = {}) {
+  const settings = alertSettings();
+  const devices = new Map(rows.map((d) => [`dev:${d.id}`, d]));
+  const labels = new Map((plan?.nodes || []).map((n) => [n.key, n.label]));
+  const nameOf = (key) => { const d = devices.get(key); return d ? d.hostname || d.ip : labels.get(key) || key; };
+  const changed = new Map();
+  const open = new Map();
+  for (const [key, d] of devices) {
+    if (d.status !== 'down' || inMaintenance(d, now)) continue;
+    const state = parseJson(d.alert_state, {});
+    const o = state.outage;
+    if (!o || o.sent || o.quiet) continue;
+    // notifications switched off in the meantime
+    if (!watchesDown(d, settings)) { o.quiet = 1; changed.set(d.id, state); continue; }
+    open.set(key, { d, state, o });
+  }
+  if (!open.size) return changed;
+
+  const states = new Map();
+  for (const n of plan?.nodes || []) {
+    if (n.key === 'inet') states.set(n.key, n.status === 'up' || n.status === 'warn' ? 'up' : 'open');
+    // a Proxmox node that is offline takes its guests with it; the Proxmox check reports the node
+    else if (n.type !== 'device' && n.pve && !n.pve.online) states.set(n.key, 'down');
+  }
+  for (const [key, d] of devices) states.set(key, deviceState(d, now, missed));
+  const decided = plan ? outageCauses(plan.links, states, [...open.keys()]) : new Map();
+  const behind = (key) => [...open.keys()].filter((k) => decided.get(k)?.behind?.includes(key)).map(nameOf);
+
+  for (const [key, { d, state, o }] of open) {
+    changed.set(d.id, state);
+    let r = decided.get(key) || { cause: true };
+    if (r.wait) {
+      o.waitSince ||= now;
+      if (now - o.waitSince < MAX_WAIT) continue;
+      r = { cause: true };
+    }
+    delete o.waitSince;
+    if (r.behind) {
+      o.behind = r.behind.map((k) => ({ key: k, name: nameOf(k) }));
+      delete o.released;
+    } else if (o.behind) {
+      // what it was behind answers again: its last check may have been just before that, so the next one decides
+      delete o.behind;
+      o.released = now;
+    } else if (!o.released || d.last_check > o.released) {
+      const also = behind(key);
+      const list = also.length > 4 ? `${also.slice(0, 3).join(', ')} und ${also.length - 3} weitere` : also.join(', ');
+      alert('error', 'Netzwerk', `"${nameOf(key)}" ist nicht erreichbar${list ? ` (dahinter ebenfalls: ${list})` : ''}`, `netdevice:${d.id}`);
+      o.sent = 1;
+      delete o.released;
+    }
+  }
+  return changed;
 }

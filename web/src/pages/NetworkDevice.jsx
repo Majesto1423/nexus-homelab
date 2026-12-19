@@ -210,6 +210,21 @@ export default function NetworkDevice() {
 
       {d.in_maintenance && <div className="info-box svc-banner warn"><Wrench size={16} /> Wartungsfenster bis {whenText(d.in_maintenance.end)}: keine automatische Prüfung, keine Meldungen.</div>}
       {!d.in_maintenance && state === 'down' && <div className="error-box svc-banner"><AlertTriangle size={16} /> Nicht erreichbar{d.last_change ? ` seit ${dateTime(d.last_change)}` : ''}. {d.last_error}</div>}
+      {!d.in_maintenance && state === 'down' && d.behind?.length > 0 && (
+        <div className="info-box svc-banner">
+          <CircleHelp size={16} />
+          <span>
+            Liegt hinter{' '}
+            {d.behind.map((b, i) => (
+              <Fragment key={b.key}>
+                {i > 0 && (i === d.behind.length - 1 ? ' und ' : ', ')}
+                {/^dev:\d+$/.test(b.key) ? <Link to={`/network/${b.key.slice(4)}`}>{b.name}</Link> : b.name}
+              </Fragment>
+            ))}
+            {d.behind.length > 1 ? ', die' : ', das'} ebenfalls nicht erreichbar {d.behind.length > 1 ? 'sind' : 'ist'}. Deshalb kam für dieses Gerät keine eigene Meldung.
+          </span>
+        </div>
+      )}
       {!d.in_maintenance && d.status === 'warn' && <div className="info-box svc-banner warn"><AlertTriangle size={16} /> Das Gerät ist erreichbar, liefert aber keine Messwerte. {d.last_error}</div>}
 
       {!on ? (

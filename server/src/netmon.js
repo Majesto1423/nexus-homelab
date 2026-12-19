@@ -2,11 +2,16 @@ import { db } from './db.js';
 import { HttpError } from './util.js';
 import { pingOnce } from './monitor.js';
 import { inMaintenance } from './maintenance.js';
-import { moduleJob } from './modules.js';
+import { moduleJob, moduleOn } from './modules.js';
 import { accessOf, pollSnmp, probeSnmp, snmpError } from './snmp.js';
 import { recordMetric } from './nethistory.js';
-import { evaluate, parseJson } from './netalerts.js';
+import { evaluate, parseJson, reportOutages } from './netalerts.js';
 import { reverse, startNeighbors } from './netneigh.js';
+import { buildPlan } from './netplan.js';
+import { unifiPlan } from './unifi.js';
+import { wanSummary } from './wan.js';
+import { pveOverview } from './graph.js';
+import { isConfigured as pveConfigured } from './proxmox.js';
 
 // ---------- Device checks ----------
 
@@ -113,9 +118,48 @@ export async function checkAllNetDevices() {
     const now = Date.now();
     const list = db.prepare("SELECT id, maintenance FROM net_devices WHERE monitor IN ('ping', 'snmp')").all().filter((d) => !inMaintenance(d, now));
     await pool(list, 16, checkNetDevice);
+    await reportRound();
   } finally {
     checking = false;
   }
+}
+
+// ---------- Outages behind outages ----------
+
+// The plan as it was when every source answered. When the router goes down, the UniFi controller on it may go with
+// it, and its links are needed most just then.
+let known = { links: [], pve: [] };
+
+async function outagePlan() {
+  const { unifi, ...extra } = await unifiPlan();
+  const plan = await buildPlan({ wan: wanSummary(), ...extra });
+  const links = plan.links.map(({ a, b }) => ({ a, b }));
+  const pveLost = pveConfigured() && moduleOn('proxmox') && !(await pveOverview());
+  if (!unifi?.error && !pveLost) {
+    known = { links, pve: plan.nodes.filter((n) => n.pve && n.type !== 'device').map(({ key, label }) => ({ key, label })) };
+    return { nodes: plan.nodes, links };
+  }
+  // a Proxmox node that no longer answers counts as down, together with its guests
+  const here = new Set(plan.nodes.map((n) => n.key));
+  const lost = pveLost ? known.pve.filter((n) => !here.has(n.key)).map((n) => ({ ...n, type: 'node', pve: { online: false } })) : [];
+  return { nodes: [...plan.nodes, ...lost], links: [...links, ...known.links] };
+}
+
+// after a round: decide about the devices that went down (netalerts.js reportOutages)
+async function reportRound() {
+  const undecided = db.prepare("SELECT alert_state FROM net_devices WHERE status = 'down'").all()
+    .some((d) => { const o = parseJson(d.alert_state, {}).outage; return o && !o.sent && !o.quiet; });
+  if (!undecided) return;
+  let plan = null;
+  try {
+    plan = await outagePlan();
+  } catch (e) {
+    console.error('Netzwerk: Netzplan für Ausfälle:', e.message);
+  }
+  // synchronous from here on, so no check writes in between
+  const changed = reportOutages(db.prepare('SELECT * FROM net_devices').all(), plan, { missed: (id) => (failures.get(id) || 0) > 0 });
+  const update = db.prepare('UPDATE net_devices SET alert_state = ? WHERE id = ?');
+  for (const [id, state] of changed) update.run(JSON.stringify(state), id);
 }
 
 export function startNetMonitor() {
