@@ -2,6 +2,15 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 1.9.0 – 21.12.2026
+
+- Dashboard: Mehrere Unter-Dashboards als Reiter, z. B. Übersicht, Alltag, Medien und Homelab. Reiter lassen sich im Bearbeiten-Modus anlegen, umbenennen, verschieben und löschen; jeder hat eigene Module.
+- Dashboard: Die Module liegen auf einem Raster mit 24 Spalten. Unter „Anpassen“ zieht man sie an eine andere Stelle und an der Ecke oder den Kanten auf jede Größe. Mit der Tastatur geht es auch: Pfeiltasten verschieben, Umschalt und Pfeiltasten ändern die Größe.
+- Dashboard: Jede Reihe geht über die ganze Breite. Wird ein Modul breiter oder schmaler, passen sich die Nachbarn an. Das Dashboard nutzt die ganze Bildschirmbreite, auch auf breiten Monitoren.
+- Dashboard: Neue Kennzahl-Module für Dienste, VMs und Container, CPU-Last, Arbeitsspeicher, Speicherbelegung und Netzwerkgeräte. Je nach Größe zeigen sie eine Messuhr, eine Zahl mit Verlauf der letzten Stunde oder ein Feld je Dienst, Gast oder Gerät.
+- Dashboard: Meldungen erscheinen als Ereignisliste mit Uhrzeit. Das Wetter zeigt in flachen Kacheln die Vorhersage neben dem aktuellen Wetter. Am Handy stehen die Module untereinander, Kennzahlen zu zweit nebeneinander.
+- Bestehende Dashboards: Eigene Gruppen werden zu Unter-Dashboards, dazu kommt vorne eine neue Übersicht. Gespeichert wird im neuen Format erst, wenn man das Dashboard anpasst und speichert.
+
 ## 1.8.3 – 21.12.2026
 
 - Netzwerk: Unter Einstellungen → UniFi lassen sich mehrere Controller eintragen, jeder mit eigenem Namen, z. B. für Zuhause und das Netz der Eltern. Jeder Controller bekommt einen eigenen Netzplan mit seinem Namen.
