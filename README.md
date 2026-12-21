@@ -196,10 +196,12 @@ Im Modul Netzwerk dokumentierst und überwachst du deine Geräte, Subnetze und V
 Mit einem UniFi-Controller (Dream Machine, Cloud Gateway, Cloud Key oder selbst betrieben) zeigt der Netzplan, wer an welchem Switch-Port und Access Point hängt, und „Neu im Netz“ übernimmt die Namen der Clients. Nexus liest nur und ändert nichts am Controller.
 
 1. In **UniFi Network** in der linken Seitenleiste *Integrationen* öffnen und einen API-Schlüssel erstellen (UniFi Network 9 oder neuer). Ein Schlüssel aus dem Site Manager (unifi.ui.com) funktioniert nicht.
-2. In Nexus unter *Einstellungen → UniFi* die Adresse des Controllers (z. B. `https://192.168.1.1`) und den Schlüssel eintragen.
+2. In Nexus unter *Einstellungen → UniFi* einen Namen (z. B. „Zuhause“), die Adresse des Controllers (z. B. `https://192.168.1.1`) und den Schlüssel eintragen.
 3. „TLS-Zertifikat prüfen“ bei selbstsigniertem Zertifikat ausgeschaltet lassen, *Verbindung testen* und speichern.
 
 Nimmt der Controller den Schlüssel nur über die neue offizielle Schnittstelle an, sieht Nexus, an welchem Gerät ein Client hängt, aber nicht an welchem Port.
+
+Es lassen sich mehrere Controller eintragen (*UniFi-Anbindung hinzufügen*), z. B. für das Netz der Eltern oder des Büros. Jeder bekommt einen eigenen Netzplan mit seinem Namen. Weitere Netzpläne ohne UniFi legst du unter *Netzwerk → Netzplan → + Netzplan* an. Ein Gerät landet im Plan, der an ihm eingestellt ist, sonst in dem seines UniFi-Controllers, seines Subnetzes oder dessen, womit es verbunden ist. Unter *Alle* stehen die Pläne nebeneinander und lassen sich mit einer Verbindung der Art „VPN“ verbinden.
 
 ### Wake-on-LAN
 

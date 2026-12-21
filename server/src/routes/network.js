@@ -9,9 +9,11 @@ import { RANGES, dayOverview, metricSeries, trafficSeries, uptimeOf } from '../n
 import { limitOf, parseJson } from '../netalerts.js';
 import { ignoreNeighbors, listNeighbors, neighborSources, neighborStatus, scanNeighbors } from '../netneigh.js';
 import { maintenanceInfo, normalizeWindows } from '../maintenance.js';
-import { buildPlan, dropLinksOf, linkValues, rackLive, savePositions } from '../netplan.js';
+import { buildPlan, dropLinksOf, linkValues, planView, rackLive, savePositions } from '../netplan.js';
+import { createPlan, deletePlan, planById, planList, updatePlan } from '../netplans.js';
+import { isAdmin } from '../access.js';
 import { DNS_TYPES, dnsLookup, tcpTest, traceroute, wake } from '../nettools.js';
-import { unifiPlan } from '../unifi.js';
+import { forgetController, unifiPlan } from '../unifi.js';
 import { startUnifiImport, unifiImportList, unifiImportReady, unifiImportStatus } from '../unifiimport.js';
 import { checkAddress, freeAddresses, subnetAddresses } from '../ipam.js';
 import { WAN_RANGES, checkWan, runSpeedTest, saveWanSettings, wanOverview, wanSeries, wanSummary } from '../wan.js';
@@ -21,7 +23,7 @@ export const networkRouter = express.Router();
 // ---------- Devices ----------
 
 const FIELDS = [
-  'hostname', 'ip', 'mac', 'vlan', 'kind', 'ports', 'location', 'notes', 'inventory_id', 'switch_device', 'switch_port',
+  'hostname', 'ip', 'mac', 'vlan', 'kind', 'ports', 'location', 'notes', 'inventory_id', 'switch_device', 'switch_port', 'plan_id',
   'monitor', 'snmp_profile', 'snmp_community', 'snmp_version', 'notify', 'may_be_off', 'limits', 'maintenance',
 ];
 const MONITORS = ['none', 'ping', 'snmp'];
@@ -30,6 +32,13 @@ const LIMITS = { cpu: 100, mem: 100, temp: 120, toner: 100 };
 const FRESH = { status: 'unknown', latency: null, last_error: null, last_change: null, alert_state: null };
 const PHYSICAL = new Set([6, 62, 117, 71]);
 
+// the network plan set by hand; empty = found out by the plan
+function checkPlan(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (!planById(value)) throw new HttpError(400, 'Diesen Netzplan gibt es nicht mehr');
+  return Number(value);
+}
+
 function validate(v, id) {
   validateSwitchPort(v, id);
   const current = id ? db.prepare('SELECT * FROM net_devices WHERE id = ?').get(id) : null;
@@ -37,6 +46,7 @@ function validate(v, id) {
   if ((!id || 'hostname' in v) && !v.hostname) throw new HttpError(400, 'Bitte einen Hostnamen angeben');
   if ('monitor' in v && v.monitor !== null && !MONITORS.includes(v.monitor)) throw new HttpError(400, 'Ungültige Überwachungsart');
   if (v.snmp_version && !['1', '2c'].includes(String(v.snmp_version))) throw new HttpError(400, 'Ungültige SNMP-Version');
+  if ('plan_id' in v) v.plan_id = checkPlan(v.plan_id);
   if (v.snmp_profile) {
     v.snmp_profile = Number(v.snmp_profile);
     if (!db.prepare('SELECT 1 FROM snmp_profiles WHERE id = ?').get(v.snmp_profile)) throw new HttpError(400, 'Diesen SNMP-Zugang gibt es nicht mehr');
@@ -161,7 +171,7 @@ networkRouter.delete('/net-devices/:id', (req, res) => {
 });
 
 // several devices at once: delete them, check them now, or give them all the same values
-const BULK_FIELDS = ['kind', 'location', 'monitor', 'snmp_profile', 'notify', 'may_be_off'];
+const BULK_FIELDS = ['kind', 'location', 'monitor', 'snmp_profile', 'notify', 'may_be_off', 'plan_id'];
 
 networkRouter.post('/net-devices/bulk', (req, res) => {
   const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number))].filter((n) => Number.isInteger(n) && n > 0);
@@ -375,10 +385,25 @@ networkRouter.get('/subnets/:id/addresses', ah(async (req, res) => {
 
 // ---------- Network plan ----------
 
+// ?plan=<id> one plan, ?plan=all (or nothing) all of them
 networkRouter.get('/net-plan', ah(async (req, res) => {
   const { unifi, ...extra } = await unifiPlan();
-  res.json({ ...await buildPlan({ wan: wanSummary(), ...extra }), unifi: unifi || null });
+  res.json({ ...planView(await buildPlan({ wan: wanSummary(), ...extra }), req.query.plan ?? 'all'), unifi: unifi || null });
 }));
+
+networkRouter.get('/net-plans', (req, res) => res.json(planList()));
+// what the browser may know of a plan (not the controller's key)
+const shown = ({ id, name, main, unifi }) => ({ id, name, main, unifi: !!unifi });
+networkRouter.post('/net-plans', (req, res) => res.json(shown(createPlan(req.body || {}))));
+networkRouter.put('/net-plans/:id', (req, res) => res.json(shown(updatePlan(req.params.id, req.body || {}))));
+networkRouter.delete('/net-plans/:id', (req, res) => {
+  const p = planById(req.params.id);
+  // the plan of a controller takes its connection with it, which is an admin's business
+  if (p?.unifi && !isAdmin()) throw new HttpError(403, 'Der Netzplan einer UniFi-Anbindung kann nur von einem Admin gelöscht werden');
+  deletePlan(req.params.id);
+  forgetController(req.params.id);
+  res.json(planList());
+});
 
 networkRouter.put('/net-plan/positions', (req, res) => res.json({ pos: savePositions(req.body) }));
 

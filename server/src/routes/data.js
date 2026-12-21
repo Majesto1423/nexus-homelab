@@ -7,6 +7,7 @@ import { maintenanceInfo, normalizeWindows, inMaintenance } from '../maintenance
 import { serviceNodeWindow } from '../pvemaint.js';
 import { modulesOff } from '../modules.js';
 import { dropLinksOf } from '../netplan.js';
+import { planById } from '../netplans.js';
 import { intToIp, parseCidr, parseRange } from '../ipam.js';
 
 export const dataRouter = express.Router();
@@ -140,7 +141,7 @@ crud('/inventory', 'inventory',
     },
   });
 
-crud('/subnets', 'subnets', ['name', 'cidr', 'vlan', 'gateway', 'dns', 'dhcp_range', 'notes'], {
+crud('/subnets', 'subnets', ['name', 'cidr', 'vlan', 'gateway', 'dns', 'dhcp_range', 'notes', 'plan_id'], {
   orderBy: 'vlan, name',
   required: ['name', 'cidr'],
   validate: (v) => {
@@ -151,6 +152,11 @@ crud('/subnets', 'subnets', ['name', 'cidr', 'vlan', 'gateway', 'dns', 'dhcp_ran
     }
     if (v.vlan !== undefined && v.vlan !== null && (!Number.isInteger(Number(v.vlan)) || v.vlan < 0 || v.vlan > 4094)) throw new HttpError(400, 'Die VLAN-ID liegt zwischen 0 und 4094');
     if (v.dhcp_range && !parseRange(v.dhcp_range)) throw new HttpError(400, 'Den DHCP-Bereich bitte so angeben: 192.168.1.100 – 192.168.1.200');
+    if ('plan_id' in v) {
+      if (v.plan_id === '' || v.plan_id === undefined) v.plan_id = null;
+      if (v.plan_id !== null && !planById(v.plan_id)) throw new HttpError(400, 'Diesen Netzplan gibt es nicht mehr');
+      if (v.plan_id !== null) v.plan_id = Number(v.plan_id);
+    }
   },
 });
 

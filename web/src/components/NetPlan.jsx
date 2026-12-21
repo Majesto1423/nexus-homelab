@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  BatteryCharging, Boxes, Cable, CircleHelp, Download, Eye, EyeOff, ExternalLink, Globe, Maximize2, Minus, Pencil, Plus, Power, RotateCcw, Search, Trash2, X,
+  BatteryCharging, Boxes, Cable, CircleHelp, Download, Eye, EyeOff, ExternalLink, Globe, Maximize2, Minus, Pencil, Plus, Power, RotateCcw, Router, Search, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { canEdit } from '../access.js';
@@ -14,13 +14,20 @@ import { KIND_ICONS } from './NetDevices.jsx';
 import { bits, speed } from './NetMonitor.jsx';
 import { wakeDevice } from './NetTools.jsx';
 
-export const LINK_KINDS = [['cable', 'Kabel'], ['fiber', 'Glasfaser'], ['wifi', 'WLAN'], ['virtual', 'Virtuell'], ['wan', 'Internet']];
+export const LINK_KINDS = [['cable', 'Kabel'], ['fiber', 'Glasfaser'], ['wifi', 'WLAN'], ['virtual', 'Virtuell'], ['wan', 'Internet'], ['vpn', 'VPN']];
 const KIND_TEXT = Object.fromEntries(LINK_KINDS);
 const SOURCE_TEXT = { manual: 'selbst gezogen', rack: 'aus dem Serverschrank', proxmox: 'aus Proxmox', unifi: 'aus UniFi', auto: 'automatisch' };
 const STATE_TEXT = { up: 'online', down: 'offline', warn: 'gestört', off: 'ausgeschaltet', unknown: 'wird geprüft', none: 'nicht überwacht' };
 // marks for VLANs and subnets; mid tones that read on light and dark ground
 const COLORS = ['#3a78c2', '#2e9468', '#c27a2c', '#9257b0', '#c4483f', '#5f7f99', '#a88f12', '#1f9aa0', '#b0507e', '#6d8f3a'];
 const STORE = 'hl-netplan';
+// the plan last looked at: an id, 'all', or 'main' (the server answers with the main plan)
+const PLAN_STORE = 'hl-netplan-plan';
+const readPlan = () => localStorage.getItem(PLAN_STORE) || 'main';
+// how a node came into its plan
+const PLAN_BY = { fixed: 'am Gerät festgelegt', unifi: 'laut UniFi', subnet: 'über das Subnetz', link: 'über seine Verbindungen', main: 'Hauptnetz' };
+// the kind a new connection starts with
+const kindFor = (a, b) => (a?.type === 'guest' || b?.type === 'guest' ? 'virtual' : a && b && a.plan !== b.plan ? 'vpn' : 'cable');
 const ICONS = { ...KIND_ICONS, Internet: Globe, Patchfeld: Cable, USV: BatteryCharging };
 const iconOf = (n) => ICONS[n.kind] || CircleHelp;
 const SNAP = 4;
@@ -74,7 +81,7 @@ function NodeBox({ n, p, sub, mark, dot, services, selected, dim, handle, fonts 
   const Icon = iconOf(n);
   const textW = W - 42 - (dot ? 24 : 12);
   return (
-    <g className={`np-node s-${n.status || 'none'} ${selected ? 'sel' : ''} ${dim ? 'dim' : ''} t-${n.type}`} transform={`translate(${p.x} ${p.y})`} data-node={n.key}>
+    <g className={`np-node s-${n.status || 'none'} ${selected ? 'sel' : ''} ${dim ? 'dim' : ''} t-${n.type} ${n.foreign ? 'foreign' : ''}`} transform={`translate(${p.x} ${p.y})`} data-node={n.key}>
       <rect className="np-box" width={W} height={H} />
       <Icon x={12} y={16} width={20} height={20} strokeWidth={1.75} className="np-icon" />
       <text x={42} y={22} className="np-name">{fitText(n.label, textW, fonts.name)}</text>
@@ -156,7 +163,58 @@ function LinkForm({ form, nodes, racks, onClose, onSaved }) {
   );
 }
 
-function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChanged, onAddDevice, editable, posMoved, onResetPos, vlanText }) {
+// a plan made by hand, or the name of a controller's plan; `plan` null = a new one
+function PlanForm({ plan, count, onClose, onSaved }) {
+  const [v, setV] = useState({ name: plan?.name || '', main: !!plan?.main });
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e?.preventDefault();
+    setBusy(true);
+    try {
+      const r = plan
+        ? await api.put(`/api/net-plans/${plan.id}`, { name: v.name, ...(v.main && !plan.main ? { main: true } : {}) })
+        : await api.post('/api/net-plans', v);
+      onSaved(r.id);
+    } catch (err) {
+      toast(err.message, true);
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    const what = plan.unifi ? ' Die UniFi-Anbindung wird mit entfernt.' : '';
+    if (!window.confirm(`Netzplan „${plan.name}“ löschen?${what} Die Geräte bleiben erhalten und landen in einem anderen Netzplan.`)) return;
+    try {
+      await api.del(`/api/net-plans/${plan.id}`);
+      onSaved(null);
+    } catch (err) { toast(err.message, true); }
+  };
+  return (
+    <Modal title={plan ? 'Netzplan bearbeiten' : 'Neuer Netzplan'} onClose={onClose}
+      footer={(
+        <>
+          {plan && count > 1 && <button className="btn danger" onClick={remove}><Trash2 size={15} /> Löschen</button>}
+          <div className="spacer" />
+          <button className="btn" onClick={onClose}>Abbrechen</button>
+          <button className="btn primary" onClick={save} disabled={busy || !v.name.trim()}>Speichern</button>
+        </>
+      )}>
+      <form className="form-grid" onSubmit={save} autoComplete="off">
+        <Field field={{ key: 'name', label: 'Name', placeholder: 'z. B. Eltern, Büro, Gartenhaus', full: true }} value={v.name} onChange={(k, x) => setV((s) => ({ ...s, [k]: x }))} />
+        <label className="check full">
+          <input type="checkbox" checked={v.main} disabled={plan?.main} onChange={(e) => setV((s) => ({ ...s, main: e.target.checked }))} /> Hier läuft Nexus (Hauptnetz)
+        </label>
+        <p className="full faint np-form-hint">
+          {plan?.unifi ? 'Der Name gilt auch für die UniFi-Anbindung (Einstellungen → UniFi). ' : ''}
+          Geräte kommen über UniFi, ihr Subnetz (unter „Subnetze & VLANs“), eine Verbindung zu etwas aus dem Plan oder das Feld „Netzplan“ am Gerät in einen Plan.
+          Was nirgends hingehört, landet im Hauptnetz; dort zeigt das Internet auch die Prüfung von Nexus.
+        </p>
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  );
+}
+
+function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChanged, onAddDevice, editable, posMoved, onResetPos, vlanText, onPlan }) {
   const n = sel.type === 'node' ? byKey.get(sel.key) : null;
   const link = sel.type === 'link' ? links.find((l) => l.id === sel.key) : null;
   const [waking, setWaking] = useState(null);
@@ -241,6 +299,13 @@ function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChang
     ['Ursache', n.wan?.reason],
     ['Proxmox', n.pve ? `Node ${n.pve.node}${n.pve.online ? '' : ' (offline)'}` : n.guest ? `${n.guest.type === 'qemu' ? 'VM' : 'Container'} ${n.guest.vmid} auf ${n.guest.node}` : null],
     ['UniFi', n.unifi && [n.unifi.model, n.unifi.essid, n.unifi.signal != null && `${n.unifi.signal} dBm`].filter(Boolean).join(' · ')],
+    // in the view of all plans, and for the far end of a line into another plan
+    ['Netzplan', (data.plan === 'all' || n.foreign) && data.plans.length > 1 && (
+      <>
+        <button className="np-ref" onClick={() => onPlan?.(n.plan)}>{data.plans.find((p) => p.id === n.plan)?.name}</button>
+        {n.type !== 'inet' && PLAN_BY[n.planBy] && <span className="faint"> · {PLAN_BY[n.planBy]}</span>}
+      </>
+    )],
     ['Öffentliche IP', n.type === 'inet' && n.ip && <span className="mono">{n.ip}</span>],
   ].filter(([, x]) => x !== null && x !== undefined && x !== false && x !== '');
   if (n.type === 'inet') facts.splice(0, 1);
@@ -281,7 +346,7 @@ function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChang
             </div>
           );
         })}
-        {editable && <button className="btn sm" onClick={() => onLinkForm({ a: n.key, b: '', kind: n.type === 'guest' ? 'virtual' : 'cable' })}><Plus size={14} /> Verbindung</button>}
+        {editable && <button className="btn sm" onClick={() => onLinkForm({ a: n.key, b: '', kind: kindFor(n, null) })}><Plus size={14} /> Verbindung</button>}
       </div>
       {editable && hidden.length > 0 && (
         <div className="np-sec">
@@ -314,8 +379,12 @@ function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChang
 
 // `mini`: the whole plan, fitted to its box, without tools (dashboard). `explore` (with mini, the enlarged
 // dashboard module): still read-only, but it can be moved and zoomed and a click shows the device.
-export default function NetPlan({ mini = false, explore = false, subnets = [], version = 0, onAddDevice }) {
+export default function NetPlan({ mini = false, explore = false, subnets = [], version = 0, onAddDevice, onPlans }) {
   const [data, setData] = useState(null);
+  const [want, setWant] = useState(readPlan);
+  const wantRef = useRef(want);
+  wantRef.current = want;
+  const [planForm, setPlanForm] = useState(null);
   const [error, setError] = useState('');
   const [opts, setOpts] = useState(() => ({ color: 'status', vms: true, services: true, clients: false, ...readOpts() }));
   const [sel, setSel] = useState(null);
@@ -334,8 +403,25 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
   const gesture = useRef(null);
   const pointers = useRef(new Map());
 
-  const load = () => api.get('/api/net-plan').then((d) => { setData(d); setError(''); }).catch((e) => setError(e.message));
-  usePoll(load, 30000, [version]);
+  const load = () => {
+    const asked = want;
+    return api.get(`/api/net-plan?plan=${encodeURIComponent(asked)}`).then((d) => {
+      // switched to another plan meanwhile
+      if (wantRef.current !== asked) return;
+      setData(d);
+      setError('');
+    }).catch((e) => setError(e.message));
+  };
+  usePoll(load, 30000, [version, want]);
+  const choosePlan = (id) => {
+    const v = String(id);
+    localStorage.setItem(PLAN_STORE, v);
+    setSel(null);
+    setQuery('');
+    setWant(v);
+  };
+  const plansJson = JSON.stringify(data?.plans || null);
+  useEffect(() => { if (data?.plans) onPlans?.(data.plans); }, [plansJson]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!mini) localStorage.setItem(STORE, JSON.stringify(opts)); }, [opts, mini]);
   useEffect(() => { document.fonts?.ready.then(() => setFontsReady((x) => x + 1)); }, []);
 
@@ -368,22 +454,27 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     const s = subnetOf(n.ip);
     return v == null && !s ? null : [v != null && v !== '' ? `VLAN ${v}` : null, s?.name].filter(Boolean).join(' · ');
   };
+  // marking by plan only makes sense where several plans are shown
+  const all = data?.plan === 'all';
+  const planName = (id) => data?.plans?.find((p) => p.id === id)?.name || '';
+  const color = opts.color === 'plan' && !all ? 'status' : opts.color;
+  const groupOf = (n) => (color === 'vlan' ? vlanOf(n) : color === 'plan' ? n.plan : subnetOf(n.ip)?.id);
   const groups = useMemo(() => {
-    if (opts.color === 'status') return [];
+    if (color === 'status') return [];
+    if (color === 'plan') return (data?.plans || []).map((p, i) => ({ key: p.id, label: p.name, color: COLORS[i % COLORS.length] }));
     const keys = new Map();
     for (const n of nodes) {
-      const k = opts.color === 'vlan' ? vlanOf(n) : subnetOf(n.ip)?.id;
+      const k = groupOf(n);
       if (k === null || k === undefined || k === '' || keys.has(k)) continue;
-      const s = opts.color === 'subnet' ? subnets.find((x) => x.id === k) : null;
-      keys.set(k, { key: k, label: opts.color === 'vlan' ? `VLAN ${k}` : `${s.name} · ${s.cidr}` });
+      const s = color === 'subnet' ? subnets.find((x) => x.id === k) : null;
+      keys.set(k, { key: k, label: color === 'vlan' ? `VLAN ${k}` : `${s.name} · ${s.cidr}` });
     }
     return [...keys.values()].sort((a, b) => String(a.key).localeCompare(String(b.key), 'de', { numeric: true }))
       .map((g, i) => ({ ...g, color: COLORS[i % COLORS.length] }));
-  }, [nodes, subnets, opts.color]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [nodes, subnets, color, plansJson]); // eslint-disable-line react-hooks/exhaustive-deps
   const markOf = (n) => {
-    if (opts.color === 'status') return null;
-    const k = opts.color === 'vlan' ? vlanOf(n) : subnetOf(n.ip)?.id;
-    return groups.find((g) => g.key === k)?.color || null;
+    if (color === 'status') return null;
+    return groups.find((g) => g.key === groupOf(n))?.color || null;
   };
 
   // the port a device hangs on, shown under its address
@@ -426,7 +517,15 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     }
     setView({ k, x: (r.width - b.w * k) / 2 - b.x * k, y: (r.height - b.h * k) / 2 - b.y * k });
   };
-  useLayoutEffect(() => { if (data && (view === null || (mini && !explore))) fit(true); }, [data, shape]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a plan of its own: shown anew from the top
+  const fittedPlan = useRef(null);
+  useLayoutEffect(() => {
+    if (!data) return;
+    if (view === null || (mini && !explore) || fittedPlan.current !== data.plan) {
+      fittedPlan.current = data.plan;
+      fit(true);
+    }
+  }, [data, shape]); // eslint-disable-line react-hooks/exhaustive-deps
   // the miniature follows its box; explored, only a new size fits again (not every reload)
   const fitted = useRef('');
   useEffect(() => {
@@ -498,7 +597,7 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     setData((d) => ({ ...d, pos: { ...d.pos, [key]: [x, y] } }));
     setMoving(null);
     try {
-      await api.put('/api/net-plan/positions', { pos: { [key]: [x, y] } });
+      await api.put('/api/net-plan/positions', { plan: data.plan, pos: { [key]: [x, y] } });
     } catch (e) {
       toast(e.message, true);
       load();
@@ -563,7 +662,7 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     if (g.mode === 'link') {
       setDraft(null);
       const target = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-node]')?.dataset.node;
-      if (target && target !== g.from) setLinkForm({ a: g.from, b: target, kind: byKey.get(g.from)?.type === 'guest' || byKey.get(target)?.type === 'guest' ? 'virtual' : 'cable' });
+      if (target && target !== g.from) setLinkForm({ a: g.from, b: target, kind: kindFor(byKey.get(g.from), byKey.get(target)) });
       else if (!g.moved) setSel({ type: 'node', key: g.from });
       return;
     }
@@ -586,16 +685,16 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
   }, [byKey, links]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rearrange = async () => {
-    if (!window.confirm('Alle Geräte wieder automatisch anordnen? Selbst verschobene Plätze gehen dabei verloren.')) return;
+    if (!window.confirm(`Alle Geräte${data.plans.length > 1 ? (all ? ' in der Ansicht „Alle“' : ` in „${planName(data.plan)}“`) : ''} wieder automatisch anordnen? Selbst verschobene Plätze gehen dabei verloren.`)) return;
     try {
-      const r = await api.put('/api/net-plan/positions', { reset: true });
+      const r = await api.put('/api/net-plan/positions', { plan: data.plan, reset: true });
       setData((d) => ({ ...d, pos: r.pos }));
       setView(null);
     } catch (e) { toast(e.message, true); }
   };
   const resetOne = async (key) => {
     try {
-      const r = await api.put('/api/net-plan/positions', { pos: { [key]: null } });
+      const r = await api.put('/api/net-plan/positions', { plan: data.plan, pos: { [key]: null } });
       setData((d) => ({ ...d, pos: r.pos }));
     } catch (e) { toast(e.message, true); }
   };
@@ -651,7 +750,9 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
 
   const nodeEls = nodes.map((n) => {
     const port = uplinkPort(n.key);
-    const sub = n.type === 'inet' ? n.ip || (n.wan ? '' : 'Öffentliche IP unbekannt') : [n.ip || n.kind || (n.type === 'rack' ? 'im Serverschrank' : ''), port].filter(Boolean).join(' · ');
+    const sub = n.foreign ? `in „${planName(n.plan)}“`
+      : n.type === 'inet' ? n.ip || (n.wan || !n.href ? '' : 'Öffentliche IP unbekannt')
+        : [n.ip || n.kind || (n.type === 'rack' ? 'im Serverschrank' : ''), port].filter(Boolean).join(' · ');
     const dot = { up: 'up', down: 'down', warn: 'warn', off: 'off', unknown: 'unknown' }[n.status] || null;
     return (
       <NodeBox key={n.key} n={n} p={posOf(n.key)} sub={sub} mark={markOf(n)} dot={dot} fonts={fonts}
@@ -675,6 +776,16 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     </svg>
   );
 
+  // several plans: which one the dashboard module shows
+  const planPick = data.plans.length > 1 && (
+    <select className="np-plan-pick" value={String(data.plan)} onChange={(e) => choosePlan(e.target.value)} aria-label="Netzplan">
+      {data.plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      <option value="all">Alle</option>
+    </select>
+  );
+  const unifiErrors = (data.unifi?.errors || []).filter((e) => all || e.plan === data.plan);
+  const current = all ? null : data.plans.find((p) => p.id === data.plan);
+
   if (mini && explore && nodes.length) {
     return (
       <div className={`np-mini np-explore ${sel ? 'with-panel' : ''}`} ref={stageRef}>
@@ -690,10 +801,11 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
           ))}
           {groups.map((g) => <span key={g.key}><i style={{ background: g.color }} />{g.label}</span>)}
         </div>
+        {planPick}
         {sel && (
           <Panel sel={sel} data={data} byKey={byKey} links={links} editable={false} vlanText={vlanText}
             onClose={() => setSel(null)} onSelect={(s) => { setSel(s); if (s.type === 'node') centerOn(s.key); }}
-            onLinkForm={() => {}} onChanged={load} />
+            onLinkForm={() => {}} onChanged={load} onPlan={choosePlan} />
         )}
       </div>
     );
@@ -705,15 +817,29 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
   const movedSel = sel?.type === 'node' && !!saved[sel.key];
   return (
     <div className="np">
+      <div className="np-plans">
+        <div className="seg np-plan-tabs" role="tablist" aria-label="Netzpläne">
+          {data.plans.map((p) => (
+            <button key={p.id} role="tab" aria-selected={data.plan === p.id} className={data.plan === p.id ? 'on' : ''} onClick={() => choosePlan(p.id)}
+              title={[p.unifi && 'Aus UniFi', p.main && 'Hauptnetz: hier läuft Nexus'].filter(Boolean).join(' · ') || undefined}>
+              {p.unifi && <Router size={13} aria-hidden="true" />}{p.name}
+            </button>
+          ))}
+          {data.plans.length > 1 && <button role="tab" aria-selected={all} className={all ? 'on' : ''} onClick={() => choosePlan('all')}>Alle</button>}
+        </div>
+        {editable && current && <button className="btn sm icon ghost" onClick={() => setPlanForm(current)} title="Netzplan umbenennen oder löschen" aria-label="Netzplan bearbeiten"><Pencil size={14} /></button>}
+        {editable && <button className="btn sm ghost" onClick={() => setPlanForm({})}><Plus size={14} /> Netzplan</button>}
+      </div>
       <div className="net-toolbar np-toolbar">
         <form className="search" onSubmit={search}>
           <Search size={15} />
           <input placeholder="Gerät, IP oder MAC suchen" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Im Netzplan suchen" />
         </form>
-        <select value={opts.color} onChange={(e) => setOpts((o) => ({ ...o, color: e.target.value }))} aria-label="Markierung">
+        <select value={color} onChange={(e) => setOpts((o) => ({ ...o, color: e.target.value }))} aria-label="Markierung">
           <option value="status">Nur Status</option>
           <option value="vlan">VLANs markieren</option>
           <option value="subnet">Subnetze markieren</option>
+          {all && <option value="plan">Netzpläne markieren</option>}
         </select>
         <label className="check"><input type="checkbox" checked={opts.vms} onChange={(e) => setOpts((o) => ({ ...o, vms: e.target.checked }))} /> VMs & Container</label>
         {hasClients && <label className="check" title="Geräte, die UniFi kennt, die aber nicht unter „Geräte“ erfasst sind"><input type="checkbox" checked={opts.clients} onChange={(e) => setOpts((o) => ({ ...o, clients: e.target.checked }))} /> UniFi-Clients</label>}
@@ -733,7 +859,9 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
       <div className={`np-stage ${sel ? 'with-panel' : ''}`} ref={stageRef}>
         {nodes.length <= 1 ? (
           <div className="empty np-empty-plan">
-            Noch keine Geräte erfasst. Sobald unter „Geräte“ etwas steht, Kabel im Serverschrank gezogen sind oder Proxmox angebunden ist, entsteht hier der Plan.
+            {data.plans.length > 1 && current
+              ? `In „${current.name}“ ist noch nichts. Geräte kommen über UniFi, ihr Subnetz, eine Verbindung zu etwas aus diesem Plan oder das Feld „Netzplan“ am Gerät hierher.`
+              : 'Noch keine Geräte erfasst. Sobald unter „Geräte“ etwas steht, Kabel im Serverschrank gezogen sind oder Proxmox angebunden ist, entsteht hier der Plan.'}
           </div>
         ) : svg}
         <div className="np-legend" aria-hidden="true">
@@ -741,16 +869,20 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
             <span key={k}><svg width="26" height="8"><path className={`np-line k-${k}`} d="M1 4 H25" /></svg>{label}</span>
           ))}
           {groups.map((g) => <span key={g.key}><i style={{ background: g.color }} />{g.label}</span>)}
-          {editable && <span className="np-tip">Ziehen verschiebt · Punkt unter einem Gerät zieht eine Verbindung</span>}
-          {data.unifi?.error && <span className="err-text">UniFi: {data.unifi.error}</span>}
+          {editable && <span className="np-tip">Ziehen verschiebt · Punkt unter einem Gerät zieht eine Verbindung{all ? ', zwischen zwei Plänen als VPN' : ''}</span>}
+          {unifiErrors.map((e) => <span key={e.plan} className="err-text">UniFi{data.plans.length > 1 ? ` (${e.name})` : ''}: {e.error}</span>)}
         </div>
         {sel && (
           <Panel sel={sel} data={data} byKey={byKey} links={links} editable={editable} vlanText={vlanText}
             onClose={() => setSel(null)} onSelect={(s) => { setSel(s); if (s.type === 'node') centerOn(s.key); }}
-            onLinkForm={setLinkForm} onChanged={load} onAddDevice={onAddDevice}
+            onLinkForm={setLinkForm} onChanged={load} onAddDevice={onAddDevice} onPlan={choosePlan}
             posMoved={movedSel} onResetPos={() => resetOne(sel.key)} />
         )}
       </div>
+      {planForm && (
+        <PlanForm plan={planForm.id ? planForm : null} count={data.plans.length} onClose={() => setPlanForm(null)}
+          onSaved={(id) => { setPlanForm(null); toast(id ? 'Gespeichert' : 'Gelöscht'); choosePlan(id ?? 'main'); load(); }} />
+      )}
       {linkForm && (
         <LinkForm form={linkForm} nodes={data.nodes} racks={data.racks} onClose={() => setLinkForm(null)}
           onSaved={() => { setLinkForm(null); toast('Gespeichert'); load(); }} />

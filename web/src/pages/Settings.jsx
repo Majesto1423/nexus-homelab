@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } f
 import {
   ArrowLeft, Bell, BellRing, Check, ChevronRight, Clapperboard, Cpu, DatabaseBackup, Download, House, RefreshCw, Images, KeyRound, Mail,
   Monitor, Moon, Music, Palette, Search, ShieldCheck, Shuffle, Star, Sun, Copy, ExternalLink, LogIn, Unplug, CalendarCheck, Plane, Smartphone,
-  Gamepad2, Library, LayoutGrid, Server, BookOpen, ChevronDown, CircleAlert, Undo2, Users, Router,
+  Gamepad2, Library, LayoutGrid, Server, BookOpen, ChevronDown, CircleAlert, Undo2, Users, Router, Plus, Trash2,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { isAdmin } from '../access.js';
@@ -569,8 +569,8 @@ const GROUPS = [
         sections: [['Verbindung', 'adresse token secret node tls zertifikat']] },
       { id: 'homeassistant', admin: true, icon: House, color: '#18bcf2', title: 'Home Assistant', text: 'Werte und Schalter auf dem Dashboard', keywords: 'smart home token',
         sections: [['Verbindung', 'adresse zugangs-token tls']] },
-      { id: 'unifi', admin: true, module: 'network', icon: Router, color: '#006fff', title: 'UniFi', text: 'Wer an welchem Port und Access Point hängt', keywords: 'ubiquiti udm dream machine controller network api schlüssel switch access point clients',
-        sections: [['Verbindung', 'adresse api-schlüssel site tls zertifikat neu im netz']] },
+      { id: 'unifi', admin: true, module: 'network', icon: Router, color: '#006fff', title: 'UniFi', text: 'Wer an welchem Port und Access Point hängt', keywords: 'ubiquiti udm dream machine controller network api schlüssel switch access point clients mehrere netzplan',
+        sections: [['Verbindung', 'adresse api-schlüssel site tls zertifikat neu im netz weitere anbindung hinzufügen']] },
       { id: 'immich', admin: true, module: 'photos', icon: Images, color: '#4250af', title: 'Immich', text: 'Fotos und Diashow', keywords: 'fotos bilder api schlüssel',
         sections: [['Verbindung', 'adresse api-schlüssel diashow sekunden']] },
       { id: 'airtrail', module: 'travel', icon: Plane, color: '#0284c7', title: 'AirTrail', text: 'Flüge im Reisen-Tab', keywords: 'flug flüge flughafen airtrail reisen urlaub api schlüssel',
@@ -657,7 +657,7 @@ function statusInfo(id, saved, sec) {
   switch (id) {
     case 'proxmox': return setup(saved.proxmox.url && saved.proxmox.hasSecret);
     case 'homeassistant': return setup(saved.homeassistant.url && saved.homeassistant.hasToken);
-    case 'unifi': return saved.unifi?.status?.error ? { tone: 'warn', text: 'Fehler' } : setup(saved.unifi?.url && saved.unifi?.hasKey);
+    case 'unifi': return saved.unifi?.some((u) => u.status?.error) ? { tone: 'warn', text: 'Fehler' } : setup(saved.unifi?.some((u) => u.url && u.hasKey), saved.unifi?.length > 1 ? `${saved.unifi.length} Anbindungen` : undefined);
     case 'immich': return setup(saved.immich.url && saved.immich.hasKey);
     case 'airtrail': return setup(saved.airtrail?.url && saved.airtrail?.hasKey);
     case 'media': return setup(saved.tmdb.hasToken, saved.jellyfin?.hasKey && saved.jellyfin?.userId ? 'TMDB · Jellyfin' : 'TMDB');
@@ -942,7 +942,7 @@ function detailOf(id, saved) {
   switch (id) {
     case 'proxmox': return [hostOf(saved.proxmox.url), saved.proxmox.node].filter(Boolean).join(' · ');
     case 'homeassistant': return hostOf(saved.homeassistant.url);
-    case 'unifi': return hostOf(saved.unifi?.url);
+    case 'unifi': return (saved.unifi || []).map((u) => (saved.unifi.length > 1 ? u.name : hostOf(u.url))).join(' · ');
     case 'immich': return hostOf(saved.immich.url);
     case 'airtrail': return hostOf(saved.airtrail?.url);
     case 'media': return saved.jellyfin?.url ? hostOf(saved.jellyfin.url) : saved.tmdb.hasToken ? 'themoviedb.org' : '';
@@ -1132,6 +1132,107 @@ function SteamSyncCard({ enabled }) {
 }
 
 // without admin rights: the server is set up already, here somebody only says who they are there
+// ---------- UniFi: one card per controller, each with a network plan of the same name ----------
+
+const UNIFI_ABOUT = 'API-Schlüssel in UniFi Network im Bereich „Integrationen“ (eigener Punkt in der linken Seitenleiste) erstellen. Ein Schlüssel aus dem Site Manager (unifi.ui.com) funktioniert hier nicht. Der Schlüssel bleibt auf dem Server. Nexus liest nur, es ändert nichts am Controller.';
+
+function UnifiSettings({ saved, onSaved }) {
+  const list = saved.unifi || [];
+  const [adding, setAdding] = useState(false);
+  // plans made by hand that a controller can take over (a new installation has one, „Zuhause“)
+  const free = (saved.netPlans || []).filter((p) => !p.unifi);
+  return (
+    <>
+      {list.map((u, i) => <UnifiCard key={u.id} saved={u} several={list.length > 1} description={i === 0 ? UNIFI_ABOUT : undefined} onSaved={onSaved} />)}
+      {adding || !list.length ? (
+        <UnifiCard saved={null} free={free} first={!list.length} description={list.length ? 'Ein weiterer Controller, z. B. bei den Eltern oder im Büro. Er bekommt einen eigenen Netzplan mit seinem Namen.' : UNIFI_ABOUT}
+          onSaved={(x) => { onSaved(x); setAdding(false); }} onCancel={list.length ? () => setAdding(false) : null} />
+      ) : (
+        <SetCard title="Weitere Anbindung" description="Für jeden Controller entsteht ein eigener Netzplan. Unter Netzwerk → Netzplan → „Alle“ lassen sich die Pläne verbinden, z. B. über ein VPN."
+          actions={<><div className="spacer" /><button className="btn" onClick={() => setAdding(true)}><Plus size={15} /> UniFi-Anbindung hinzufügen</button></>} />
+      )}
+    </>
+  );
+}
+
+function UnifiCard({ saved, free = [], first = false, several = false, description, onSaved, onCancel }) {
+  const fresh = () => {
+    if (saved) return { name: saved.name, url: saved.url, apiKey: '', site: saved.site, verifyTls: saved.verifyTls, neighbors: saved.neighbors };
+    // the first controller takes over the plan that is already there
+    const plan = first && free.length === 1 ? free[0] : null;
+    return { name: plan?.name || '', plan: plan?.id ?? '', url: '', apiKey: '', site: 'default', verifyTls: false, neighbors: true };
+  };
+  const [v, setV] = useState(fresh);
+  const [busy, setBusy] = useState('');
+  const [res, setRes] = useState(null);
+  const savedJson = JSON.stringify(saved);
+  useEffect(() => { setV(fresh()); }, [savedJson]); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (k, x) => setV((o) => {
+    const next = { ...o, [k]: x };
+    // choosing a plan: its name, unless one was typed
+    if (k === 'plan') {
+      const before = free.find((p) => String(p.id) === String(o.plan))?.name || '';
+      if (!o.name || o.name === before) next.name = free.find((p) => String(p.id) === String(x))?.name || '';
+    }
+    return next;
+  });
+  const dirty = JSON.stringify(v) !== JSON.stringify(fresh());
+  const run = async (what, fn) => {
+    setBusy(what);
+    setRes(null);
+    try { await fn(); } catch (e) { setRes({ ok: false, text: e.message }); } finally { setBusy(''); }
+  };
+  const test = () => run('test', async () => {
+    const r = await api.post('/api/settings/unifi/test', { ...v, id: saved?.id });
+    setRes({ ok: true, text: `Verbindung erfolgreich: ${r.devices} UniFi-${r.devices === 1 ? 'Gerät' : 'Geräte'} und ${r.clients} Clients${r.mode === 'integration' ? ' über die offizielle API (ohne Portnummern)' : ''}.${dirty ? ' Vergiss nicht zu speichern.' : ''}` });
+  });
+  const save = () => run('save', async () => {
+    const body = { ...v, plan: v.plan || undefined };
+    const x = saved ? await api.put(`/api/settings/unifi/${saved.id}`, body) : await api.post('/api/settings/unifi', body);
+    onSaved(x);
+    if (saved) setRes({ ok: true, text: 'Gespeichert.' });
+    else toast(`Gespeichert. Der Netzplan „${v.name.trim()}“ zeigt jetzt, wer an welchem Port und Access Point hängt.`);
+  });
+  const remove = () => {
+    if (!window.confirm(`UniFi-Anbindung „${saved.name}“ entfernen? Der Netzplan „${saved.name}“ bleibt mit allem, was dort gezogen und verschoben wurde; löschen lässt er sich unter Netzwerk → Netzplan.`)) return;
+    run('remove', async () => { onSaved(await api.del(`/api/settings/unifi/${saved.id}`)); toast('Anbindung entfernt'); });
+  };
+  const status = saved && <Pill info={saved.status?.error ? { tone: 'warn', text: 'Fehler' } : { tone: 'ok', text: 'Eingerichtet' }} />;
+  return (
+    <SetCard title={saved ? saved.name : first ? 'Verbindung' : 'Neue Anbindung'} nav={saved && !several ? 'Verbindung' : undefined} status={status} description={description}
+      actions={(
+        <>
+          <button className="btn ghost" onClick={test} disabled={!!busy}>{busy === 'test' ? 'Teste…' : 'Verbindung testen'}</button>
+          {saved && <button className="btn ghost danger" onClick={remove} disabled={!!busy}><Trash2 size={15} /> Entfernen</button>}
+          <div className="spacer" />
+          {saved && dirty && <span className="hint set-dirty">Ungespeicherte Änderungen</span>}
+          {onCancel && <button className="btn" onClick={onCancel} disabled={!!busy}>Abbrechen</button>}
+          <button className="btn primary" onClick={save} disabled={!!busy || (saved ? !dirty : !(v.name.trim() && v.url && v.apiKey))}>
+            {busy === 'save' ? 'Speichere…' : 'Speichern'}
+          </button>
+        </>
+      )}>
+      <div className="form-grid">
+        <Field field={{ key: 'name', label: 'Name', placeholder: 'z. B. Zuhause, Eltern, Büro', hint: 'So heißt auch der Netzplan dieses Controllers' }} value={v.name} onChange={set} />
+        {!saved && free.length > 0 && (
+          <Field field={{ key: 'plan', label: 'Netzplan', type: 'select', options: [['', 'Neuer Netzplan'], ...free.map((p) => [p.id, `„${p.name}“ übernehmen`])] }} value={v.plan} onChange={set} />
+        )}
+        <Field field={{ key: 'url', label: 'Adresse des Controllers', placeholder: 'https://192.168.1.1', full: true }} value={v.url} onChange={set} />
+        <Field field={{ key: 'apiKey', label: 'API-Schlüssel', type: 'password', placeholder: saved?.hasKey ? '•••••• (gespeichert)' : '' }} value={v.apiKey} onChange={set} />
+        <Field field={{ key: 'site', label: 'Site', placeholder: 'default' }} value={v.site} onChange={set} />
+      </div>
+      <div className="set-rows">
+        <ToggleRow title="TLS-Zertifikat prüfen" description="Aus lassen bei selbstsigniertem Zertifikat (Standard bei UDM und Cloud Key)"
+          value={v.verifyTls} onChange={(x) => set('verifyTls', x)} />
+        <ToggleRow title="Clients in „Neu im Netz“" description="Alle fünf Minuten die Clients des Controllers mit Namen übernehmen"
+          value={v.neighbors} onChange={(x) => set('neighbors', x)} />
+      </div>
+      {saved?.status?.error && <div className="error-box">Letzter Abruf fehlgeschlagen: {saved.status.error}</div>}
+      <Result value={res} />
+    </SetCard>
+  );
+}
+
 function JellyfinOwn({ saved, onSaved }) {
   const jf = saved.jellyfin;
   const [v, setV] = useState({ username: '', password: '' });
@@ -1639,28 +1740,7 @@ export default function Settings() {
       break;
 
     case 'unifi':
-      body = (
-        <SetCard title="Verbindung"
-          description="API-Schlüssel in UniFi Network im Bereich „Integrationen“ (eigener Punkt in der linken Seitenleiste) erstellen. Ein Schlüssel aus dem Site Manager (unifi.ui.com) funktioniert hier nicht. Der Schlüssel bleibt auf dem Server. Nexus liest nur, es ändert nichts am Controller."
-          actions={actions('unifi', '/api/settings/unifi', {
-            testOk: (r) => `Verbindung erfolgreich: ${r.devices} UniFi-${r.devices === 1 ? 'Gerät' : 'Geräte'} und ${r.clients} Clients${r.mode === 'integration' ? ' über die offizielle API (ohne Portnummern)' : ''}. Vergiss nicht zu speichern.`,
-            saveOk: 'Gespeichert. Der Netzplan zeigt jetzt, wer an welchem Port und Access Point hängt.',
-          })}>
-          <div className="form-grid">
-            <Field field={{ key: 'url', label: 'Adresse des Controllers', placeholder: 'https://192.168.1.1', full: true }} value={s.unifi.url} onChange={set('unifi')} />
-            <Field field={{ key: 'apiKey', label: 'API-Schlüssel', type: 'password', placeholder: secretPh(s.unifi.hasKey) }} value={s.unifi.apiKey} onChange={set('unifi')} />
-            <Field field={{ key: 'site', label: 'Site', placeholder: 'default' }} value={s.unifi.site} onChange={set('unifi')} />
-          </div>
-          <div className="set-rows">
-            <ToggleRow title="TLS-Zertifikat prüfen" description="Aus lassen bei selbstsigniertem Zertifikat (Standard bei UDM und Cloud Key)"
-              value={s.unifi.verifyTls} onChange={(v) => set('unifi')('verifyTls', v)} />
-            <ToggleRow title="Clients in „Neu im Netz“" description="Alle fünf Minuten die Clients des Controllers mit Namen übernehmen"
-              value={s.unifi.neighbors} onChange={(v) => set('unifi')('neighbors', v)} />
-          </div>
-          {saved.unifi.status?.error && <div className="error-box">Letzter Abruf fehlgeschlagen: {saved.unifi.status.error}</div>}
-          <Result value={result.unifi} />
-        </SetCard>
-      );
+      body = <UnifiSettings saved={saved} onSaved={apply} />;
       break;
 
     case 'media':

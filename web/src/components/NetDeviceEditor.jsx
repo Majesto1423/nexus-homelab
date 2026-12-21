@@ -8,7 +8,7 @@ import { IpInput } from './NetAddresses.jsx';
 import { ProfileEditor, TestResult, loadProfiles, versionText } from './SnmpProfiles.jsx';
 
 export const KINDS = ['Server', 'VM', 'LXC', 'Router', 'Switch', 'Access Point', 'Firewall', 'NAS', 'Drucker', 'IoT', 'Client', 'Sonstiges'];
-const KEYS = ['hostname', 'ip', 'mac', 'vlan', 'kind', 'location', 'switch_device', 'switch_port', 'ports', 'inventory_id', 'notes', 'monitor', 'snmp_profile', 'snmp_version'];
+const KEYS = ['hostname', 'ip', 'mac', 'vlan', 'kind', 'location', 'plan_id', 'switch_device', 'switch_port', 'ports', 'inventory_id', 'notes', 'monitor', 'snmp_profile', 'snmp_version'];
 const LIMITS = [['cpu', 'CPU', '%', 'netCpu'], ['mem', 'RAM', '%', 'netMem'], ['temp', 'Temperatur', '°C', 'netTemp']];
 const TONER = ['toner', 'Toner und Tinte', '%', 'netToner'];
 
@@ -55,6 +55,7 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
   }));
   const switches = useSwitches();
   const [inventory, setInventory] = useState([]);
+  const [plans, setPlans] = useState([]);
   const [profiles, setProfiles] = useState([]);
   const [defaults, setDefaults] = useState({});
   const [newProfile, setNewProfile] = useState(false);
@@ -64,6 +65,7 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
 
   useEffect(() => {
     api.get('/api/inventory').then(setInventory).catch(() => {});
+    api.get('/api/net-plans').then(setPlans).catch(() => {});
     api.get('/api/settings').then((s) => setDefaults(s.alerts || {})).catch(() => {});
     loadProfiles().then((list) => {
       setProfiles(list);
@@ -92,6 +94,12 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
     { key: 'kind', label: 'Typ', datalist: KINDS },
     { key: 'vlan', label: 'VLAN', type: 'number', step: 1 },
     { key: 'location', label: 'Standort', placeholder: 'Büro' },
+    // with one network plan there is nothing to choose
+    ...(plans.length > 1 || v.plan_id ? [{
+      key: 'plan_id', label: 'Netzplan', type: 'select',
+      options: [['', 'Automatisch'], ...plans.map((p) => [p.id, p.name])],
+      hint: v.plan_id ? undefined : 'Über UniFi, das Subnetz oder seine Verbindungen',
+    }] : []),
     {
       key: 'switch_device', label: 'Angeschlossen an', type: 'select',
       options: [['', '– nicht zugeordnet –'], ...switches.list.map((s) => [s.device.id, `${s.device.name}${switches.multi ? ` (${s.rack.name})` : ''}`])],

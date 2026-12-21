@@ -68,6 +68,18 @@ describe('which outage is the cause (outageCauses)', () => {
     assert.deepEqual(r.get('dev:3'), { behind: ['dev:1'] });
   });
 
+  test('a second network plan with its own internet: its router is the cause there', () => {
+    // home: inet:1 – dev:1 (up); parents: inet:2 – dev:5 – dev:6, nothing of it answers
+    const two = [link('inet:1', 'dev:1'), link('inet:2', 'dev:5'), link('dev:5', 'dev:6')];
+    const r = outageCauses(two, states({ 'inet:1': 'up', 'dev:1': 'up', 'dev:5': 'down', 'dev:6': 'down' }), ['dev:5', 'dev:6']);
+    assert.deepEqual(r.get('dev:5'), { cause: true });
+    assert.deepEqual(r.get('dev:6'), { behind: ['dev:5'] });
+    // joined by a VPN: the far router borders on what still answers
+    const vpn = outageCauses([...two, link('dev:1', 'dev:5')], states({ 'inet:1': 'up', 'dev:1': 'up', 'dev:5': 'down', 'dev:6': 'down' }), ['dev:5', 'dev:6']);
+    assert.deepEqual(vpn.get('dev:5'), { cause: true });
+    assert.deepEqual(vpn.get('dev:6'), { behind: ['dev:5'] });
+  });
+
   test('nothing answers and no way to the internet: every one is reported', () => {
     const r = outageCauses([link('dev:7', 'dev:8')], states({ 'dev:7': 'down', 'dev:8': 'down' }), ['dev:7', 'dev:8']);
     assert.deepEqual(r.get('dev:7'), { cause: true });

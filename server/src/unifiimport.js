@@ -35,10 +35,10 @@ function documented() {
 function candidates(data) {
   return [
     ...data.devices.map((d) => ({
-      mac: d.mac, ip: d.ip || null, name: d.name || null, kind: d.kind === 'Netzwerk' ? '' : d.kind, model: d.model || null, online: !!d.online, client: false,
+      mac: d.mac, ip: d.ip || null, name: d.name || null, kind: d.kind === 'Netzwerk' ? '' : d.kind, model: d.model || null, online: !!d.online, client: false, plan: d.plan, planName: d.planName,
     })),
     ...data.clients.map((x) => ({
-      mac: x.mac, ip: x.ip || null, name: x.name || null, kind: x.mac.startsWith(PROXMOX) ? 'VM' : '', model: null, online: true, client: true, wired: x.wired,
+      mac: x.mac, ip: x.ip || null, name: x.name || null, kind: x.mac.startsWith(PROXMOX) ? 'VM' : '', model: null, online: true, client: true, wired: x.wired, plan: x.plan, planName: x.planName,
     })),
   ];
 }
@@ -51,7 +51,8 @@ export async function unifiImportList() {
   const seen = new Set();
   const items = candidates(data).filter((c) => !seen.has(c.mac) && seen.add(c.mac)).map((c) => ({ ...c, existing: known.get(c.mac) || [] }));
   const profiles = db.prepare('SELECT id, name, version FROM snmp_profiles ORDER BY name COLLATE NOCASE').all();
-  return { mode: data.mode, items, profiles };
+  // several controllers: the list says which one knows a device, and which did not answer
+  return { mode: data.mode, items, profiles, several: data.count > 1, errors: data.errors };
 }
 
 // three tries; each try asks every access in turn, the first that answers wins

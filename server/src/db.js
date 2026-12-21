@@ -345,7 +345,7 @@ CREATE TABLE IF NOT EXISTS net_neighbors (
   ignored INTEGER NOT NULL DEFAULT 0
 );
 -- connections drawn in the network plan, see netplan.js; a and b are keys like "dev:3", "rack:7", "vm:105" or
--- "inet". hidden = 1 switches off a connection the plan found by itself
+-- "inet:1" (the internet of plan 1; up to 1.8 just "inet"). hidden = 1 switches off a connection the plan found by itself
 CREATE TABLE IF NOT EXISTS net_links (
   id INTEGER PRIMARY KEY,
   a TEXT NOT NULL,
@@ -389,6 +389,19 @@ CREATE TABLE IF NOT EXISTS wan_speed (
   server TEXT,
   error TEXT
 );`);
+// network plans, see netplans.js: one per UniFi controller (unifi = its connection as JSON) or made by hand.
+// main = the network Nexus itself runs in, where its internet check belongs; pos = boxes moved by hand
+db.exec(`CREATE TABLE IF NOT EXISTS net_plans (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0,
+  main INTEGER NOT NULL DEFAULT 0,
+  unifi TEXT,
+  pos TEXT
+)`);
+// the plan a device or subnet belongs to when nothing else tells (empty = found out by the plan)
+addColumn('net_devices', 'plan_id', 'INTEGER REFERENCES net_plans(id) ON DELETE SET NULL');
+addColumn('subnets', 'plan_id', 'INTEGER REFERENCES net_plans(id) ON DELETE SET NULL');
 if (!db.prepare('SELECT COUNT(*) AS n FROM inventory_boards').get().n) {
   const { lastInsertRowid } = db.prepare('INSERT INTO inventory_boards (name, icon, categories, fields, custom, sort) VALUES (?, ?, ?, ?, ?, 0)').run(
     'Hardware', 'server',

@@ -105,6 +105,7 @@ export default function NetUnifiImport({ onClose, onDone }) {
             ? 'Jedes Gerät wird bis zu drei Mal per SNMP gefragt. Antwortet es, wird es per SNMP überwacht, sonst nur per Ping. Geräte, die UniFi als offline meldet, bekommen erst einmal SNMP.'
             : 'Unter „SNMP-Zugänge“ ist noch nichts hinterlegt. Alle Geräte werden deshalb nur per Ping überwacht.'}
         </div>
+        {data.errors?.map((e) => <div key={e.plan} className="error-box">{e.name} ist gerade nicht erreichbar: {e.error}</div>)}
         {!list.length ? <div className="empty">UniFi meldet keine Geräte.</div> : (
           <div className="table-wrap ui-import-table">
             <table className="table">
@@ -120,7 +121,7 @@ export default function NetUnifiImport({ onClose, onDone }) {
                     <td><input type="checkbox" aria-label={`${label(x)} auswählen`} checked={selected.has(x.mac)} onChange={() => toggle(x.mac)} onClick={(e) => e.stopPropagation()} /></td>
                     <td>
                       <strong>{label(x)}</strong>
-                      <div className="faint">{[x.client ? (x.wired ? 'Client, Kabel' : 'Client, WLAN') : x.kind, x.model].filter(Boolean).join(' · ')}</div>
+                      <div className="faint">{[x.client ? (x.wired ? 'Client, Kabel' : 'Client, WLAN') : x.kind, x.model, data.several && x.planName].filter(Boolean).join(' · ')}</div>
                       {x.existing.length > 0 && <div className="warn-text">Schon erfasst als {x.existing.map((e) => `„${e.hostname}“`).join(', ')}</div>}
                     </td>
                     <td className="mono nowrap">{x.ip || <span className="faint">–</span>}</td>

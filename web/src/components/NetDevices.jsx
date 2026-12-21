@@ -220,7 +220,7 @@ function PickAll({ ids, selected, onChange, label }) {
 }
 
 // what can be done with all chosen devices at once; a choice in a menu runs at once
-function BulkBar({ chosen, kinds, locations, onDone, onClear }) {
+function BulkBar({ chosen, kinds, locations, plans = [], onDone, onClear }) {
   const [busy, setBusy] = useState(false);
   const [profiles, setProfiles] = useState([]);
   useEffect(() => { loadProfiles().then(setProfiles); }, []);
@@ -274,6 +274,8 @@ function BulkBar({ chosen, kinds, locations, onDone, onClear }) {
         const name = v === 'new' ? window.prompt(`Standort für ${devices}`)?.trim() : v.slice(1);
         if (name) set({ location: name });
       })}
+      {plans.length > 1 && menu('Netzplan …', [['auto', 'Automatisch'], ...plans.map((p) => [`=${p.id}`, p.name])],
+        (v) => set({ plan_id: v === 'auto' ? null : Number(v.slice(1)) }))}
       <button className="btn sm danger" disabled={busy} onClick={remove}><Trash2 size={14} /> Löschen</button>
       <button className="btn sm ghost" onClick={onClear}><X size={14} /> Aufheben</button>
     </div>
@@ -284,7 +286,7 @@ const FILTERS = [['all', 'Alle'], ['up', 'Online'], ['down', 'Offline'], ['none'
 const SORTS = { ip: 'IP-Adresse', name: 'Name', status: 'Status', topo: 'Topologie' };
 const SORT_STORE = 'net-devices-sort';
 
-export default function NetDevices({ devices, subnets, switchLabel, limits, onEdit, onProfiles, onUnifi, onChanged, initialQuery }) {
+export default function NetDevices({ devices, subnets, switchLabel, limits, onEdit, onProfiles, onUnifi, onChanged, initialQuery, plans }) {
   const [query, setQuery] = useState(initialQuery || '');
   const [filter, setFilter] = useState('all');
   const [kind, setKind] = useState('');
@@ -423,7 +425,7 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
       </div>
 
       {chosen.length > 0 && (
-        <BulkBar chosen={chosen} kinds={kinds} locations={locations} onClear={clear}
+        <BulkBar chosen={chosen} kinds={kinds} locations={locations} plans={plans} onClear={clear}
           onDone={(deleted) => { if (deleted) clear(); onChanged?.(); }} />
       )}
 

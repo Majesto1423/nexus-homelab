@@ -17,15 +17,19 @@ export const MARGIN = 40;
 
 const RANK = { Internet: 0, Firewall: 1, Router: 2, Switch: 3, 'Access Point': 4, Server: 5, NAS: 6, VM: 7, LXC: 8 };
 const rank = (n) => RANK[n?.kind] ?? 9;
-const LINK_RANK = { wan: 0, fiber: 1, cable: 2, wifi: 3, virtual: 4 };
+const LINK_RANK = { wan: 0, fiber: 1, cable: 2, wifi: 3, virtual: 4, vpn: 5 };
 const byName = (a, b) => (a?.label || '').localeCompare(b?.label || '', 'de', { numeric: true });
-const cmp = (a, b) => rank(a) - rank(b) || byName(a, b);
+// `order`: the internets of several plans stand in the order of the plans
+const cmp = (a, b) => rank(a) - rank(b) || (a?.order ?? 0) - (b?.order ?? 0) || byName(a, b);
 
 export function layoutPlan(nodes, links) {
   const byKey = new Map(nodes.map((n) => [n.key, n]));
   const adj = new Map(nodes.map((n) => [n.key, []]));
   for (const l of links) {
-    if (!adj.has(l.a) || !adj.has(l.b)) continue;
+    // a VPN joins two plans, each a tree from its own internet: it is drawn, but it does not shape the trees.
+    // In one plan its far end (foreign) hangs on the box the line starts from
+    const vpn = l.kind === 'vpn' && !byKey.get(l.a)?.foreign && !byKey.get(l.b)?.foreign;
+    if (!adj.has(l.a) || !adj.has(l.b) || vpn) continue;
     adj.get(l.a).push({ to: l.b, l });
     adj.get(l.b).push({ to: l.a, l });
   }

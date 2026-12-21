@@ -21,7 +21,8 @@ import * as spotify from '../spotify.js';
 import { search, related } from '../graph.js';
 import { HA_DEFAULTS, ha } from './widgets.js';
 import { haRestart } from '../halive.js';
-import { UNIFI_DEFAULTS, syncUnifiNeighbors, unifiStatus, unifiTest } from '../unifi.js';
+import { UNIFI_DEFAULTS, forgetController, syncUnifiNeighbors, unifiConfigs, unifiStatus, unifiTest } from '../unifi.js';
+import { createPlan, planById, planList, setPlanUnifi, updatePlan } from '../netplans.js';
 import * as media from '../media.js';
 import * as jellyfin from '../jellyfin.js';
 import * as games from '../games.js';
@@ -251,10 +252,11 @@ function masked() {
       const c = getSetting('homeassistant', HA_DEFAULTS);
       return { url: c.url, verifyTls: c.verifyTls, token: '', hasToken: Boolean(c.token) };
     })(),
-    unifi: (() => {
-      const c = { ...UNIFI_DEFAULTS, ...getSetting('unifi', {}) };
-      return { url: c.url, site: c.site, verifyTls: c.verifyTls, neighbors: c.neighbors, apiKey: '', hasKey: Boolean(c.apiKey), status: unifiStatus() };
-    })(),
+    // one entry per controller; id is that of its network plan
+    unifi: unifiConfigs().map((c) => ({
+      id: c.plan, name: c.name, url: c.url, site: c.site, verifyTls: c.verifyTls, neighbors: c.neighbors, apiKey: '', hasKey: Boolean(c.apiKey), status: unifiStatus(c),
+    })),
+    netPlans: planList(),
     immich: (() => {
       const c = getSetting('immich', immich.IMMICH_DEFAULTS);
       return { ...c, apiKey: '', hasKey: Boolean(c.apiKey) };
@@ -532,8 +534,8 @@ systemRouter.post('/settings/homeassistant/test', ah(async (req, res) => {
   res.json({ version: config.version, name: config.location_name });
 }));
 
-function mergeUnifi(body) {
-  const old = { ...UNIFI_DEFAULTS, ...getSetting('unifi', {}) };
+function mergeUnifi(body, id = null) {
+  const old = { ...UNIFI_DEFAULTS, ...(id ? planById(id)?.unifi : null) };
   const url = trimSlashes(String(body.url ?? old.url).trim());
   if (url && !/^https?:\/\/[^\s/]+/i.test(url)) throw new HttpError(400, 'Die Adresse beginnt mit https:// oder http://');
   return {
@@ -545,14 +547,57 @@ function mergeUnifi(body) {
   };
 }
 
-systemRouter.put('/settings/unifi', adminOnly, (req, res) => {
-  setSetting('unifi', mergeUnifi(req.body || {}));
+// Several controllers, each with a network plan of the same name. A new one gets a plan of its own, or one made
+// by hand that has no controller yet (body.plan).
+const unifiPlanOf = (id) => {
+  const p = planById(id);
+  if (!p?.unifi) throw new HttpError(404, 'Diese UniFi-Anbindung gibt es nicht');
+  return p;
+};
+const afterUnifi = (res) => {
   res.json(masked());
   // fill "Neu im Netz" right away instead of at the next round
   syncUnifiNeighbors().catch((e) => console.error('UniFi:', e.message));
+};
+
+systemRouter.post('/settings/unifi', adminOnly, (req, res) => {
+  const body = req.body || {};
+  const config = mergeUnifi(body);
+  if (!config.url || !config.apiKey) throw new HttpError(400, 'Adresse und API-Schlüssel eintragen');
+  if (body.plan) {
+    const p = planById(body.plan);
+    if (!p) throw new HttpError(400, 'Diesen Netzplan gibt es nicht mehr');
+    if (p.unifi) throw new HttpError(400, `„${p.name}“ hat schon eine UniFi-Anbindung`);
+    if (body.name !== undefined) updatePlan(p.id, { name: body.name });
+    setPlanUnifi(p.id, config);
+  } else {
+    createPlan({ name: body.name }, config);
+  }
+  afterUnifi(res);
 });
 
-systemRouter.post('/settings/unifi/test', adminOnly, ah(async (req, res) => res.json(await unifiTest(mergeUnifi(req.body || {})))));
+systemRouter.put('/settings/unifi/:id', adminOnly, (req, res) => {
+  const p = unifiPlanOf(req.params.id);
+  const body = req.body || {};
+  const config = mergeUnifi(body, p.id);
+  if (body.name !== undefined) updatePlan(p.id, { name: body.name });
+  setPlanUnifi(p.id, config);
+  forgetController(p.id);
+  afterUnifi(res);
+});
+
+// the plan stays, as one made by hand: what was drawn and moved there is not lost
+systemRouter.delete('/settings/unifi/:id', adminOnly, (req, res) => {
+  const p = unifiPlanOf(req.params.id);
+  setPlanUnifi(p.id, null);
+  forgetController(p.id);
+  res.json(masked());
+});
+
+systemRouter.post('/settings/unifi/test', adminOnly, ah(async (req, res) => {
+  const id = req.body?.id ? unifiPlanOf(req.body.id).id : null;
+  res.json(await unifiTest(mergeUnifi(req.body || {}, id)));
+}));
 
 // threshold where 0 switches the warning off
 const limit = (v, fallback, max) => Math.min(Math.max(Math.round(Number(v ?? fallback)) || 0, 0), max);

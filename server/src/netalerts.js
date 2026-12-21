@@ -205,6 +205,8 @@ export function evaluate(d, r, now = Date.now()) {
 // `links`: [{ a, b }] of the plan. `states`: key -> 'up' (the portal reaches it), 'down', 'suspect' (answered before,
 // missed its last check: may be about to go down) or 'open' (not watched: passes on what reaches it; so is any key
 // that is not listed). `ask`: the keys to decide. Returns key -> { cause: true } | { behind: [keys] } | { wait: true }.
+const isInternet = (k) => /^inet(:|$)/.test(k);
+
 export function outageCauses(links, states, ask) {
   const near = new Map();
   const join = (a, b) => { if (!near.has(a)) near.set(a, new Set()); near.get(a).add(b); };
@@ -235,8 +237,9 @@ export function outageCauses(links, states, ask) {
     let gates = region.filter(touches);
     if (!gates.length) {
       // nothing around it answers (the portal itself may be cut off): what is nearest to the internet goes first
-      fromInternet ||= spread(['inet'], () => true);
-      const watched = region.filter((k) => k !== 'inet' && state(k) !== 'open' && fromInternet.has(k));
+      // (one internet for each network plan: "inet:1", "inet:2" …)
+      fromInternet ||= spread([...near.keys()].filter(isInternet), () => true);
+      const watched = region.filter((k) => !isInternet(k) && state(k) !== 'open' && fromInternet.has(k));
       const nearest = Math.min(...watched.map((k) => fromInternet.get(k)));
       gates = watched.filter((k) => fromInternet.get(k) === nearest);
       if (!gates.length || gates.includes(key)) { out.set(key, { cause: true }); continue; }
@@ -279,7 +282,7 @@ export function reportOutages(rows, plan, { now = Date.now(), missed = () => fal
 
   const states = new Map();
   for (const n of plan?.nodes || []) {
-    if (n.key === 'inet') states.set(n.key, n.status === 'up' || n.status === 'warn' ? 'up' : 'open');
+    if (n.type === 'inet' || isInternet(n.key)) states.set(n.key, n.status === 'up' || n.status === 'warn' ? 'up' : 'open');
     // a Proxmox node that is offline takes its guests with it; the Proxmox check reports the node
     else if (n.type !== 'device' && n.pve && !n.pve.online) states.set(n.key, 'down');
   }

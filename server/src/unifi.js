@@ -3,12 +3,15 @@ import { db, getSetting, setSetting } from './db.js';
 import { alert, alertSettings } from './monitor.js';
 import { moduleJob } from './modules.js';
 import { normalizeMac } from './netneigh.js';
+import { plans } from './netplans.js';
 import { HttpError, trimSlashes } from './util.js';
 
 // UniFi Network (UDM, UCG, Cloud Key or a self-hosted controller) with an API key: which device hangs on which
 // switch port or access point, for the network plan and "Neu im Netz". The classic controller API knows ports and
 // radios; when the key is not accepted there, the official integration API (UniFi Network 9 and newer) still tells
 // who is connected to which device, only without the port.
+// There can be several controllers (home, the parents' house …); each belongs to a network plan of its own and is
+// named like it (netplans.js).
 
 export const UNIFI_DEFAULTS = { url: '', apiKey: '', site: 'default', verifyTls: false, neighbors: true };
 const agents = {
@@ -17,8 +20,11 @@ const agents = {
 };
 const CACHE_MS = 60000;
 
-export const unifiConfig = () => ({ ...UNIFI_DEFAULTS, ...getSetting('unifi', {}) });
-export const unifiReady = (c = unifiConfig()) => Boolean(c.url && c.apiKey);
+/** every controller, as { plan, name, url, apiKey, … } */
+export const unifiConfigs = () => plans().filter((p) => p.unifi).map((p) => ({ ...UNIFI_DEFAULTS, ...p.unifi, plan: p.id, name: p.name }));
+const ready = (c) => Boolean(c?.url && c?.apiKey);
+/** is this controller set up; without one: is any */
+export const unifiReady = (c) => (c ? ready(c) : unifiConfigs().some(ready));
 
 class NotHere extends Error {}
 
@@ -173,24 +179,48 @@ async function load(c) {
   throw denied || new HttpError(502, 'Unter dieser Adresse antwortet keine UniFi-Network-API. Adresse prüfen (z. B. https://192.168.1.1).');
 }
 
-let cache = { at: 0, key: '', value: null, error: null };
+const cache = new Map(); // plan id -> { at, key, value, error }
 const cacheKey = (c) => `${c.url}|${c.site}|${c.apiKey}|${c.verifyTls}`;
 
-export async function unifiData({ fresh = false } = {}) {
-  const c = unifiConfig();
-  if (!unifiReady(c)) return null;
-  if (!fresh && cache.key === cacheKey(c) && Date.now() - cache.at < CACHE_MS) {
-    if (cache.error) throw cache.error;
-    return cache.value;
+/** what one controller knows (cached for a minute) */
+export async function controllerData(c, { fresh = false } = {}) {
+  const hit = cache.get(c.plan);
+  if (!fresh && hit?.key === cacheKey(c) && Date.now() - hit.at < CACHE_MS) {
+    if (hit.error) throw hit.error;
+    return hit.value;
   }
   try {
     const value = { ...await load(c), at: Date.now() };
-    cache = { at: Date.now(), key: cacheKey(c), value, error: null };
+    cache.set(c.plan, { at: Date.now(), key: cacheKey(c), value, error: null });
     return value;
   } catch (e) {
-    cache = { at: Date.now(), key: cacheKey(c), value: null, error: e };
+    cache.set(c.plan, { at: Date.now(), key: cacheKey(c), value: null, error: e });
     throw e;
   }
+}
+
+/** every controller that is set up: [{ c, data } | { c, error }] */
+export async function unifiEach({ fresh = false } = {}) {
+  return Promise.all(unifiConfigs().filter(ready).map((c) => controllerData(c, { fresh }).then((data) => ({ c, data }), (error) => ({ c, error }))));
+}
+
+/**
+ * all controllers together, every device and client marked with its plan ({ plan, planName }); null when none is
+ * set up. One that fails is left out (listed in errors); when all fail, the first error is thrown.
+ */
+export async function unifiData({ fresh = false } = {}) {
+  const each = await unifiEach({ fresh });
+  if (!each.length) return null;
+  const ok = each.filter((x) => x.data);
+  if (!ok.length) throw each[0].error;
+  const tag = (c) => (x) => ({ ...x, plan: c.plan, planName: c.name });
+  return {
+    mode: ok.some((x) => x.data.mode === 'integration') ? 'integration' : 'classic',
+    devices: ok.flatMap(({ c, data }) => data.devices.map(tag(c))),
+    clients: ok.flatMap(({ c, data }) => data.clients.map(tag(c))),
+    errors: each.filter((x) => x.error).map(({ c, error }) => ({ plan: c.plan, name: c.name, error: error.message })),
+    count: each.length,
+  };
 }
 
 export async function unifiTest(c) {
@@ -202,22 +232,44 @@ export async function unifiTest(c) {
   };
 }
 
-export function unifiStatus() {
-  const c = unifiConfig();
-  if (!unifiReady(c)) return { configured: false };
-  return { configured: true, at: cache.at || null, error: cache.error?.message || null, mode: cache.value?.mode || null };
+export function unifiStatus(c) {
+  if (!ready(c)) return { configured: false };
+  const hit = cache.get(c.plan);
+  return { configured: true, at: hit?.at || null, error: hit?.error?.message || null, mode: hit?.value?.mode || null };
 }
+
+export const forgetController = (plan) => cache.delete(Number(plan));
 
 // ---------- for the plan ----------
 
+// nodes and links of all controllers, each node with the plan of its controller. `unifi.error` is set when one of
+// them did not answer: then the plan is not complete.
 export async function unifiPlan() {
-  let data;
-  try {
-    data = await unifiData();
-  } catch (e) {
-    return { unifi: { error: e.message } };
+  const each = await unifiEach();
+  if (!each.length) return {};
+  const nodes = [];
+  const links = [];
+  const seen = new Set();
+  for (const { c, data } of each) {
+    if (!data) continue;
+    const part = controllerPlan(data, c.plan);
+    // the same device under two controllers (added twice): the first one keeps it
+    for (const n of part.nodes) if (!seen.has(n.key)) { seen.add(n.key); nodes.push(n); }
+    links.push(...part.links);
   }
-  if (!data) return {};
+  const errors = each.filter((x) => x.error).map(({ c, error }) => ({ plan: c.plan, name: c.name, error: error.message }));
+  return {
+    nodes,
+    links,
+    unifi: {
+      error: errors.length ? errors.map((e) => (each.length > 1 ? `${e.name}: ${e.error}` : e.error)).join(' · ') : null,
+      errors,
+      controllers: each.filter((x) => x.data).map(({ c, data }) => ({ plan: c.plan, mode: data.mode, at: data.at, devices: data.devices.length, clients: data.clients.length })),
+    },
+  };
+}
+
+function controllerPlan(data, plan) {
   const byMac = new Map(data.devices.map((d) => [d.mac, d]));
   const portName = (mac, idx) => {
     if (idx === null || idx === undefined) return null;
@@ -231,7 +283,7 @@ export async function unifiPlan() {
   const links = [];
   for (const d of data.devices) {
     nodes.push({
-      key: `uni:${d.mac}`, type: 'unifi', label: d.name, kind: d.kind, ip: d.ip, mac: d.mac, status: d.online ? 'up' : 'down',
+      key: `uni:${d.mac}`, type: 'unifi', label: d.name, kind: d.kind, ip: d.ip, mac: d.mac, status: d.online ? 'up' : 'down', plan,
       unifi: { model: d.model, clients: d.clients, version: d.version },
     });
     if (d.uplink) {
@@ -244,7 +296,7 @@ export async function unifiPlan() {
   }
   for (const x of data.clients) {
     nodes.push({
-      key: `cl:${x.mac}`, type: 'client', label: x.name || x.ip || x.mac, kind: 'Client', ip: x.ip, mac: x.mac, status: 'up', layer: 'client',
+      key: `cl:${x.mac}`, type: 'client', label: x.name || x.ip || x.mac, kind: 'Client', ip: x.ip, mac: x.mac, status: 'up', layer: 'client', plan,
       unifi: { essid: x.essid, signal: x.signal, wired: x.wired },
     });
     if (x.device) {
@@ -254,7 +306,7 @@ export async function unifiPlan() {
       });
     }
   }
-  return { nodes, links, unifi: { mode: data.mode, at: data.at, devices: data.devices.length, clients: data.clients.length } };
+  return { nodes, links };
 }
 
 // ---------- "Neu im Netz" ----------
@@ -262,13 +314,23 @@ export async function unifiPlan() {
 const isPrivate = (ip) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip || '');
 
 export async function syncUnifiNeighbors() {
-  const c = unifiConfig();
-  if (!unifiReady(c) || c.neighbors === false) return;
-  const data = await unifiData({ fresh: true });
+  for (const c of unifiConfigs()) {
+    if (!ready(c) || c.neighbors === false) continue;
+    try {
+      await syncController(c);
+    } catch (e) {
+      console.error(`UniFi (${c.name}):`, e.message);
+    }
+  }
+}
+
+async function syncController(c) {
+  const data = await controllerData(c, { fresh: true });
   const now = Date.now();
   const known = new Set(db.prepare('SELECT mac FROM net_neighbors').all().map((r) => r.mac));
-  // the first round is the inventory, not news
-  const first = !getSetting('unifi_synced', false);
+  // the first round of a controller is the inventory, not news
+  const synced = getSetting('unifi_synced', {}).plans || [];
+  const first = !synced.includes(c.plan);
   const fresh = [];
   db.transaction(() => {
     for (const x of data.clients) {
@@ -278,11 +340,12 @@ export async function syncUnifiNeighbors() {
         ON CONFLICT(mac) DO UPDATE SET ip = @ip, last_seen = @now, name = COALESCE(@name, name)`).run({ mac: x.mac, ip: x.ip, name: x.name, now });
     }
   })();
-  if (first) { setSetting('unifi_synced', true); return; }
+  if (first) { setSetting('unifi_synced', { plans: [...synced, c.plan] }); return; }
   if (!fresh.length || !alertSettings().newDevices) return;
   const documented = new Set(db.prepare('SELECT LOWER(mac) AS mac FROM net_devices WHERE mac IS NOT NULL').all().map((r) => normalizeMac(r.mac)));
   for (const x of fresh) {
-    if (!documented.has(x.mac)) alert('warning', 'Netzwerk', `Neues Gerät im Netz: ${x.name ? `${x.name} · ` : ''}${x.ip} (${x.mac})`);
+    const where = unifiConfigs().length > 1 ? ` in ${c.name}` : '';
+    if (!documented.has(x.mac)) alert('warning', 'Netzwerk', `Neues Gerät im Netz${where}: ${x.name ? `${x.name} · ` : ''}${x.ip} (${x.mac})`);
   }
 }
 

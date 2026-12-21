@@ -42,7 +42,7 @@ before(async () => {
 
   server = await startServer();
   admin = await setupAdmin(server);
-  const r = await admin.put('/api/settings/unifi', { url: `http://127.0.0.1:${httpPort}`, apiKey: 'test-key', site: 'default' });
+  const r = await admin.post('/api/settings/unifi', { name: 'Zuhause-UniFi', url: `http://127.0.0.1:${httpPort}`, apiKey: 'test-key', site: 'default' });
   assert.equal(r.status, 200, JSON.stringify(r.data));
 });
 

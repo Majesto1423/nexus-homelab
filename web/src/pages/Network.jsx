@@ -35,6 +35,7 @@ export default function Network() {
   const [profiles, setProfiles] = useState(null); // open dialog with the SNMP access profiles
   const [version, setVersion] = useState(0); // counts saved changes, so the plan loads again
   const [unifi, setUnifi] = useState({ ready: false, open: false });
+  const [plans, setPlans] = useState([]);
   const switches = useSwitches();
 
   const loadDevices = () => api.get('/api/net-devices').then(setDevices).catch(() => {});
@@ -45,11 +46,13 @@ export default function Network() {
 
   useEffect(() => {
     api.get('/api/subnets').then(setSubnets).catch(() => {});
+    api.get('/api/net-plans').then(setPlans).catch(() => {});
     api.get('/api/settings').then((s) => setLimits(s.alerts || {})).catch(() => {});
     api.get('/api/net-devices/unifi/ready').then((r) => setUnifi((u) => ({ ...u, ready: r.configured }))).catch(() => {});
   }, []);
 
   const changed = () => {
+    api.get('/api/net-plans').then(setPlans).catch(() => {});
     setEditing(null);
     setVersion((x) => x + 1);
     loadDevices();
@@ -62,6 +65,7 @@ export default function Network() {
 
   const subnetStats = useMemo(() => Object.fromEntries(subnets.map((s) => [s.id, devices.filter((d) => ipInCidr(d.ip, s.cidr)).length])), [subnets, devices]);
 
+  const planName = (id) => plans.find((p) => p.id === id)?.name || null;
   const subnetColumns = [
     { key: 'name', label: 'Name', render: (r) => <strong>{r.name}</strong> },
     { key: 'cidr', label: 'Netz', className: 'mono' },
@@ -69,6 +73,7 @@ export default function Network() {
     { key: 'gateway', label: 'Gateway', className: 'mono' },
     { key: 'dns', label: 'DNS', className: 'mono' },
     { key: 'dhcp_range', label: 'DHCP-Bereich', className: 'mono' },
+    ...(plans.length > 1 ? [{ key: 'plan_id', label: 'Netzplan', render: (r) => planName(r.plan_id) || <span className="faint">automatisch</span> }] : []),
     {
       key: 'usage', label: 'Belegt', render: (r) => {
         const size = cidrSize(r.cidr);
@@ -84,6 +89,10 @@ export default function Network() {
     { key: 'gateway', label: 'Gateway', placeholder: '192.168.1.1' },
     { key: 'dns', label: 'DNS-Server', placeholder: '192.168.1.1' },
     { key: 'dhcp_range', label: 'DHCP-Bereich', placeholder: '192.168.1.100 – 192.168.1.200' },
+    ...(plans.length > 1 ? [{
+      key: 'plan_id', label: 'Netzplan', type: 'select', options: [['', 'Automatisch'], ...plans.map((p) => [p.id, p.name])],
+      hint: 'Geräte mit einer Adresse aus diesem Netz landen in diesem Netzplan',
+    }] : []),
     { key: 'notes', label: 'Notizen', type: 'textarea', full: true },
   ];
 
@@ -106,10 +115,10 @@ export default function Network() {
       </div>
       {tab === 'devices' ? (
         <NetDevices devices={devices} subnets={subnets} switchLabel={switches.label} limits={limits}
-          onEdit={setEditing} onProfiles={openProfiles} onChanged={changed} initialQuery={initialQuery}
+          onEdit={setEditing} onProfiles={openProfiles} onChanged={changed} initialQuery={initialQuery} plans={plans}
           onUnifi={unifi.ready ? () => setUnifi((u) => ({ ...u, open: true })) : null} />
       ) : tab === 'plan' ? (
-        <NetPlan subnets={subnets} version={version} onAddDevice={setEditing} />
+        <NetPlan subnets={subnets} version={version} onAddDevice={setEditing} onPlans={setPlans} />
       ) : tab === 'internet' ? (
         <NetInternet />
       ) : tab === 'new' ? (

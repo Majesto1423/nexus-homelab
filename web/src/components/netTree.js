@@ -18,7 +18,8 @@ export function topology(plan, devices, byName) {
   // UniFi knows which way a device is connected (a = its uplink); that wins over a shorter way through other lines
   const uplink = new Map();
   for (const l of plan.links) {
-    if (!nodes.has(l.a) || !nodes.has(l.b)) continue;
+    // a VPN joins two places, each with its own internet: nothing hangs on the other place through it
+    if (!nodes.has(l.a) || !nodes.has(l.b) || l.kind === 'vpn') continue;
     join(l.a, l.b);
     join(l.b, l.a);
     if (l.up === l.a || l.up === l.b) {
@@ -45,7 +46,8 @@ export function topology(plan, devices, byName) {
     // an uplink that can only be reached through the device itself: take any way
     spread([...from.keys()], false);
   };
-  if (nb.has('inet')) begin('inet');
+  // one internet for each network plan ("inet:1" …)
+  for (const n of plan.nodes) if (n.type === 'inet' && nb.has(n.key) && !from.has(n.key)) begin(n.key);
   const rest = () => [...nb.keys()].filter((k) => !from.has(k));
   for (let left = rest(); left.length; left = rest()) {
     // start at a router, else at a box UniFi puts nothing in front of, else at the best-connected one
