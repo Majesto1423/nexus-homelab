@@ -699,7 +699,7 @@ export default function Dashboard() {
           ))}
           {editing && <button className="dash-tab-add" onClick={addBoard} title="Dashboard hinzufügen" aria-label="Dashboard hinzufügen"><Plus size={15} /></button>}
         </div>
-        {!editing && <button className="btn sm ghost dash-edit-btn" onClick={() => setEditing(true)} title="Dashboard anpassen"><Pencil size={14} /> Anpassen</button>}
+        {!editing && <button className="btn sm ghost dash-edit-btn" onClick={() => setEditing(true)} title="Dashboard anpassen" aria-label="Dashboard anpassen"><Pencil size={14} /> <span>Anpassen</span></button>}
       </div>
 
       {editing ? (

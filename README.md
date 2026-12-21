@@ -4,7 +4,9 @@
 
 Dokumentation, Monitoring und Verwaltung für Homelab und mehr: Proxmox-Monitoring mit VM-Steuerung, Dienste mit Uptime-Checks und Einbettung, visueller Serverschrank, Dokumentation mit PDF-Export, Netzwerk/IP-Doku mit Überwachung per Ping und SNMP, automatischem Netzplan, Internet-Überwachung und UniFi-Anschluss, Inventar, Dateiablage und E-Mail-Benachrichtigungen.
 
-![Dashboard mit Terminen, Wetter, Essensplan, Finanzen und Homelab-Status](docs/screenshots/dashboard.webp)
+Das Dashboard stellst du dir selbst zusammen: mehrere Unter-Dashboards als Reiter, darauf Module und Kennzahlen, die du auf einem Raster verschiebst und an Ecke oder Kante auf jede Größe ziehst.
+
+![Dashboard mit Kennzahlen, Terminen, Proxmox-Cluster, Meldungen, Wetter, Verfügbarkeit und Netzplan](docs/screenshots/dashboard.webp)
 
 <details>
 <summary><b>Mehr Bilder</b></summary>

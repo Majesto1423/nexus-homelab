@@ -5752,6 +5752,8 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
   color: var(--text); background: var(--surface); border: 1px solid var(--accent); border-radius: calc(4px * var(--round)); outline: 0;
 }
 .dash-edit-btn { margin-bottom: 6px; flex: none; }
+/* phones: the pencil alone, so the tabs keep their room */
+@media (max-width: 600px) { .dash-edit-btn > span { display: none; } }
 .dash-bar.editing { margin: 0 0 12px; }
 .dash-board-tools { display: flex; align-items: center; gap: 6px; padding-right: 10px; margin-right: 2px; border-right: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
 .dash-problems { margin: 0 0 12px; }
@@ -5907,6 +5909,17 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
   .dk { flex-direction: row; align-items: baseline; gap: 10px; }
   .dk-label { flex: 1; }
   .dk-sub { display: none; }
+}
+
+/* weather in a flat cell: the forecast sits beside the current weather, or is left out when there is no room */
+@container cell (max-height: 270px) {
+  .dg .weather-hours, .dg .weather-days { display: none; }
+}
+@container cell (max-height: 270px) and (min-width: 520px) {
+  .dg .weather { flex-direction: row; align-items: stretch; }
+  .dg .weather-now { flex: 1 1 0; min-width: 0; align-content: center; }
+  .dg .weather-days { display: grid; flex: 1.15 1 0; min-width: 0; border-top: 0; border-left: 1px solid var(--border); }
+  .dg .weather-days > div { justify-content: center; }
 }
 
 /* alerts as an event stream: time, level, message */
