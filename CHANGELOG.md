@@ -2,6 +2,14 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 1.8.3 – 21.12.2026
+
+- Netzwerk: Unter Einstellungen → UniFi lassen sich mehrere Controller eintragen, jeder mit eigenem Namen, z. B. für Zuhause und das Netz der Eltern. Jeder Controller bekommt einen eigenen Netzplan mit seinem Namen.
+- Netzwerk: Netzpläne lassen sich auch ohne UniFi anlegen, umbenennen und löschen (Reiter über dem Netzplan, „+ Netzplan“). Einer ist das Hauptnetz, in dem Nexus läuft; nur dort zeigt das Internet die Prüfung von Nexus.
+- Netzwerk: Die Ansicht „Alle“ zeigt alle Netzpläne nebeneinander, jeden mit eigenem Internet. Mit der neuen Verbindungsart „VPN“ lassen sich die Pläne verbinden. Im einzelnen Plan erscheint die Gegenstelle gestrichelt mit dem Namen des anderen Plans.
+- Netzwerk: Ein Gerät landet im Plan, der an ihm eingestellt ist (Feld „Netzplan“, auch in der Mehrfachauswahl), sonst in dem seines UniFi-Controllers, seines Subnetzes (Feld „Netzplan“ am Subnetz) oder dessen, womit es verbunden ist. Was nirgends hingehört, kommt ins Hauptnetz.
+- Bestehende Installationen: Der bisherige Netzplan heißt „Zuhause“ und behält die UniFi-Anbindung, verschobene Plätze und gezogene Verbindungen.
+
 ## 1.8.2 – 21.12.2026
 
 - Bewegung: Dialoge und die Suche (Strg+K) blenden ein und wieder aus, Meldungen gleiten herein, Fehlermeldungen wackeln kurz. Beim Wechsel des Moduls blendet die Seite ein, aufklappbare Bereiche wachsen auf und zu.
