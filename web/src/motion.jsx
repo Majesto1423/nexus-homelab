@@ -234,7 +234,7 @@ export function usePageEnter(ref, key) {
    When the selected tab of a tab bar or segmented control changes, its marking (background, shadow,
    underline, border, whatever the design gives it) glides from the old tab to the new one. Works for every
    such bar at once: it watches the class "on" moving between siblings. */
-const TAB_HOSTS = '.seg, .pve-tabs, .mv-tabs, .tr-tabs, .mu-tabs, .board-tabs';
+const TAB_HOSTS = '.seg, .pve-tabs, .mv-tabs, .tr-tabs, .mu-tabs, .board-tabs, .dash-tabs';
 const COPY = ['backgroundColor', 'boxShadow', 'borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomLeftRadius', 'borderBottomRightRadius',
   'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderTopStyle', 'borderRightStyle', 'borderBottomStyle', 'borderLeftStyle',
   'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor'];

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate, useOutletContext } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import {
-  Boxes, Globe, AlertTriangle, CheckCircle2, XCircle, ShieldAlert, Trash2, Images, Network, Server, Rocket, Pencil, GripVertical,
-  ArrowLeft, ArrowRight, ArrowUp, ArrowDown, FolderPlus, RotateCcw, Bell, Database, Activity, Plus, LayoutGrid, Sun, StickyNote, BarChart3, ArrowDownUp, Radar, House,
+  Boxes, Globe, AlertTriangle, CheckCircle2, ShieldAlert, Trash2, Images, Network, Server, Rocket, Pencil,
+  ArrowLeft, ArrowRight, RotateCcw, Bell, Database, Activity, Plus, LayoutGrid, Sun, StickyNote, ArrowDownUp, Radar, House,
   PackageCheck, ShieldCheck, Gauge, FileClock, LockKeyhole, Coins, Bookmark, Clapperboard, Wallet, Music, CalendarCheck, CookingPot,
-  Plane, Gamepad2, CalendarDays, NotebookPen, Gift, Mail, Search,
+  Plane, Gamepad2, CalendarDays, NotebookPen, Gift, Mail, Search, Cpu, MemoryStick, HardDrive, Router,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { Bar, Modal, usePoll, toast } from '../components/ui.jsx';
@@ -14,8 +14,10 @@ import { ServiceIcon, openService, isPaused } from './Services.jsx';
 import {
   CardHead, UptimeWidget, PingWidget, TrafficWidget, NotesWidget, WeatherWidget, HaWidget, UpdatesWidget, InternetWidget,
   CertsWidget, TopGuestsWidget, RecentDocsWidget, SecurityWidget, InventoryValueWidget, ImmichStatsWidget, BookmarksWidget,
-  WatchingWidget, FinanceWidget, PlayingWidget, NetPlanWidget, DashZoom, ZoomButton,
+  WatchingWidget, FinanceWidget, PlayingWidget, NetPlanWidget, DashZoom, ZoomButton, FitList,
 } from '../components/DashWidgets.jsx';
+import { CpuKpi, RamKpi, StorageKpi, ServicesKpi, GuestsKpi, NetworkKpi } from '../components/DashKpi.jsx';
+import DashGrid, { COLS, freeSpot, pack, tidy } from '../components/DashGrid.jsx';
 import NowPlayingWidget from '../components/MusicWidget.jsx';
 import PlannerWidget from '../components/PlannerWidget.jsx';
 import FoodWidget from '../components/FoodWidget.jsx';
@@ -24,9 +26,6 @@ import { TodayWidget, JournalWidget, WishlistWidget, LettersWidget, ClusterWidge
 import { bytes, pct, pctText, relative, date, daysUntil } from '../format.js';
 import { moduleOn, urlOn, useModulesOff } from '../modules.js';
 import { isAdmin } from '../access.js';
-import { Count } from '../motion.jsx';
-
-const ALERT_ICON = { ok: CheckCircle2, warning: AlertTriangle, error: XCircle };
 
 function greeting(h) {
   if (h < 5) return 'Gute Nacht';
@@ -35,179 +34,178 @@ function greeting(h) {
   return 'Guten Abend';
 }
 
-// every card the dashboard can show; its group is the section it lands in. Size s = one column, m = two, l = full row
-const GROUPS = ['Alltag', 'Medien', 'Homelab', 'Allgemein'];
-const SECTIONS = [
-  { id: 'alltag', label: 'Alltag', group: 'Alltag' },
-  { id: 'medien', label: 'Medien', group: 'Medien' },
-  { id: 'homelab', label: 'Homelab', group: 'Homelab' },
-  { id: 'allgemein', label: 'Allgemein', group: 'Allgemein' },
-];
-const SECTION_OF_GROUP = Object.fromEntries(SECTIONS.map((x) => [x.group, x.id]));
+// Every module the dashboard can show, with its size on a fresh board (w of 24 columns × h rows of about 40 px)
+// and, for a few, the smallest size that still makes sense. The group only orders the picker.
+const GROUPS = ['Kennzahlen', 'Alltag', 'Medien', 'Homelab', 'Allgemein'];
 const WIDGETS = [
+  // Kennzahlen
+  { id: 'kpi-services', group: 'Kennzahlen', label: 'Dienste erreichbar', w: 4, h: 4, icon: Activity, text: 'Wie viele Dienste erreichbar sind, mit einem Feld je Dienst' },
+  { id: 'kpi-guests', group: 'Kennzahlen', label: 'VMs & Container laufen', w: 4, h: 4, icon: Boxes, text: 'Laufende VMs und Container, ein Feld je Gast' },
+  { id: 'kpi-cpu', group: 'Kennzahlen', label: 'CPU-Last', w: 4, h: 4, icon: Cpu, text: 'CPU-Last von Proxmox als Messuhr oder Zahl, mit Verlauf der letzten Stunde' },
+  { id: 'kpi-ram', group: 'Kennzahlen', label: 'Arbeitsspeicher', w: 4, h: 4, icon: MemoryStick, text: 'Belegter Arbeitsspeicher als Messuhr oder Zahl, mit Verlauf der letzten Stunde' },
+  { id: 'kpi-storage', group: 'Kennzahlen', label: 'Speicherbelegung', w: 4, h: 4, icon: HardDrive, text: 'Der vollste Proxmox-Speicher als Messuhr, darunter alle weiteren' },
+  { id: 'kpi-network', group: 'Kennzahlen', label: 'Netzwerkgeräte', w: 4, h: 4, icon: Router, text: 'Erreichbare Netzwerkgeräte und mittlere Antwortzeit, ein Feld je Gerät' },
   // Alltag
-  { id: 'today', group: 'Alltag', label: 'Heute', size: 'm', icon: CalendarDays, text: 'Der Tag als Ablauf: Termine und Aufgaben zum Abhaken, Müll, morgen – daneben Essen, Fristen, Reise und Tagebuch' },
-  { id: 'planner', group: 'Alltag', label: 'Planer', size: 's', icon: CalendarCheck, text: 'Heute und morgen: Aufgaben zum Abhaken, Termine, Müllabfuhr und Überfälliges' },
-  { id: 'food', group: 'Alltag', label: 'Essen', size: 's', icon: CookingPot, text: 'Was heute (und morgen) auf dem Plan steht, mit Haken für „gekocht“, und die Einkaufsliste' },
-  { id: 'journal', group: 'Alltag', label: 'Tagebuch', size: 's', icon: NotebookPen, text: 'Heutiger Eintrag, Stimmung der letzten sieben Tage, Serie und „Vor einem Jahr“' },
-  { id: 'finance', group: 'Alltag', label: 'Finanzen', size: 'm', icon: Wallet, text: 'Ausgaben des Monats, die größten Kategorien und der Verlauf der letzten Monate' },
-  { id: 'wishlist', group: 'Alltag', label: 'Wunschliste', size: 's', icon: Gift, text: 'Offene Wünsche mit Preis, Preisrückgang und erreichtem Wunschpreis' },
-  { id: 'letters', group: 'Alltag', label: 'Briefe', size: 's', icon: Mail, text: 'Offene Briefe mit Frist und ein Knopf zum Scannen' },
-  { id: 'travel', group: 'Alltag', label: 'Reise', size: 's', icon: Plane, text: 'Während einer Reise: Tagesplan, nächster Flug oder Check-in, Wetter vor Ort und Ausgaben; sonst die nächste Reise' },
-  { id: 'weather', group: 'Alltag', label: 'Wetter', size: 's', icon: Sun, text: 'Aktuelles Wetter und Vorhersage für deinen Ort' },
+  { id: 'today', group: 'Alltag', label: 'Heute', w: 9, h: 10, min: [4, 4], icon: CalendarDays, text: 'Der Tag als Ablauf: Termine und Aufgaben zum Abhaken, Müll, morgen – daneben Essen, Fristen, Reise und Tagebuch' },
+  { id: 'planner', group: 'Alltag', label: 'Planer', w: 8, h: 9, min: [4, 4], icon: CalendarCheck, text: 'Heute und morgen: Aufgaben zum Abhaken, Termine, Müllabfuhr und Überfälliges' },
+  { id: 'food', group: 'Alltag', label: 'Essen', w: 6, h: 8, icon: CookingPot, text: 'Was heute (und morgen) auf dem Plan steht, mit Haken für „gekocht“, und die Einkaufsliste' },
+  { id: 'journal', group: 'Alltag', label: 'Tagebuch', w: 6, h: 8, icon: NotebookPen, text: 'Heutiger Eintrag, Stimmung der letzten sieben Tage, Serie und „Vor einem Jahr“' },
+  { id: 'finance', group: 'Alltag', label: 'Finanzen', w: 8, h: 8, icon: Wallet, text: 'Ausgaben des Monats, die größten Kategorien und der Verlauf der letzten Monate' },
+  { id: 'wishlist', group: 'Alltag', label: 'Wunschliste', w: 6, h: 8, icon: Gift, text: 'Offene Wünsche mit Preis, Preisrückgang und erreichtem Wunschpreis' },
+  { id: 'letters', group: 'Alltag', label: 'Briefe', w: 6, h: 8, icon: Mail, text: 'Offene Briefe mit Frist und ein Knopf zum Scannen' },
+  { id: 'travel', group: 'Alltag', label: 'Reise', w: 6, h: 8, icon: Plane, text: 'Während einer Reise: Tagesplan, nächster Flug oder Check-in, Wetter vor Ort und Ausgaben; sonst die nächste Reise' },
+  { id: 'weather', group: 'Alltag', label: 'Wetter', w: 6, h: 8, icon: Sun, text: 'Aktuelles Wetter und Vorhersage für deinen Ort' },
+  { id: 'ha', group: 'Alltag', label: 'Home Assistant', w: 8, h: 7, icon: House, text: 'Ausgewählte Geräte aus Home Assistant schalten' },
   // Medien
-  { id: 'watching', group: 'Medien', label: 'Schaue ich gerade', size: 's', icon: Clapperboard, text: 'Serien, die du gerade schaust, mit der nächsten Folge zum Abhaken' },
-  { id: 'games-playing', group: 'Medien', label: 'Spiele ich gerade', size: 's', icon: Gamepad2, text: 'Spiele, die du gerade spielst, mit Spielzeit und zuletzt gespielt' },
-  { id: 'now-playing', group: 'Medien', label: 'Läuft gerade', size: 's', icon: Music, text: 'Aktueller Spotify-Song mit Steuerung und Sternen zum Bewerten' },
-  { id: 'photos', group: 'Medien', label: 'Fotos', size: 'm', icon: Images, text: 'Diashow mit zufälligen Fotos aus Immich' },
-  { id: 'immich', group: 'Medien', label: 'Immich-Statistik', size: 's', icon: Images, text: 'Anzahl der Fotos, Videos und Favoriten und belegter Speicher' },
+  { id: 'watching', group: 'Medien', label: 'Schaue ich gerade', w: 6, h: 8, icon: Clapperboard, text: 'Serien, die du gerade schaust, mit der nächsten Folge zum Abhaken' },
+  { id: 'games-playing', group: 'Medien', label: 'Spiele ich gerade', w: 6, h: 8, icon: Gamepad2, text: 'Spiele, die du gerade spielst, mit Spielzeit und zuletzt gespielt' },
+  { id: 'now-playing', group: 'Medien', label: 'Läuft gerade', w: 6, h: 7, icon: Music, text: 'Aktueller Spotify-Song mit Steuerung und Sternen zum Bewerten' },
+  { id: 'photos', group: 'Medien', label: 'Fotos', w: 8, h: 8, icon: Images, text: 'Diashow mit zufälligen Fotos aus Immich' },
+  { id: 'immich', group: 'Medien', label: 'Immich-Statistik', w: 6, h: 6, icon: Images, text: 'Anzahl der Fotos, Videos und Favoriten und belegter Speicher' },
   // Homelab
-  { id: 'cluster', group: 'Homelab', label: 'Proxmox-Cluster', size: 'm', icon: Server, text: 'Alle Nodes mit CPU, Arbeitsspeicher, Systemplatte, Verlauf und Wartungsfenster' },
-  { id: 'launch', group: 'Homelab', label: 'Schnellstart', size: 'l', icon: Rocket, text: 'Alle Dienste als Kacheln zum direkten Öffnen' },
-  { id: 'guests', group: 'Homelab', label: 'VMs & Container', size: 's', icon: Boxes, text: 'Laufende VMs und Container mit CPU und Speicher, nach Node' },
-  { id: 'alerts', group: 'Homelab', label: 'Meldungen', size: 's', icon: Bell, text: 'Die letzten Ausfälle, Warnungen und Anmeldungen' },
-  { id: 'network', group: 'Homelab', label: 'Netzwerk', size: 's', icon: Activity, text: 'Überwachte Netzwerkgeräte mit Antwortzeit' },
-  { id: 'netplan', group: 'Homelab', label: 'Netzplan', size: 'm', icon: Network, text: 'Der Netzplan im Kleinen, mit Status; ein Klick öffnet ihn' },
-  { id: 'storage', group: 'Homelab', label: 'Speicher & Garantie', size: 's', icon: Database, text: 'Belegung der Proxmox-Speicher und auslaufende Garantien' },
-  { id: 'uptime', group: 'Homelab', label: 'Verfügbarkeit (24 h)', size: 'm', icon: Activity, text: 'Erreichbarkeit jedes Dienstes Stunde für Stunde' },
-  { id: 'updates', group: 'Homelab', label: 'Updates', size: 's', icon: PackageCheck, text: 'Verfügbare Paket-Updates für den Proxmox-Host' },
-  { id: 'internet', group: 'Homelab', label: 'Internet & öffentliche IP', size: 's', icon: Globe, text: 'Verbindung, öffentliche IP-Adresse und DNS-Antwortzeiten' },
-  { id: 'traffic', group: 'Homelab', label: 'Durchsatz', size: 'l', icon: ArrowDownUp, text: 'Datenverkehr eines Switch-Ports per SNMP' },
-  { id: 'ha', group: 'Alltag', label: 'Home Assistant', size: 'm', icon: House, text: 'Ausgewählte Geräte aus Home Assistant schalten' },
-  { id: 'top-guests', group: 'Homelab', label: 'Top-Verbraucher', size: 's', icon: Gauge, text: 'VMs und Container mit der höchsten CPU- oder RAM-Last' },
-  { id: 'certs', group: 'Homelab', label: 'Zertifikate', size: 's', icon: ShieldCheck, text: 'Ablaufdaten der TLS-Zertifikate aller HTTPS-Dienste' },
-  { id: 'ping', group: 'Homelab', label: 'Ping', size: 's', icon: Radar, text: 'Eine IP-Adresse oder einen Hostnamen anpingen' },
-  { id: 'security', group: 'Homelab', label: 'Sicherheit', size: 's', icon: LockKeyhole, text: 'Zwei-Faktor-Anmeldung, Fehlversuche und angemeldete Geräte' },
+  { id: 'cluster', group: 'Homelab', label: 'Proxmox-Cluster', w: 9, h: 6, icon: Server, text: 'Alle Nodes mit CPU, Arbeitsspeicher, Systemplatte und Wartungsfenster' },
+  { id: 'launch', group: 'Homelab', label: 'Schnellstart', w: 24, h: 4, icon: Rocket, text: 'Alle Dienste als Kacheln zum direkten Öffnen' },
+  { id: 'guests', group: 'Homelab', label: 'VMs & Container', w: 6, h: 8, icon: Boxes, text: 'Laufende VMs und Container mit CPU und Speicher, nach Node' },
+  { id: 'alerts', group: 'Homelab', label: 'Meldungen', w: 6, h: 10, icon: Bell, text: 'Die letzten Ausfälle, Warnungen und Anmeldungen als Ereignisliste' },
+  { id: 'network', group: 'Homelab', label: 'Netzwerk', w: 6, h: 8, icon: Activity, text: 'Überwachte Netzwerkgeräte mit Antwortzeit' },
+  { id: 'netplan', group: 'Homelab', label: 'Netzplan', w: 12, h: 9, icon: Network, text: 'Der Netzplan im Kleinen, mit Status; ein Klick öffnet ihn' },
+  { id: 'storage', group: 'Homelab', label: 'Speicher & Garantie', w: 6, h: 7, icon: Database, text: 'Belegung der Proxmox-Speicher und auslaufende Garantien' },
+  { id: 'uptime', group: 'Homelab', label: 'Verfügbarkeit (24 h)', w: 9, h: 7, icon: Activity, text: 'Erreichbarkeit jedes Dienstes Stunde für Stunde' },
+  { id: 'updates', group: 'Homelab', label: 'Updates', w: 6, h: 8, icon: PackageCheck, text: 'Verfügbare Paket-Updates für den Proxmox-Host' },
+  { id: 'internet', group: 'Homelab', label: 'Internet & öffentliche IP', w: 6, h: 7, icon: Globe, text: 'Verbindung, öffentliche IP-Adresse und DNS-Antwortzeiten' },
+  { id: 'traffic', group: 'Homelab', label: 'Durchsatz', w: 12, h: 7, icon: ArrowDownUp, text: 'Datenverkehr eines Switch-Ports per SNMP' },
+  { id: 'top-guests', group: 'Homelab', label: 'Top-Verbraucher', w: 6, h: 7, icon: Gauge, text: 'VMs und Container mit der höchsten CPU- oder RAM-Last' },
+  { id: 'certs', group: 'Homelab', label: 'Zertifikate', w: 6, h: 7, icon: ShieldCheck, text: 'Ablaufdaten der TLS-Zertifikate aller HTTPS-Dienste' },
+  { id: 'ping', group: 'Homelab', label: 'Ping', w: 6, h: 6, icon: Radar, text: 'Eine IP-Adresse oder einen Hostnamen anpingen' },
+  { id: 'security', group: 'Homelab', label: 'Sicherheit', w: 6, h: 6, icon: LockKeyhole, text: 'Zwei-Faktor-Anmeldung, Fehlversuche und angemeldete Geräte' },
   // Allgemein
-  { id: 'notes', group: 'Allgemein', label: 'Notizen', size: 's', icon: StickyNote, text: 'Freies Notizfeld direkt auf dem Dashboard' },
-  { id: 'bookmarks', group: 'Allgemein', label: 'Lesezeichen', size: 's', icon: Bookmark, text: 'Eigene Links, z. B. zur Router-Oberfläche' },
-  { id: 'recent-docs', group: 'Allgemein', label: 'Zuletzt bearbeitet', size: 's', icon: FileClock, text: 'Die zuletzt geänderten Dokumente' },
-  { id: 'inventory-value', group: 'Allgemein', label: 'Inventarwert', size: 's', icon: Coins, text: 'Gesamtwert des Inventars nach Kaufpreis, aufgeteilt nach Boards' },
+  { id: 'notes', group: 'Allgemein', label: 'Notizen', w: 6, h: 6, icon: StickyNote, text: 'Freies Notizfeld direkt auf dem Dashboard' },
+  { id: 'bookmarks', group: 'Allgemein', label: 'Lesezeichen', w: 6, h: 6, icon: Bookmark, text: 'Eigene Links, z. B. zur Router-Oberfläche' },
+  { id: 'recent-docs', group: 'Allgemein', label: 'Zuletzt bearbeitet', w: 6, h: 7, icon: FileClock, text: 'Die zuletzt geänderten Dokumente' },
+  { id: 'inventory-value', group: 'Allgemein', label: 'Inventarwert', w: 6, h: 6, icon: Coins, text: 'Gesamtwert des Inventars nach Kaufpreis, aufgeteilt nach Boards' },
 ];
 const WIDGET = Object.fromEntries(WIDGETS.map((w) => [w.id, w]));
-// cards that belong to a tab disappear with it (Einstellungen → Module); the saved layout keeps their place
+const minOf = (id) => {
+  const m = WIDGET[id]?.min;
+  return m ? { w: m[0], h: m[1] } : { w: 2, h: 2 };
+};
+// modules that belong to a tab disappear with it (Einstellungen → Module); the saved board keeps them
 const WIDGET_TAB = {
   today: 'planner', planner: 'planner', food: 'food', journal: 'journal', finance: 'finance', wishlist: 'wishlist', letters: 'letters', travel: 'travel',
   watching: 'media', 'games-playing': 'games', 'now-playing': 'music', photos: 'photos', immich: 'photos',
   cluster: 'proxmox', guests: 'proxmox', storage: 'proxmox', updates: 'proxmox', 'top-guests': 'proxmox',
+  'kpi-guests': 'proxmox', 'kpi-cpu': 'proxmox', 'kpi-ram': 'proxmox', 'kpi-storage': 'proxmox', 'kpi-services': 'services', 'kpi-network': 'network',
   launch: 'services', uptime: 'services', certs: 'services', network: 'network', traffic: 'network', 'recent-docs': 'docs', 'inventory-value': 'inventory', internet: 'network', ping: 'network', netplan: 'network', ha: 'homeassistant',
 };
 const widgetOn = (id) => !WIDGET_TAB[id] || moduleOn(WIDGET_TAB[id]);
-// a fresh dashboard: the day first, then media, then the homelab
-const DEFAULT_LAYOUT = [
-  ['today', 'm'], ['weather', 's'], ['food', 's'], ['journal', 's'], ['finance', 'm'], ['letters', 's'], ['wishlist', 's'],
-  ['watching', 's'], ['games-playing', 's'],
-  ['cluster', 'm'], ['alerts', 's'], ['launch', 'l'], ['guests', 's'], ['network', 's'], ['updates', 's'], ['uptime', 'm'],
+
+// ---- boards (Unter-Dashboards): { id, label, items: [{ id, x, y, w, h }] } ----
+const at = (id, x, y, w, h) => ({ id, x, y, w, h });
+const overview = () => [
+  at('kpi-services', 0, 0, 4, 4), at('kpi-guests', 4, 0, 4, 4), at('kpi-cpu', 8, 0, 4, 4), at('kpi-ram', 12, 0, 4, 4), at('kpi-storage', 16, 0, 4, 4), at('kpi-network', 20, 0, 4, 4),
+  at('today', 0, 4, 9, 10), at('cluster', 9, 4, 9, 6), at('alerts', 18, 4, 6, 10), at('weather', 9, 10, 9, 4),
+  at('uptime', 0, 14, 12, 7), at('netplan', 12, 14, 12, 7),
 ];
-// the group a module lands in: the default group of its kind if the user still has it, else the first group
-const sectionOf = (id, sections = SECTIONS) => {
-  const want = SECTION_OF_GROUP[WIDGET[id]?.group] || 'allgemein';
-  return sections.some((x) => x.id === want) ? want : sections[0]?.id || 'allgemein';
+const defaultBoards = () => [
+  { id: 'main', label: 'Übersicht', items: overview() },
+  { id: 'alltag', label: 'Alltag', items: pack([
+    at('today', 0, 0, 10, 10), at('weather', 0, 0, 7, 5), at('finance', 0, 0, 7, 10), at('food', 0, 0, 7, 5),
+    at('letters', 0, 0, 8, 8), at('wishlist', 0, 0, 8, 8), at('journal', 0, 0, 8, 8),
+  ]) },
+  { id: 'medien', label: 'Medien', items: pack([
+    at('watching', 0, 0, 8, 9), at('games-playing', 0, 0, 8, 9), at('now-playing', 0, 0, 8, 9), at('photos', 0, 0, 24, 10),
+  ]) },
+  { id: 'homelab', label: 'Homelab', items: pack([
+    at('kpi-cpu', 0, 0, 6, 4), at('kpi-ram', 0, 0, 6, 4), at('kpi-storage', 0, 0, 6, 4), at('kpi-guests', 0, 0, 6, 4),
+    at('cluster', 0, 0, 12, 6), at('alerts', 0, 0, 6, 12), at('guests', 0, 0, 6, 12), at('netplan', 0, 0, 12, 8),
+    at('network', 0, 0, 6, 8), at('updates', 0, 0, 6, 8), at('uptime', 0, 0, 12, 6), at('launch', 0, 0, 24, 4),
+  ]) },
+];
+const cleanItems = (list) => {
+  const seen = new Set();
+  return tidy((Array.isArray(list) ? list : []).filter((w) => WIDGET[w?.id] && !seen.has(w.id) && seen.add(w.id))
+    .map((w) => ({ id: w.id, x: +w.x || 0, y: +w.y || 0, w: +w.w || WIDGET[w.id].w, h: +w.h || WIDGET[w.id].h })));
 };
-const defaultLayout = () => DEFAULT_LAYOUT.map(([id, size]) => ({ id, size, section: sectionOf(id) }));
-const defaultSections = () => SECTIONS.map(({ id, label }) => ({ id, label }));
 
-// the user's own groups (id + name, in order); before 2026-12-17 the four default groups
-function readSections(saved) {
-  const ids = new Set();
-  const list = (saved?.version === 4 && Array.isArray(saved.sections) ? saved.sections : [])
-    .filter((x) => x?.id && !ids.has(x.id) && ids.add(x.id))
-    .map((x) => ({ id: x.id, label: x.label || 'Gruppe' }));
-  return list.length ? list : defaultSections();
-}
-const OLD_DEFAULT = new Set(['today', 'planner', 'weather', 'food', 'finance', 'journal', 'books', 'watching', 'games-playing', 'cluster', 'status',
-  'launch', 'wishlist', 'letters', 'guests', 'updates', 'network', 'uptime', 'alerts']);
-
-// the saved list is the dashboard: unknown cards are dropped, nothing is added on its own.
-// Version 3 (before 2026-12-17) gets the new default plus every card that was added on top of the old default.
-function readLayout(saved) {
-  const valid = (w) => WIDGET[w?.id];
-  const sections = readSections(saved);
-  const size = (w) => (['s', 'm', 'l'].includes(w.size) ? w.size : WIDGET[w.id].size);
-  if (saved?.version === 4) {
-    return saved.widgets.filter(valid).map((w) => ({ id: w.id, size: size(w), section: sections.some((x) => x.id === w.section) ? w.section : sectionOf(w.id, sections) }));
+// Version 5 (2026-12-21) holds the boards. A version 4 dashboard (one page with groups) becomes the new
+// overview plus one board per group, holding that group's modules in their order.
+function readBoards(saved) {
+  if (saved?.version === 5 && Array.isArray(saved.boards) && saved.boards.length) {
+    const ids = new Set();
+    return saved.boards.filter((b) => b?.id && !ids.has(b.id) && ids.add(b.id))
+      .map((b) => ({ id: b.id, label: b.label || 'Dashboard', items: cleanItems(b.items) }));
   }
-  const base = defaultLayout();
-  if (saved?.version !== 3) return base;
-  const extra = saved.widgets.filter((w) => valid(w) && !OLD_DEFAULT.has(w.id) && !base.some((b) => b.id === w.id))
-    .map((w) => ({ id: w.id, size: size(w), section: sectionOf(w.id) }));
-  // extras go to the end of their section
-  const out = [];
-  for (const sec of SECTIONS) out.push(...base.filter((w) => w.section === sec.id), ...extra.filter((w) => w.section === sec.id));
-  return out;
+  if (saved?.version === 4 && Array.isArray(saved.widgets)) {
+    const sections = Array.isArray(saved.sections) && saved.sections.length ? saved.sections : [{ id: 'allgemein', label: 'Allgemein' }];
+    return [
+      { id: 'main', label: 'Übersicht', items: overview() },
+      ...sections.filter((s) => s?.id && s.id !== 'main').map((s) => ({
+        // the group's modules keep the look they had: equal cells, four in a row
+        id: s.id, label: s.label || 'Gruppe', items: pack(saved.widgets.filter((w) => w.section === s.id && WIDGET[w.id]).map((w) => at(w.id, 0, 0, 6, 8))),
+      })),
+    ];
+  }
+  return defaultBoards();
 }
 
-function EditBar({ item, index, count, sections, onMove, onSet, onRemove }) {
-  return (
-    <div className="dash-edit-bar">
-      <GripVertical size={16} className="dash-grip" />
-      <span className="dash-edit-label">{WIDGET[item.id].label}</span>
-      <div className="spacer" />
-      <select className="dash-sec-select" value={item.section} aria-label="Gruppe" title="Gruppe"
-        onChange={(e) => onSet(item.id, { section: e.target.value })}>
-        {sections.map((x) => <option key={x.id} value={x.id}>{x.label || 'Gruppe'}</option>)}
-      </select>
-      <button className="btn sm icon" onClick={() => onMove(index, -1)} disabled={index === 0} title="Nach vorne"><ArrowLeft size={15} /></button>
-      <button className="btn sm icon" onClick={() => onMove(index, 1)} disabled={index === count - 1} title="Nach hinten"><ArrowRight size={15} /></button>
-      <button className="btn sm icon danger" onClick={() => onRemove(item.id)} title="Modul entfernen" aria-label={`${WIDGET[item.id].label} entfernen`}>
-        <Trash2 size={15} />
-      </button>
-    </div>
-  );
+// a module whose content depends on the room it gets: the wide form from about 620 px
+function Sized({ render }) {
+  const ref = useRef(null);
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const ro = new ResizeObserver(() => setWide(el.clientWidth >= 620));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return <div ref={ref} className="dash-sized">{render(wide ? 'm' : 's')}</div>;
 }
 
-// width each size has on a desktop dashboard; the preview renders at that width and scales down to fit.
-// On phones every card spans the full width, so there the preview simply uses the available width.
-const NATURAL_WIDTH = { s: 380, m: 776, l: 1172 };
-const PHONE = 760;
+// width × height a module has on a wide screen, for the picture in the picker
+const previewBox = (w, h) => {
+  const fs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs')) || 1;
+  const col = (1600 - 23 * 10) / COLS;
+  return { width: Math.round(w * col + (w - 1) * 10), height: Math.round(h * 40 * fs + (h - 1) * 10) };
+};
 
-function ScaledPreview({ size, children }) {
+function ScaledPreview({ w, h, children }) {
   const outer = useRef(null);
   const inner = useRef(null);
-  const [box, setBox] = useState({ scale: 1, height: 0, width: NATURAL_WIDTH[size] });
+  const natural = useMemo(() => previewBox(w, h), [w, h]);
+  const [scale, setScale] = useState(1);
   useEffect(() => {
-    const measure = () => {
-      if (!outer.current || !inner.current) return;
-      const avail = outer.current.clientWidth;
-      const width = window.innerWidth <= PHONE ? avail : NATURAL_WIDTH[size];
-      const scale = Math.min(1, avail / width);
-      setBox({ scale, width, height: inner.current.offsetHeight * scale });
-    };
+    const measure = () => { if (outer.current) setScale(Math.min(1, outer.current.clientWidth / natural.width, 460 / natural.height)); };
     const ro = new ResizeObserver(measure);
     ro.observe(outer.current);
-    ro.observe(inner.current);
     measure();
     return () => ro.disconnect();
-  }, [size]);
-  // the preview is a picture of the card: no clicks, no typing, no focus
+  }, [natural]);
+  // the preview is a picture of the module: no clicks, no typing, no focus
   useEffect(() => { if (inner.current) inner.current.inert = true; }, []);
   return (
-    <div ref={outer} className="card-preview-stage" style={{ height: box.height || undefined }}>
+    <div ref={outer} className="card-preview-stage" style={{ height: natural.height * scale }}>
       <div ref={inner} className="card-preview-inner" aria-hidden="true"
-        style={{ width: box.width, transform: `scale(${box.scale})` }}>
+        style={{ width: natural.width, height: natural.height, transform: `scale(${scale})` }}>
         {children}
       </div>
     </div>
   );
 }
 
-function AddCardModal({ layout, sections, render, onAdd, onClose }) {
-  const present = new Set(layout.map((w) => w.id));
+function AddCardModal({ board, render, onAdd, onClose }) {
+  const present = new Set(board.items.map((w) => w.id));
   const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
   const available = WIDGETS.filter((w) => !present.has(w.id) && widgetOn(w.id) && (!needle || `${w.label} ${w.text} ${w.group}`.toLowerCase().includes(needle)));
   const [selected, setSelected] = useState(available[0]?.id);
-  const size = 's';
-  const [target, setTarget] = useState(null);
-  const pick = (w) => { setSelected(w.id); setTarget(null); };
   const card = WIDGET[selected] && !present.has(selected) ? WIDGET[selected] : null;
-  const content = card && render(card.id, size);
   const left = WIDGETS.filter((w) => !present.has(w.id) && widgetOn(w.id)).length;
 
   return (
-    <Modal wide className="modal-picker" title="Modul hinzufügen" onClose={onClose}>
+    <Modal wide className="modal-picker" title={`Modul hinzufügen · ${board.label}`} onClose={onClose}>
       {!left ? (
-        <div className="empty">Alle Module sind schon auf dem Dashboard.</div>
+        <div className="empty">Alle Module sind schon auf diesem Dashboard.</div>
       ) : (
         <div className="card-picker">
           <div className="card-picker-list" role="listbox" aria-label="Module">
@@ -224,8 +222,8 @@ function AddCardModal({ layout, sections, render, onAdd, onClose }) {
                   {list.map((w) => (
                     <button key={w.id} role="option" aria-selected={w.id === selected}
                       className={`card-pick ${w.id === selected ? 'on' : ''}`}
-                      onClick={() => pick(w)} onDoubleClick={() => onAdd(w.id, sectionOf(w.id, sections))}>
-                      <span className={`chip-icon ${GROUP_TONE[w.group]}`}><w.icon size={16} /></span>
+                      onClick={() => setSelected(w.id)} onDoubleClick={() => onAdd(w.id)}>
+                      <span className="card-pick-icon"><w.icon size={16} /></span>
                       <span className="card-pick-text">
                         <strong>{w.label}</strong>
                         <small>{w.text}</small>
@@ -243,17 +241,15 @@ function AddCardModal({ layout, sections, render, onAdd, onClose }) {
                 <div className="card-preview-head">
                   <div className="card-preview-title">
                     <strong>{card.label}</strong>
-                    <small>Vorschau mit deinen aktuellen Daten</small>
+                    <small>Vorschau mit deinen Daten · Größe danach frei ziehbar</small>
                   </div>
-                  <select className="dash-sec-select" aria-label="In Gruppe" title="In Gruppe"
-                    value={target || sectionOf(card.id, sections)} onChange={(e) => setTarget(e.target.value)}>
-                    {sections.map((x) => <option key={x.id} value={x.id}>{x.label || 'Gruppe'}</option>)}
-                  </select>
-                  <button className="btn sm primary" onClick={() => onAdd(card.id, target || sectionOf(card.id, sections))}><Plus size={14} /> Hinzufügen</button>
+                  <button className="btn sm primary" onClick={() => onAdd(card.id)}><Plus size={14} /> Hinzufügen</button>
                 </div>
-                <ScaledPreview key={card.id} size={size}>
-                  <div className="dash-preview-cell">
-                    {content || <div className="card empty">{card.label} erscheint, sobald es Daten dafür gibt.</div>}
+                <ScaledPreview key={card.id} w={card.w} h={card.h}>
+                  <div className="dash-preview-cell dash-item">
+                    <div className="dash-item-body">
+                      {render(card.id) || <div className="card empty">{card.label} erscheint, sobald es Daten dafür gibt.</div>}
+                    </div>
                   </div>
                 </ScaledPreview>
               </>
@@ -265,55 +261,11 @@ function AddCardModal({ layout, sections, render, onAdd, onClose }) {
   );
 }
 
-const GROUP_TONE = { Alltag: 'green', Medien: 'violet', Homelab: 'blue', Allgemein: 'amber' };
-
-// the homelab in one ruled strip under the greeting: each figure links to its page, a problem turns its figure red
-function StatusStrip({ items }) {
+// one module in its cell: the panel, the zoom button and the content
+function DashCell({ id, editing, onZoom, children }) {
+  const zoom = useMemo(() => (editing || id.startsWith('kpi-') ? null : { open: false, toggle: () => onZoom(id) }), [editing, onZoom, id]);
   return (
-    <div className={`dash-strip ${items.length < 6 ? 'few' : ''}`} role="list">
-      {items.map((it) => (
-        <Link key={it.label} to={it.to} role="listitem" className={`dash-strip-item ${it.bad ? 'bad' : ''} ${it.warn ? 'warn' : ''}`}>
-          <span className="dash-strip-label">{it.label}</span>
-          <strong className="dash-strip-value"><Count>{it.value}</Count></strong>
-          <small className="dash-strip-sub">{it.sub}</small>
-        </Link>
-      ))}
-    </div>
-  );
-}
-
-// The dashboard has no cards: each section is one ruled sheet of equal cells. Every module gets the same
-// width and height; the column count follows the width. Rules are drawn by each cell (right and bottom edge).
-const COL_MIN = 380;
-
-function Sheet({ count, children }) {
-  const ref = useRef(null);
-  const [cols, setCols] = useState(3);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return undefined;
-    const ro = new ResizeObserver(() => setCols(Math.max(1, Math.min(5, Math.floor(el.clientWidth / COL_MIN)))));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  // empty cells fill the last row, so the ruled grid stays closed
-  const fill = (cols - (count % cols)) % cols;
-  return (
-    <div ref={ref} className="dash-sheet" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-      {children(cols)}
-      {Array.from({ length: fill }, (_, i) => <div key={`f${i}`} className={`dash-item dash-fill ${(count + i) % cols === cols - 1 ? 'last-col' : ''}`} aria-hidden="true" />)}
-    </div>
-  );
-}
-
-function DashItem({ w, firstCol, lastCol, editing, dragging, zoomed, onZoom, bar, onDragStart, onDragOver, onDragEnd, children }) {
-  const zoom = useMemo(() => (editing ? null : { open: false, toggle: () => onZoom(w.id) }), [editing, onZoom, w.id]);
-  return (
-    <div id={`dash-${w.id}`}
-      className={`dash-item ${firstCol ? 'first-col' : ''} ${lastCol ? 'last-col' : ''} ${editing ? 'editable' : ''} ${dragging ? 'dragging' : ''} ${zoomed ? 'zoom-src' : ''}`}
-      draggable={editing}
-      onDragStart={onDragStart} onDragOver={onDragOver} onDrop={(e) => e.preventDefault()} onDragEnd={onDragEnd}>
-      {bar}
+    <div className={`dash-item ${id.startsWith('kpi-') ? 'is-kpi' : ''}`}>
       <DashZoom.Provider value={zoom}>
         <div className="dash-item-body">{children}</div>
         {zoom && <ZoomButton className="dash-zoom-corner" />}
@@ -384,6 +336,13 @@ function ZoomLayer({ id, label, onClose, onClosed, closing, children }) {
   );
 }
 
+const ALERT_TIME = (ts) => {
+  const d = new Date(ts);
+  const today = new Date().toDateString() === d.toDateString();
+  return today ? d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+};
+const BOARD_KEY = 'dash.board';
+
 export default function Dashboard() {
   const { user } = useOutletContext() || {};
   useModulesOff(); // render again when a module is switched
@@ -392,7 +351,8 @@ export default function Dashboard() {
   const [pveError, setPveError] = useState(null);
   const [now, setNow] = useState(() => new Date());
   const navigate = useNavigate();
-  const [layout, setLayout] = useState(null);
+  const [params, setParams] = useSearchParams();
+  const [boards, setBoards] = useState(null);
   const [saved, setSaved] = useState(null);
   const [editing, setEditing] = useState(false);
   const [zoom, setZoom] = useState(null); // { id, closing }
@@ -401,20 +361,14 @@ export default function Dashboard() {
   const endZoom = useCallback(() => setZoom(null), []);
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [sections, setSections] = useState(defaultSections);
-  const [savedSections, setSavedSections] = useState(defaultSections);
-  const [newSection, setNewSection] = useState(null);
-  const dragId = useRef(null);
-  const [dragging, setDragging] = useState(null);
+  const [renaming, setRenaming] = useState(null);
 
   useEffect(() => {
     api.get('/api/dashboard/layout').then((d) => {
-      const l = readLayout(d);
-      setLayout(l);
-      setSaved(l);
-      setSections(readSections(d));
-      setSavedSections(readSections(d));
-    }).catch(() => { setLayout(defaultLayout()); setSaved(defaultLayout()); });
+      const b = readBoards(d);
+      setBoards(b);
+      setSaved(b);
+    }).catch(() => { setBoards(defaultBoards()); setSaved(defaultBoards()); });
   }, []);
 
   usePoll(() => {
@@ -427,63 +381,65 @@ export default function Dashboard() {
     return () => clearInterval(id);
   }, []);
 
-  // moves a card past its neighbour in the same section
-  const move = (id, dir) => setLayout((l) => {
-    const from = l.findIndex((w) => w.id === id);
-    const sec = l[from].section;
-    let to = from + dir;
-    while (to >= 0 && to < l.length && (l[to].section !== sec || !widgetOn(l[to].id))) to += dir;
-    if (to < 0 || to >= l.length) return l;
-    const c = [...l];
-    [c[from], c[to]] = [c[to], c[from]];
+  // the board on screen: from the address, else the last one opened, else the first
+  const wanted = params.get('d') || (() => { try { return localStorage.getItem(BOARD_KEY); } catch { return null; } })();
+  const board = boards?.find((b) => b.id === wanted) || boards?.[0] || null;
+  const openBoard = (id) => {
+    try { localStorage.setItem(BOARD_KEY, id); } catch {}
+    setParams((p) => { const n = new URLSearchParams(p); n.set('d', id); return n; }, { replace: true });
+    setZoom(null);
+  };
+
+  const patchBoard = (id, fn) => setBoards((list) => list.map((b) => (b.id === id ? fn(b) : b)));
+  // the grid only knows the modules on screen; switched-off ones keep their place in the saved board
+  const setItems = (visible) => patchBoard(board.id, (b) => ({ ...b, items: [...visible, ...b.items.filter((w) => !widgetOn(w.id))] }));
+  const removeWidget = (id) => patchBoard(board.id, (b) => ({ ...b, items: tidy(b.items.filter((w) => w.id !== id)) }));
+  const addWidget = (id) => {
+    patchBoard(board.id, (b) => {
+      const { w, h } = WIDGET[id];
+      return { ...b, items: [...b.items, { id, w, h, ...freeSpot(b.items, w, h) }] };
+    });
+    setAdding(false);
+    // bring the new module into view once it is rendered
+    setTimeout(() => document.getElementById(`dash-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+  };
+
+  // ---- the boards themselves ----
+  const addBoard = () => {
+    const id = `d-${Date.now().toString(36)}`;
+    setBoards((list) => [...list, { id, label: 'Neues Dashboard', items: [] }]);
+    openBoard(id);
+    setRenaming(id);
+  };
+  const renameBoard = (id, label) => patchBoard(id, (b) => ({ ...b, label: label.slice(0, 40) }));
+  const moveBoard = (id, dir) => setBoards((list) => {
+    const i = list.findIndex((b) => b.id === id);
+    const j = i + dir;
+    if (j < 0 || j >= list.length) return list;
+    const c = [...list];
+    [c[i], c[j]] = [c[j], c[i]];
     return c;
   });
-  const setWidget = (id, patch) => setLayout((l) => l.map((w) => (w.id === id ? { ...w, ...patch } : w)));
-  const removeWidget = (id) => setLayout((l) => l.filter((w) => w.id !== id));
-  const addWidget = (id, section) => {
-    setLayout((l) => [...l, { id, size: 's', section: section || sectionOf(id, sections) }]);
-    setAdding(false);
-    // the new card goes to the end; bring it into view once it is rendered
-    setTimeout(() => document.getElementById(`dash-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  const removeBoard = (id) => {
+    if (boards.length < 2) return;
+    const b = boards.find((x) => x.id === id);
+    if (b.items.length && !window.confirm(`Dashboard „${b.label}“ mit ${b.items.length} ${b.items.length === 1 ? 'Modul' : 'Modulen'} löschen?`)) return;
+    const rest = boards.filter((x) => x.id !== id);
+    setBoards(rest);
+    openBoard(rest[Math.max(0, boards.indexOf(b) - 1)].id);
   };
-  const dragOver = (e, id) => {
-    if (!dragId.current) return;
-    e.preventDefault();
-    if (id === dragId.current) return;
-    setLayout((l) => {
-      const from = l.findIndex((w) => w.id === dragId.current);
-      const to = l.findIndex((w) => w.id === id);
-      const c = [...l];
-      c.splice(to, 0, { ...c.splice(from, 1)[0], section: l[to].section });
-      return c;
-    });
-  };
-  // dragging over an empty section (or its free space) moves the card to the end of that section
-  const dragOverSection = (e, sec) => {
-    if (!dragId.current || e.target !== e.currentTarget) return;
-    e.preventDefault();
-    setLayout((l) => {
-      const from = l.findIndex((w) => w.id === dragId.current);
-      if (l[from].section === sec && l.filter((w) => w.section === sec).at(-1)?.id === dragId.current) return l;
-      const c = [...l];
-      const item = { ...c.splice(from, 1)[0], section: sec };
-      const last = c.map((w) => w.section).lastIndexOf(sec);
-      c.splice(last < 0 ? c.length : last + 1, 0, item);
-      return c;
-    });
-  };
-  const endDrag = () => { dragId.current = null; setDragging(null); };
 
-  const saveLayout = async () => {
+  const save = async () => {
     setSaving(true);
     try {
-      const d = await api.put('/api/dashboard/layout', { widgets: layout, sections: sections.map((x) => ({ ...x, label: x.label.trim() || 'Gruppe' })) });
-      const l = readLayout(d);
-      setLayout(l);
-      setSaved(l);
-      setSections(readSections(d));
-      setSavedSections(readSections(d));
+      const d = await api.put('/api/dashboard/layout', {
+        boards: boards.map((b) => ({ id: b.id, label: b.label.trim() || 'Dashboard', items: b.items.map(({ id, x, y, w, h }) => ({ id, x, y, w, h })) })),
+      });
+      const b = readBoards(d);
+      setBoards(b);
+      setSaved(b);
       setEditing(false);
+      setRenaming(null);
       toast('Dashboard gespeichert');
     } catch (e) {
       toast(e.message, true);
@@ -491,33 +447,7 @@ export default function Dashboard() {
       setSaving(false);
     }
   };
-  const cancelEdit = () => { setLayout(saved); setSections(savedSections); setEditing(false); setAdding(false); };
-
-  // ---- the user's own groups ----
-  const addSection = () => {
-    const id = `g-${Date.now().toString(36)}`;
-    setSections((x) => [...x, { id, label: 'Neue Gruppe' }]);
-    setNewSection(id);
-    setTimeout(() => document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
-  };
-  const renameSection = (id, label) => setSections((x) => x.map((g) => (g.id === id ? { ...g, label: label.slice(0, 40) } : g)));
-  const moveSection = (id, dir) => setSections((x) => {
-    const i = x.findIndex((g) => g.id === id);
-    const j = i + dir;
-    if (j < 0 || j >= x.length) return x;
-    const c = [...x];
-    [c[i], c[j]] = [c[j], c[i]];
-    return c;
-  });
-  const removeSection = (id) => {
-    const rest = sections.filter((g) => g.id !== id);
-    if (!rest.length) return;
-    const n = (layout || []).filter((w) => w.section === id).length;
-    const gone = sections.find((g) => g.id === id);
-    if (n && !window.confirm(`Gruppe „${gone.label || 'Gruppe'}“ löschen? ${n === 1 ? 'Das Modul wandert' : `Die ${n} Module wandern`} nach „${rest[0].label}“.`)) return;
-    setLayout((l) => l.map((w) => (w.section === id ? { ...w, section: rest[0].id } : w)));
-    setSections(rest);
-  };
+  const cancelEdit = () => { setBoards(saved); setEditing(false); setAdding(false); setRenaming(null); };
 
   const clearAlerts = async () => {
     if (!window.confirm(isAdmin() ? 'Alle Meldungen löschen?' : 'Deine eigenen Meldungen löschen? Meldungen aus dem Homelab kann nur ein Admin löschen.')) return;
@@ -526,15 +456,11 @@ export default function Dashboard() {
   };
 
   const guests = pve?.guests.filter((g) => !g.template) || [];
-  const running = guests.filter((g) => g.status === 'running').length;
   const services = data?.services || [];
   const checked = services.filter((s) => s.status !== 'unknown' && !isPaused(s));
-  const up = checked.filter((s) => s.status === 'up').length;
   const down = checked.filter((s) => s.status === 'down');
   const netDevices = data?.network || [];
-  const netOff = netDevices.filter((d) => d.status === 'down' && d.may_be_off).length;
   const netDown = netDevices.filter((d) => d.status === 'down' && !d.may_be_off);
-  const netUp = netDevices.filter((d) => d.status === 'up' || d.status === 'warn').length;
   const fullStorage = (pve?.storage || []).filter((s) => pct(s.disk, s.maxdisk) >= 90);
   const offlineNodes = (pve?.nodes || []).filter((n) => !n.online);
   const multiNode = (pve?.nodes || []).length > 1;
@@ -551,32 +477,17 @@ export default function Dashboard() {
   ].filter((p) => urlOn(p.to));
 
   const alertCount = data?.alerts?.length ?? 0;
-  const freshError = !!data?.alerts?.some((a) => a.level === 'error' && Date.now() - a.ts < 24 * 3600e3);
-  const nodes = pve?.nodes || [];
-  const onlineNodes = nodes.filter((n) => n.online && n.status);
-  const avg = (f) => (onlineNodes.length ? onlineNodes.reduce((t, n) => t + f(n.status), 0) / onlineNodes.length : null);
-  const cpuAvg = avg((st) => st.cpu * 100);
-  const ramAvg = avg((st) => pct(st.memory.used, st.memory.total));
-  const fullest = [...(pve?.storage || [])].filter((x) => x.maxdisk).sort((x, y) => pct(y.disk, y.maxdisk) - pct(x.disk, x.maxdisk))[0];
-  const noPve = !pve;
-  const strip = [
-    { label: 'Dienste', to: '/services', value: services.length ? `${up}/${checked.length}` : '–', bad: down.length > 0,
-      sub: services.length ? (down.length ? `${down.length} offline` : 'alle erreichbar') : 'noch keine Dienste' },
-    { label: 'VMs & Container', to: '/proxmox', value: noPve ? '–' : `${running}/${guests.length}`,
-      sub: noPve ? 'keine Daten' : guests.length - running ? `${guests.length - running} gestoppt` : 'alle laufen' },
-    { label: multiNode ? 'Cluster · CPU' : 'Proxmox · CPU', to: '/proxmox', value: noPve ? '–' : cpuAvg === null ? 'aus' : pctText(cpuAvg), bad: offlineNodes.length > 0,
-      sub: noPve ? 'keine Daten' : [ramAvg !== null ? `RAM ${pctText(ramAvg)}` : null, multiNode ? `${nodes.length - offlineNodes.length}/${nodes.length} Nodes` : null].filter(Boolean).join(' · ') },
-    { label: 'Speicher', to: '/proxmox', value: fullest ? pctText(pct(fullest.disk, fullest.maxdisk)) : '–', bad: fullStorage.length > 0,
-      warn: fullest && pct(fullest.disk, fullest.maxdisk) >= 80, sub: fullest ? `voller: ${fullest.storage}` : 'keine Daten' },
-    { label: 'Netzwerk', to: '/network', value: netDevices.length ? `${netUp}/${netDevices.length}` : '–', bad: netDown.length > 0,
-      sub: netDevices.length ? (netDown.length ? `${netDown.length} nicht erreichbar` : netOff ? `${netOff} ausgeschaltet` : 'alle erreichbar') : 'nicht überwacht' },
-    // only a fresh error colours the figure; the list keeps old ones until it is cleared
-    { label: 'Meldungen', to: '/settings/alerts', value: data ? String(alertCount) : '–', warn: freshError,
-      sub: data?.alerts?.[0] ? `zuletzt ${relative(data.alerts[0].ts)}` : 'alles ruhig' },
-  ].filter((x) => urlOn(x.to));
+  const more = (to, word = 'weitere') => (n) => <Link key="more" to={to} className="dash-more">+ {n} {word}</Link>;
 
   const widgets = {
-    today: (size) => <TodayWidget size={size} hide={new Set((layout || []).map((w) => w.id))} />,
+    'kpi-services': () => <ServicesKpi services={services} />,
+    'kpi-guests': () => <GuestsKpi pve={pve} error={pveError} />,
+    'kpi-cpu': () => <CpuKpi pve={pve} error={pveError} />,
+    'kpi-ram': () => <RamKpi pve={pve} error={pveError} />,
+    'kpi-storage': () => <StorageKpi pve={pve} error={pveError} />,
+    'kpi-network': () => <NetworkKpi devices={netDevices} />,
+
+    today: (size) => <TodayWidget size={size} hide={new Set((board?.items || []).map((w) => w.id))} />,
     journal: () => <JournalWidget />,
     wishlist: (size) => <WishlistWidget size={size} />,
     letters: () => <LettersWidget />,
@@ -605,12 +516,12 @@ export default function Dashboard() {
       </div>
     ),
 
-    guests: (size) => (
+    guests: () => (
       <div className="card">
         <CardHead icon={Boxes} title="VMs & Container" to="/proxmox" linkLabel="Alle" />
         {!pve ? <div className="empty">Keine Daten</div> : !guests.length ? <div className="empty">Keine VMs oder Container</div> : (
-          <div className="dash-list">
-            {[...guests].sort((a, b) => (a.status === 'running' ? 0 : 1) - (b.status === 'running' ? 0 : 1) || a.vmid - b.vmid).slice(0, size === 'l' ? guests.length : 5).map((g) => (
+          <FitList className="dash-list" more={more('/proxmox')}>
+            {[...guests].sort((a, b) => (a.status === 'running' ? 0 : 1) - (b.status === 'running' ? 0 : 1) || a.vmid - b.vmid).map((g) => (
               <Link key={g.vmid} to={`/proxmox/${g.type}/${g.vmid}`} className="dash-row">
                 <span className={`dot ${g.status}`} />
                 <span className="dash-row-main">
@@ -622,20 +533,19 @@ export default function Dashboard() {
                   : <span className="dash-row-side faint">gestoppt</span>}
               </Link>
             ))}
-            {size !== 'l' && guests.length > 5 && <Link to="/proxmox" className="dash-more">+ {guests.length - 5} weitere</Link>}
-          </div>
+          </FitList>
         )}
       </div>
     ),
 
-    network: (size) => (
+    network: () => (
       <div className="card">
         <CardHead icon={Activity} title="Netzwerk" to="/network" linkLabel="Geräte" />
         {!netDevices.length ? (
           <div className="empty">Noch keine überwachten Geräte. <Link to="/network">Überwachung einrichten</Link></div>
         ) : (
-          <div className="dash-list">
-            {netDevices.slice(0, size === 'l' ? netDevices.length : 6).map((d) => (
+          <FitList className="dash-list" more={more('/network')}>
+            {netDevices.map((d) => (
               <Link key={d.id} to={`/network/${d.id}`} className="dash-row">
                 <span className={`dot ${d.status === 'down' && d.may_be_off ? '' : d.status}`} />
                 <span className="dash-row-main">
@@ -648,13 +558,13 @@ export default function Dashboard() {
                 </span>
               </Link>
             ))}
-            {size !== 'l' && netDevices.length > 6 && <Link to="/network" className="dash-more">+ {netDevices.length - 6} weitere</Link>}
-          </div>
+          </FitList>
         )}
       </div>
     ),
 
-    alerts: (size) => (
+    // the alerts as an event stream: time, level, message
+    alerts: () => (
       <div className="card">
         <CardHead icon={Bell} title="Meldungen">
           {alertCount > 0 && <button className="btn sm ghost" onClick={clearAlerts}><Trash2 size={14} /> Leeren</button>}
@@ -662,21 +572,18 @@ export default function Dashboard() {
         {!alertCount ? (
           <div className="empty dash-calm"><CheckCircle2 size={26} /><div>Keine Meldungen – alles ruhig.</div></div>
         ) : (
-          <div className="dash-list">
-            {data.alerts.slice(0, size === 'l' ? data.alerts.length : 5).map((a) => {
-              const Icon = ALERT_ICON[a.level] || AlertTriangle;
-              return (
-                <div key={a.id} className={`dash-alert ${a.level}`}>
-                  <Icon size={15} />
-                  <span className="dash-row-main">
-                    <span>{a.message}</span>
-                    <small>{a.source} · {relative(a.ts)}</small>
-                  </span>
-                </div>
-              );
-            })}
-            {alertCount > (size === 'l' ? data.alerts.length : 5) && <Link to="/settings/alerts" className="dash-more">+ {alertCount - (size === 'l' ? data.alerts.length : 5)} ältere</Link>}
-          </div>
+          <FitList className="dash-list dash-events" more={more('/settings/alerts', 'ältere')}>
+            {data.alerts.map((a) => (
+              <div key={a.id} className={`dash-event ${a.level}`}>
+                <time className="dash-event-time" dateTime={new Date(a.ts).toISOString()}>{ALERT_TIME(a.ts)}</time>
+                <i className="dash-event-mark" aria-label={a.level === 'error' ? 'Fehler' : a.level === 'warning' ? 'Warnung' : 'Info'} />
+                <span className="dash-row-main">
+                  <span>{a.message}</span>
+                  <small>{a.source} · {relative(a.ts)}</small>
+                </span>
+              </div>
+            ))}
+          </FitList>
         )}
       </div>
     ),
@@ -736,9 +643,23 @@ export default function Dashboard() {
     food: (size) => <FoodWidget size={size} />,
     travel: () => <TravelTodayWidget />,
   };
+  // these pick their wide form when the cell is wide enough
+  const SIZED = new Set(['today', 'planner', 'food', 'finance']);
+  const content = (id) => {
+    if (SIZED.has(id)) return <Sized render={(size) => widgets[id](size) || null} />;
+    return widgets[id]('s');
+  };
 
   const timeText = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  const list = (layout || []).filter((w) => widgetOn(w.id));
+  const items = board ? tidy(board.items.filter((w) => widgetOn(w.id))) : [];
+  const cells = {};
+  for (const it of items) {
+    cells[it.id] = (
+      <DashCell id={it.id} editing={editing} onZoom={openZoom}>
+        {content(it.id) || <div className="card empty dash-wait">{WIDGET[it.id].label} erscheint, sobald es Daten dafür gibt.</div>}
+      </DashCell>
+    );
+  }
 
   return (
     <div className={`dash ${editing ? 'is-editing' : ''}`}>
@@ -749,88 +670,75 @@ export default function Dashboard() {
         </div>
         <div className="spacer" />
         <div className="dash-clock" aria-label={`Uhrzeit ${timeText}`}>{timeText}</div>
-        {!editing && <button className="btn ghost dash-edit-btn" onClick={() => setEditing(true)} title="Dashboard anpassen"><Pencil size={14} /> Anpassen</button>}
       </header>
+
+      <div className="dash-nav">
+        <div className="dash-tabs" role="tablist" aria-label="Dashboards">
+          {(boards || []).map((b) => (
+            editing && renaming === b.id ? (
+              <input key={b.id} className="dash-tab-name" value={b.label} autoFocus aria-label="Name des Dashboards"
+                onFocus={(e) => e.target.select()} onChange={(e) => renameBoard(b.id, e.target.value)}
+                onBlur={() => setRenaming(null)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') setRenaming(null); }} />
+            ) : (
+              <button key={b.id} role="tab" aria-selected={b.id === board?.id} className={b.id === board?.id ? 'on' : ''}
+                onClick={() => openBoard(b.id)} onDoubleClick={() => editing && setRenaming(b.id)}
+                title={editing ? 'Doppelklick zum Umbenennen' : undefined}>
+                {b.label}
+                {editing && <span className="dash-tab-count">{b.items.length}</span>}
+              </button>
+            )
+          ))}
+          {editing && <button className="dash-tab-add" onClick={addBoard} title="Dashboard hinzufügen" aria-label="Dashboard hinzufügen"><Plus size={15} /></button>}
+        </div>
+        {!editing && <button className="btn sm ghost dash-edit-btn" onClick={() => setEditing(true)} title="Dashboard anpassen"><Pencil size={14} /> Anpassen</button>}
+      </div>
 
       {editing ? (
         <div className="dash-bar editing">
-          <Pencil size={15} />
-          <span className="dash-bar-text">Module ziehen, Gruppen benennen und ordnen.</span>
-          <div className="spacer" />
-          <button className="btn sm ghost" onClick={() => { setLayout(defaultLayout()); setSections(defaultSections()); }}><RotateCcw size={14} /> Standard</button>
-          <button className="btn sm" onClick={addSection}><FolderPlus size={14} /> Gruppe hinzufügen</button>
-          <button className="btn sm" onClick={() => setAdding(true)}><Plus size={14} /> Modul hinzufügen</button>
-          <button className="btn sm" onClick={cancelEdit}>Abbrechen</button>
-          <button className="btn sm primary" onClick={saveLayout} disabled={saving}>{saving ? 'Speichere…' : 'Speichern'}</button>
-        </div>
-      ) : (
-        <>
-          {/* the number of alerts alone is no status of a homelab */}
-          {strip.length > 1 && <StatusStrip items={strip} />}
-          {problems.length > 0 && (
-            <div className="dash-problems">
-              {problems.map((p, i) => (
-                <Link key={i} to={p.to} className="dash-problem"><AlertTriangle size={14} /> {p.text}</Link>
-              ))}
+          {board && (
+            <div className="dash-board-tools">
+              <button className="btn sm" onClick={() => setRenaming(board.id)}><Pencil size={14} /> Umbenennen</button>
+              <button className="btn sm icon" onClick={() => moveBoard(board.id, -1)} disabled={boards[0].id === board.id} title="Nach links" aria-label="Dashboard nach links"><ArrowLeft size={15} /></button>
+              <button className="btn sm icon" onClick={() => moveBoard(board.id, 1)} disabled={boards.at(-1).id === board.id} title="Nach rechts" aria-label="Dashboard nach rechts"><ArrowRight size={15} /></button>
+              <button className="btn sm icon danger" onClick={() => removeBoard(board.id)} disabled={boards.length < 2} title="Dashboard löschen" aria-label={`Dashboard ${board.label} löschen`}><Trash2 size={15} /></button>
             </div>
           )}
-        </>
-      )}
-
-      {layout && !list.length && !editing && (
-        <div className="card empty dash-empty">
-          <LayoutGrid size={28} />
-          <div>Auf dem Dashboard sind noch keine Module.</div>
-          <button className="btn primary" onClick={() => { setEditing(true); setAdding(true); }}><Plus size={14} /> Modul hinzufügen</button>
+          <span className="dash-bar-text">Module ziehen, an der Ecke oder den Kanten größer und kleiner ziehen.</span>
+          <div className="spacer" />
+          <button className="btn sm ghost" onClick={() => { if (window.confirm('Alle Dashboards auf den Standard zurücksetzen?')) { const d = defaultBoards(); setBoards(d); openBoard(d[0].id); } }}><RotateCcw size={14} /> Standard</button>
+          <button className="btn sm" onClick={() => setAdding(true)}><Plus size={14} /> Modul hinzufügen</button>
+          <button className="btn sm" onClick={cancelEdit}>Abbrechen</button>
+          <button className="btn sm primary" onClick={save} disabled={saving}>{saving ? 'Speichere…' : 'Speichern'}</button>
+        </div>
+      ) : problems.length > 0 && (
+        <div className="dash-problems">
+          {problems.map((p, i) => (
+            <Link key={i} to={p.to} className="dash-problem"><AlertTriangle size={14} /> {p.text}</Link>
+          ))}
         </div>
       )}
 
-      {sections.map((sec, si) => {
-        const items = list.filter((w) => w.section === sec.id);
-        const rendered = items.map((w) => ({ w, content: widgets[w.id]('s') })).filter((x) => x.content || editing);
-        if (!rendered.length && !editing) return null;
-        if (!list.length && !editing) return null;
-        return (
-          <section key={sec.id} id={`sec-${sec.id}`} className="dash-sec" aria-label={sec.label || 'Gruppe'}>
-            {editing ? (
-              <div className="dash-sec-head is-editing">
-                <input className="dash-sec-name" value={sec.label} placeholder="Name der Gruppe" aria-label="Name der Gruppe"
-                  autoFocus={sec.id === newSection} onFocus={(e) => { if (sec.id === newSection) { e.target.select(); setNewSection(null); } }}
-                  onChange={(e) => renameSection(sec.id, e.target.value)} />
-                <span className="dash-sec-count">{items.length} {items.length === 1 ? 'Modul' : 'Module'}</span>
-                <div className="spacer" />
-                <button className="btn sm icon" onClick={() => moveSection(sec.id, -1)} disabled={si === 0} title="Gruppe nach oben" aria-label="Gruppe nach oben"><ArrowUp size={15} /></button>
-                <button className="btn sm icon" onClick={() => moveSection(sec.id, 1)} disabled={si === sections.length - 1} title="Gruppe nach unten" aria-label="Gruppe nach unten"><ArrowDown size={15} /></button>
-                <button className="btn sm icon danger" onClick={() => removeSection(sec.id)} disabled={sections.length === 1}
-                  title="Gruppe löschen" aria-label={`Gruppe ${sec.label} löschen`}><Trash2 size={15} /></button>
-              </div>
-            ) : <h2 className="dash-sec-head">{sec.label}</h2>}
-            <div className="dash-sec-body" onDragOver={(e) => dragOverSection(e, sec.id)}>
-              {rendered.length > 0 && (
-                <Sheet count={rendered.length}>
-                  {(cols) => rendered.map(({ w, content }, i) => (
-                    <DashItem key={w.id} w={w} firstCol={i % cols === 0} lastCol={i % cols === cols - 1} editing={editing} dragging={dragging === w.id}
-                      zoomed={zoom?.id === w.id && !zoom.closing} onZoom={openZoom}
-                      bar={editing && <EditBar item={w} index={i} count={rendered.length} sections={sections} onMove={(_, dir) => move(w.id, dir)} onSet={setWidget} onRemove={removeWidget} />}
-                      onDragStart={(e) => { dragId.current = w.id; setDragging(w.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', w.id); }}
-                      onDragOver={(e) => dragOver(e, w.id)}
-                      onDragEnd={endDrag}>
-                      {content || <div className="card empty">{WIDGET[w.id].label} erscheint, sobald es Daten dafür gibt.</div>}
-                    </DashItem>
-                  ))}
-                </Sheet>
-              )}
-              {editing && !rendered.length && <div className="dash-sec-drop" onDragOver={(e) => dragOverSection(e, sec.id)}>Modul hierher ziehen</div>}
-            </div>
-          </section>
-        );
-      })}
-      {zoom && !editing && widgetOn(zoom.id) && (layout || []).some((w) => w.id === zoom.id) && (
+      <div className="dash-board" key={board?.id}>
+        {board && !items.length && (
+          <div className="dash-empty">
+            <LayoutGrid size={28} />
+            <div>{boards.length > 1 ? `„${board.label}“ ist noch leer.` : 'Auf dem Dashboard sind noch keine Module.'}</div>
+            <button className="btn primary" onClick={() => { setEditing(true); setAdding(true); }}><Plus size={14} /> Modul hinzufügen</button>
+          </div>
+        )}
+        {board && items.length > 0 && (
+          <DashGrid items={items} cells={cells} editing={editing} onChange={setItems} onRemove={removeWidget}
+            label={(id) => WIDGET[id]?.label || id} min={minOf} zoomed={zoom && !zoom.closing ? zoom.id : null} />
+        )}
+      </div>
+
+      {zoom && !editing && widgetOn(zoom.id) && items.some((w) => w.id === zoom.id) && (
         <ZoomLayer key={zoom.id} id={zoom.id} label={WIDGET[zoom.id].label} closing={zoom.closing} onClose={closeZoom} onClosed={endZoom}>
           {widgets[zoom.id]('l') || <div className="card empty">{WIDGET[zoom.id].label} erscheint, sobald es Daten dafür gibt.</div>}
         </ZoomLayer>
       )}
-      {adding && <AddCardModal layout={layout || []} sections={sections} render={(id, size) => widgets[id](size)} onAdd={addWidget} onClose={() => setAdding(false)} />}
+      {adding && board && <AddCardModal board={board} render={(id) => widgets[id]('s')} onAdd={addWidget} onClose={() => setAdding(false)} />}
     </div>
   );
 }
+

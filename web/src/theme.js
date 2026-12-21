@@ -171,7 +171,7 @@ function modeVars(c, design, dark) {
 const FONTS = { barlow: "'Barlow', system-ui, sans-serif", system: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", mono: 'var(--mono)' };
 const SIZES = { small: 0.93, normal: 1, large: 1.1, xlarge: 1.2 };
 const ROUND_PILL = { square: 'calc(4px * var(--round))', pill: '99px' };
-const CARD_SEL = '.card, .set-panel, .wl-card, .fd-tile, .fd-mday, .fd-items, .tl, .bp, .jr-paper, .tr-tile, .tr-cost-list, .tr-pack-sec, .tt';
+const CARD_SEL = '.card, .dg .dash-item, .set-panel, .wl-card, .fd-tile, .fd-mday, .fd-items, .tl, .bp, .jr-paper, .tr-tile, .tr-cost-list, .tr-pack-sec, .tt';
 
 function block(sel, vars) {
   const body = Object.entries(vars).map(([k, v]) => `--${k}:${v} !important;`).join('');
@@ -208,6 +208,7 @@ export function buildCustomCss(c, designId = getDesign()) {
       `${R} .lt-chip.on, ${R} .toolbar button.on, ${R} .rk-racks button.on, ${R} .icon-pick button.on, ${R} .mv-toggle.on, ${R} .board-tab.on, ${R} .cmdk-item.on, ${R} .set-ix-item.active, ${R} .dr-rail button.on{background:var(--accent-2-soft);color:var(--accent-2-ink);border-color:var(--accent-2)}`,
       `${R} .cmdk-item.on{border-color:transparent}`,
       `${R} .pve-tabs button.on, ${R} .mv-tabs button.on{color:var(--accent-2-ink);border-bottom-color:var(--accent-2)}`,
+      `${R} .dash-tabs > button.on{border-bottom-color:var(--accent-2)}`,
       `${R} .bar > div{background:var(--accent-2)}`,
       `${R} .pl-day.today, ${R} .fd-mday.today{border-color:var(--accent-2);box-shadow:0 0 0 1px var(--accent-2)}`,
       `${R} .pl-day.today .pl-day-head b, ${R} .pl-day.today .pl-day-head span, ${R} .jr-wd.today b, ${R} .jr-wd.today small, ${R} .fd-grid > .fd-dhead.today, ${R} .fd-grid > .fd-dhead.today b, ${R} .fd-mday.today h3 small, ${R} .jw-day.today small{color:var(--accent-2-ink)}`,

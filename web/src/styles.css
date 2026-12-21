@@ -5022,88 +5022,7 @@ a.kpi:hover { background: var(--surface-2); }
 .dr-photo-pick img { max-height: 180px; max-width: 100%; border-radius: 4px; }
 .dr-photo-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 
-/* ---------- Dashboard ohne Karten (2026-12-17): eine Fläche über die ganze Breite, Spalten mit Linien ---------- */
-.content.wide { max-width: none; padding: 0; }
-.dash { --gut: 32px; max-width: none; min-height: 100vh; background: var(--surface); }
-@media (max-width: 860px) { .dash { --gut: 16px; min-height: calc(100vh - 53px); } }
-
-/* header: greeting left, a large clock right */
-.dash-head { display: flex; align-items: flex-end; gap: 20px; margin: 0; padding: 30px var(--gut) 22px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-.dash-hello { gap: 4px; }
-.dash-hello h1 { font-family: var(--font-display, var(--font)); font-size: calc(40px * var(--fs, 1)); font-weight: 600; line-height: 1.05; }
-.dash-date { font-size: calc(14px * var(--fs, 1)); color: var(--text-2); }
-.dash-clock {
-  font-family: var(--font-display, var(--font)); font-size: calc(60px * var(--fs, 1)); font-weight: 500;
-  line-height: .9; font-variant-numeric: tabular-nums; color: var(--text);
-}
-.dash-edit-btn { align-self: flex-start; }
-@media (max-width: 860px) {
-  .dash-head { padding-top: 20px; padding-bottom: 16px; gap: 12px; }
-  .dash-hello h1 { font-size: calc(28px * var(--fs, 1)); }
-  .dash-clock { font-size: calc(40px * var(--fs, 1)); }
-}
-
-/* status strip: cells divided by rules, edge to edge */
-.dash-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); }
-.dash-strip-item {
-  display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 14px 20px 15px;
-  background: var(--surface); color: var(--text); text-decoration: none !important; transition: background .15s;
-}
-.dash-strip-item:first-child { padding-left: var(--gut); }
-.dash-strip-item:hover { background: var(--surface-2); }
-.dash-strip-label { font-size: calc(12.5px * var(--fs, 1)); font-weight: 500; color: var(--text-2); }
-.dash-strip-value { font-family: var(--font-display, var(--font)); font-size: calc(30px * var(--fs, 1)); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.dash-strip-sub { font-size: calc(12px * var(--fs, 1)); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dash-strip-item.warn .dash-strip-value { color: var(--warn); }
-.dash-strip-item.bad .dash-strip-value, .dash-strip-item.bad .dash-strip-sub { color: var(--err); }
-@media (max-width: 1280px) { .dash-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dash-strip-item:nth-child(3n + 1) { padding-left: var(--gut); } }
-@media (max-width: 560px) {
-  .dash-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dash-strip-item:nth-child(n) { padding-left: 16px; }
-  .dash-strip-value { font-size: calc(24px * var(--fs, 1)); }
-}
-.dash-problems { margin: 0; padding: 10px var(--gut); border-bottom: 1px solid var(--border); }
-.dash-bar.editing { margin: 12px var(--gut); }
-.dash-empty { margin: 24px var(--gut); }
-
-/* sections: a slim ruled band with the name, then the sheet */
-.dash-sec { margin: 0; }
-.dash-sec-head {
-  display: block; margin: 0; padding: 18px var(--gut) 8px; border-bottom: 1px solid var(--border);
-  font-family: var(--font-display, var(--font)); font-size: calc(20px * var(--fs, 1)); font-weight: 600; color: var(--text);
-}
-.dash-sec-head::after { content: none; }
-.dash-sec + .dash-sec .dash-sec-head, .dash-sec-head { border-top: 0; }
-.dash-sec-body { border-bottom: 1px solid var(--border); }
-
-/* the sheet: columns placed by script, vertical rules between columns, horizontal rules between items */
-.dash-sheet { display: grid; grid-auto-rows: 4px; gap: 0; align-items: stretch; }
-.dash-item { display: block; min-width: 0; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
-.dash-item.first-col { border-left: 0; }
-.dash-item.first-row { border-top: 0; }
-.dash-item-inner { padding: 4px 12px 14px; }
-.dash-item.first-col .dash-item-inner { padding-left: calc(var(--gut) - 18px); }
-.dash-item-body { display: block; }
-.dash-item-body > * { flex: none; }
-.dash-item.editable { outline: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -5px; border-radius: 0; }
-.dash-item.editable .dash-edit-bar { padding: 10px 6px 4px; }
-.dash-sec-drop { margin: 14px var(--gut); padding: 24px; text-align: center; border: 1.5px dashed var(--border); color: var(--text-3); font-size: calc(13px * var(--fs, 1)); }
-
-/* the old cards dissolve into the sheet */
-.dash-item .card { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
-.dash-item .card-head { border-bottom: 0; padding: 14px 18px 6px; }
-.dash-item .card-head h2 { font-size: calc(16px * var(--fs, 1)); }
-.dash-item .card-head > svg.faint { display: none; }
-.dash-item .card.empty { padding: 26px 18px; text-align: left; color: var(--text-3); }
-
-/* edit bar inside narrow columns */
-.dash-item .dash-edit-bar { gap: 4px; flex-wrap: nowrap; }
-.dash-item .dash-edit-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dash-item .dash-edit-bar .spacer { min-width: 4px; }
-.dash-sec-select { height: 26px; padding: 0 6px; font-size: calc(12.5px * var(--fs, 1)); width: 84px; flex: none; }
-.dash-item .dash-edit-bar .btn.icon { width: 26px; height: 26px; padding: 0; flex: none; }
-.dash-item .dash-edit-bar .seg { flex: none; }
-.dash-item .dash-edit-bar .seg button { padding: 2px 7px; }
+/* ---------- Dashboard (2026-12-21): Unter-Dashboards und ein Raster mit frei ziehbaren Größen – the rules are in the block „Dashboard-Raster“ further down ---------- */
 
 /* "Heute": agenda with the day's facts in a ruled column beside it */
 .td2 { container-type: inline-size; }
@@ -5153,29 +5072,6 @@ a.kpi:hover { background: var(--surface-2); }
 .td-fact.is-warn strong { color: var(--warn); }
 .td-fact.is-err strong { color: var(--err); }
 .td-fact.is-ok strong { color: var(--ok); }
-/* column rules run the full height, also where a column ends early; items cover them where they span columns */
-.dash-sheet { background-image: linear-gradient(to right, transparent calc(100% - 1px), var(--border) calc(100% - 1px)); background-size: calc(100% / var(--cols, 3)) 100%; background-repeat: repeat-x; }
-.dash-item { background: var(--surface); }
-.dash-item:not(.first-col) { margin-left: -1px; }
-
-/* ---------- Ein Raster, eine Größe (2026-12-17): every module is one equal cell ---------- */
-.dash { --cell: 400px; }
-.dash-sheet { display: grid; grid-auto-rows: var(--cell); background: none; }
-.dash-sec-body { border-bottom: 0; }
-.dash-item {
-  display: flex; flex-direction: column; min-width: 0; overflow: hidden; margin: 0; padding: 0 8px;
-  background: var(--surface); border: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
-}
-.dash-item.first-col { padding-left: max(0px, calc(var(--gut) - 18px)); border-left: 0; }
-.dash-item.last-col { border-right: 0; }
-.dash-item-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
-.dash-item-body > * { min-height: 100%; }
-.dash-item .card-head { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 16px 18px 8px; }
-.dash-item.editable { outline-offset: -4px; }
-.dash-item.editable .dash-edit-bar { padding: 10px 6px 0; }
-.dash-preview-cell { height: 400px; overflow: hidden; border: 1px solid var(--border); background: var(--surface); }
-.dash-preview-cell .card { border: 0; box-shadow: none; border-radius: 0; background: none; }
-
 /* empty states sit in the middle of their cell */
 .dash-item .card { display: flex; flex-direction: column; }
 .dash-item .card > .empty:last-child, .dash-item .card.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px 24px; }
@@ -5204,21 +5100,7 @@ a.kpi:hover { background: var(--surface-2); }
 .dash-item .uptime-name { grid-area: name; }
 .dash-item .uptime-pct { grid-area: pct; text-align: right; }
 .dash-item .uptime-strip { grid-area: strip; height: 14px; }
-/* own groups: in edit mode the heading is a name field with order and delete */
-.dash-sec-head.is-editing { display: flex; align-items: center; gap: 8px; padding-top: 14px; padding-bottom: 8px; }
-.dash-sec-name {
-  font: inherit; font-family: var(--font-display, var(--font)); font-size: calc(20px * var(--fs, 1)); font-weight: 600;
-  width: min(360px, 60%); padding: 2px 8px; margin-left: -9px; border: 1px dashed var(--border); border-radius: calc(4px * var(--round));
-  background: transparent; color: var(--text);
-}
-.dash-sec-name:focus { border-style: solid; border-color: var(--accent); outline: 0; }
-.dash-sec-count { font-family: var(--font); font-size: calc(12.5px * var(--fs, 1)); font-weight: 400; color: var(--text-3); white-space: nowrap; }
-.dash-sec-head.is-editing .spacer { flex: 1; }
-.dash-sec-head.is-editing .btn.icon { width: 28px; height: 28px; padding: 0; }
-.card-preview-head .dash-sec-select { width: auto; max-width: 150px; }
-
 /* ---------- Passform (2026-12-17): cells grow with the font size, lists fit themselves ---------- */
-.dash { --cell: calc(400px * var(--fs, 1)); }
 .dash-item-body > .card { height: 100%; min-height: 0; }
 .fit { position: relative; min-height: 0; overflow: hidden; }
 
@@ -5462,12 +5344,6 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 .member a:is([href="/settings/proxmox"], [href="/settings/homeassistant"], [href="/settings/immich"], [href="/settings/modules"]) { display: none; }
 .rack-area.looking:not(.narrow) { grid-template-columns: minmax(0, 1fr) 300px; }
 
-/* fewer figures (modules switched off or not allowed): the rest shares the width */
-.dash-strip.few { display: flex; flex-wrap: wrap; }
-.dash-strip.few .dash-strip-item { flex: 1 1 calc(100% / 6); }
-@media (max-width: 1280px) { .dash-strip.few .dash-strip-item { flex-basis: 30%; } }
-@media (max-width: 700px) { .dash-strip.few .dash-strip-item { flex-basis: 40%; } }
-
 /* ---------- Netzplan (2026-12-18) ---------- */
 .np { display: flex; flex-direction: column; gap: 12px; }
 .np-toolbar .search { flex: 1 1 220px; }
@@ -5690,7 +5566,7 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 /* ---------- Module vergrößern (2026-12-21): a module grows out of its cell over the dashboard ---------- */
 .dash-item { position: relative; }
 .dash-item > .dash-item-body { transition: opacity .25s ease; }
-.dash-item.zoom-src > .dash-item-body, .dash-item.zoom-src > .dash-zoom-corner { opacity: 0; }
+.dg-item.zoom-src .dash-item-body, .dg-item.zoom-src .dash-zoom-corner { opacity: 0; }
 .dash-zoom-btn {
   display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; margin: -4px -8px -4px 0; padding: 0;
   border: 0; border-radius: calc(6px * var(--round)); background: none; color: var(--text-3); cursor: pointer;
@@ -5839,3 +5715,206 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 .np-line.k-vpn, .k-vpn .np-line { stroke: var(--text-2); stroke-width: 1.8; stroke-dasharray: 10 4 2 4; }
 .np-plan-pick { position: absolute; top: 10px; right: 10px; z-index: 2; max-width: 45%; }
 .np-explore.with-panel .np-plan-pick { display: none; }
+
+/* ---------- Dashboard-Raster (2026-12-21): Unter-Dashboards als Reiter, Module als Felder in einem Raster aus
+   24 Spalten mit frei ziehbarer Größe. The panels sit on the page ground like instruments on a board. ---------- */
+.content.wide { max-width: none; padding: 0; }
+.dash { --gut: 24px; --dash-data: var(--accent-2, var(--text-2)); min-height: 100vh; padding: 0 var(--gut) 40px; background: var(--bg); }
+.modal-picker { --dash-data: var(--accent-2, var(--text-2)); }
+@media (max-width: 860px) { .dash { --gut: 12px; min-height: calc(100vh - 53px); } }
+
+.dash-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin: 0; padding: 22px 2px 12px; }
+.dash-hello { gap: 3px; }
+.dash-hello h1 { font-family: var(--font-display, var(--font)); font-size: calc(30px * var(--fs, 1)); font-weight: 600; line-height: 1.1; }
+.dash-date { font-size: calc(13.5px * var(--fs, 1)); color: var(--text-2); }
+.dash-clock { font-family: var(--font-display, var(--font)); font-size: calc(44px * var(--fs, 1)); font-weight: 500; line-height: .9; font-variant-numeric: tabular-nums; color: var(--text); }
+@media (max-width: 860px) {
+  .dash-head { padding-top: 14px; gap: 10px; }
+  .dash-hello h1 { font-size: calc(23px * var(--fs, 1)); }
+  .dash-clock { font-size: calc(32px * var(--fs, 1)); }
+}
+
+/* the boards as tabs */
+.dash-nav { display: flex; align-items: flex-end; gap: 12px; margin: 0 0 12px; border-bottom: 1px solid var(--border); }
+.dash-tabs { display: flex; align-items: flex-end; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.dash-tabs::-webkit-scrollbar { display: none; }
+.dash-tabs > button {
+  display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent;
+  background: none; color: var(--text-2); font: inherit; font-size: calc(14.5px * var(--fs, 1)); font-weight: 500; white-space: nowrap; cursor: pointer;
+}
+.dash-tabs > button:hover { color: var(--text); }
+.dash-tabs > button.on { color: var(--text); border-bottom-color: var(--accent); }
+.dash-tabs > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dash-tab-count { font-size: calc(12px * var(--fs, 1)); font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.dash-tabs > .dash-tab-add { padding: 9px 10px; color: var(--text-3); }
+.dash-tab-name {
+  width: calc(180px * var(--fs, 1)); margin: 0 4px 5px; padding: 4px 8px; font: inherit; font-size: calc(14.5px * var(--fs, 1)); font-weight: 500;
+  color: var(--text); background: var(--surface); border: 1px solid var(--accent); border-radius: calc(4px * var(--round)); outline: 0;
+}
+.dash-edit-btn { margin-bottom: 6px; flex: none; }
+.dash-bar.editing { margin: 0 0 12px; }
+.dash-board-tools { display: flex; align-items: center; gap: 6px; padding-right: 10px; margin-right: 2px; border-right: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.dash-problems { margin: 0 0 12px; }
+.dash-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 24px 0; padding: 56px 16px; border: 1.5px dashed var(--border); border-radius: calc(8px * var(--round)); color: var(--text-3); text-align: center; }
+@media (max-width: 860px) {
+  .dash-bar-text { display: none; }
+  .dash-board-tools { border-right: 0; padding-right: 0; }
+}
+
+/* the grid: boxes placed by script; while editing the cells show through */
+.dg { position: relative; }
+.dg-item { position: absolute; left: 0; top: 0; container: cell / size; }
+.dg.is-editing.dg-full .dg-item { transition: transform .22s cubic-bezier(.2, .8, .3, 1), width .22s cubic-bezier(.2, .8, .3, 1), height .22s cubic-bezier(.2, .8, .3, 1); }
+.dg.is-editing .dg-item.is-active { transition: none; z-index: 6; }
+.dg-item.is-active > .dash-item { box-shadow: var(--shadow-lg); opacity: .94; }
+.dg-lines {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 calc(var(--dg-row) - 10px), var(--bg) calc(var(--dg-row) - 10px) var(--dg-row)),
+    repeating-linear-gradient(to right, color-mix(in srgb, var(--text) 5%, transparent) 0 calc(var(--dg-col) - 10px), transparent calc(var(--dg-col) - 10px) var(--dg-col));
+}
+.dg-hint { margin: 0 0 10px; font-size: calc(13px * var(--fs, 1)); color: var(--text-3); }
+
+/* a module: one panel */
+.dg .dash-item, .dash-preview-cell.dash-item {
+  position: relative; display: flex; flex-direction: column; min-width: 0; height: 100%; padding: 0; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border); border-radius: calc(8px * var(--round));
+}
+.dash-preview-cell.dash-item { width: 100%; container: cell / size; box-shadow: var(--shadow-lg); }
+.dash-item-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.dash-item-body > * { flex: none; min-height: 100%; }
+.dash-item-body > .card, .dash-sized > .card { height: 100%; min-height: 0; }
+.dash-sized { height: 100%; display: flex; flex-direction: column; }
+.dash-item .card { display: flex; flex-direction: column; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+.dash-item .card-head { position: sticky; top: 0; z-index: 2; padding: 12px 14px 6px; border-bottom: 0; background: var(--surface); }
+.dash-item .card-head h2 { font-size: calc(15px * var(--fs, 1)); font-weight: 600; }
+.dash-item .card-head > svg.faint { display: none; }
+.dash-item .card > .empty:last-child, .dash-item .card.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px 20px; text-align: center; color: var(--text-3); }
+.dash-item .dash-row, .dash-item .dash-alert, .dash-item .dash-storage { padding-left: 14px; padding-right: 14px; }
+.dash-item .dash-more { padding-left: 14px; }
+.dash-item .card > .fit { flex: 1; }
+.dash-item .dash-list { padding: 2px 0 6px; }
+.dg.is-editing .dash-item-body { pointer-events: none; user-select: none; }
+
+/* edit frame: grab anywhere to move, the edges and the corner to resize */
+.dg-frame {
+  position: absolute; inset: 0; z-index: 4; cursor: grab; touch-action: none; outline: 0;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); border-radius: calc(8px * var(--round));
+  background: color-mix(in srgb, var(--surface) 30%, transparent);
+}
+.dg:not(.dg-full) .dg-frame { cursor: default; }
+.dg-frame:hover { border-color: var(--accent); }
+.dg-frame:focus-visible { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.dg.is-dragging .dg-frame { cursor: grabbing; }
+.dg-bar {
+  position: absolute; top: 6px; left: 6px; right: 6px; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 4px 3px 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: calc(6px * var(--round)); font-size: calc(12.5px * var(--fs, 1));
+}
+.dg-grip { flex: none; color: var(--text-3); }
+.dg-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dg-size { flex: none; color: var(--text-3); font-size: calc(12px * var(--fs, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dg-del { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: calc(4px * var(--round)); background: none; color: var(--text-3); cursor: pointer; }
+.dg-del:hover { color: var(--err); background: var(--err-soft); }
+@container cell (max-width: 170px) { .dg-size, .dg-grip { display: none; } }
+.dg-resize { position: absolute; z-index: 2; touch-action: none; }
+.dg-r-x { top: 44px; bottom: 22px; right: -5px; width: 12px; cursor: ew-resize; }
+.dg-r-y { left: 22px; right: 22px; bottom: -5px; height: 12px; cursor: ns-resize; }
+.dg-r-xy { right: -3px; bottom: -3px; width: 26px; height: 26px; cursor: nwse-resize; }
+.dg-r-xy::after { content: ''; position: absolute; right: 8px; bottom: 8px; width: 9px; height: 9px; border-right: 2.5px solid var(--accent); border-bottom: 2.5px solid var(--accent); border-bottom-right-radius: 2px; }
+.dg-r-x:hover, .dg-r-y:hover { background: color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 6px; }
+.dg-ghost {
+  position: absolute; left: 0; top: 0; z-index: 1; display: grid; place-items: center; pointer-events: none;
+  border: 2px dashed var(--accent); border-radius: calc(8px * var(--round)); background: color-mix(in srgb, var(--accent) 9%, transparent);
+  transition: transform .15s ease, width .15s ease, height .15s ease;
+}
+.dg-ghost span { padding: 2px 9px; border-radius: var(--pill); background: var(--accent); color: var(--accent-text); font-size: calc(13px * var(--fs, 1)); font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .dg-item, .dg-ghost { transition: none !important; } }
+
+.dash-wait { font-size: calc(13.5px * var(--fs, 1)); }
+
+/* key figures: a tile with number and trend, or in a tall enough cell a gauge */
+.dk { display: flex; flex-direction: column; gap: 1px; height: 100%; min-height: 0; padding: 12px 14px; color: var(--text); text-decoration: none !important; overflow: hidden; transition: background .15s; }
+.dk:hover { background: var(--surface-2); }
+.dk-label { font-size: calc(13px * var(--fs, 1)); font-weight: 500; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+.dk-value {
+  flex: none; margin-top: 2px; font-family: var(--font-display, var(--font)); font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap;
+  font-size: clamp(calc(20px * var(--fs, 1)), 19cqh, calc(54px * var(--fs, 1)));
+}
+.dk-sub { flex: none; font-size: calc(12.5px * var(--fs, 1)); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk.is-warn .dk-value { color: var(--warn); }
+.dk.is-err .dk-value, .dk.is-err .dk-sub { color: var(--err); }
+.dk-gauge, .dk-bars { display: none; }
+
+.dk-spark { position: relative; flex: 1 1 auto; min-height: 26px; margin: 8px -14px -12px; color: var(--dash-data); }
+.dk-spark.is-empty { min-height: 0; }
+.dk-spark svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.dk-spark-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.dk-spark i { position: absolute; display: block; pointer-events: none; }
+.dk-spark-end { width: 7px; height: 7px; border-radius: 50%; background: currentColor; transform: translate(-8px, -50%); }
+.dk-spark-cross { top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 30%, transparent); }
+.dk-spark-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; border: 2px solid var(--surface); transform: translate(-50%, -50%); }
+.dk-spark-tip {
+  position: absolute; top: 2px; z-index: 2; transform: translateX(8px); padding: 2px 7px; white-space: nowrap; pointer-events: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: calc(4px * var(--round)); font-size: calc(12px * var(--fs, 1)); color: var(--text-2);
+}
+.dk-spark-tip strong { color: var(--text); font-weight: 600; }
+.dk-spark-tip.left { transform: translateX(calc(-100% - 8px)); }
+
+.dk-squares { display: flex; flex-wrap: wrap; align-content: flex-end; gap: 4px; flex: 1 1 auto; min-height: 0; margin-top: 8px; overflow: hidden; }
+.dk-squares i { width: clamp(9px, 6.5cqh, 16px); height: clamp(9px, 6.5cqh, 16px); border-radius: calc(2.5px * var(--round)); background: var(--surface-3); }
+.dk-squares i.on { background: var(--dash-data); }
+.dk-squares i.warn { background: var(--warn); }
+.dk-squares i.err { background: var(--err); }
+
+.dk-gauge-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.dk-gauge-track { fill: none; stroke: var(--surface-3); stroke-width: 9; stroke-linecap: round; }
+.dk-gauge-val { fill: none; stroke: var(--dash-data); stroke-width: 9; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+.dk-gauge-svg.is-warn .dk-gauge-val { stroke: var(--warn); }
+.dk-gauge-svg.is-err .dk-gauge-val { stroke: var(--err); }
+.dk-gauge-text { font-family: var(--font-display, var(--font)); font-size: 25px; font-weight: 600; fill: var(--text); font-variant-numeric: tabular-nums; }
+.dk-gauge-svg.is-warn .dk-gauge-text { fill: var(--warn); }
+.dk-gauge-svg.is-err .dk-gauge-text { fill: var(--err); }
+.dk-gauge-end { font-size: 9px; fill: var(--text-3); }
+
+.dk-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; font-size: calc(12px * var(--fs, 1)); color: var(--text-2); }
+.dk-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-bar em { font-style: normal; font-variant-numeric: tabular-nums; }
+.dk-bar i { grid-column: 1 / -1; height: 3px; background: var(--surface-3); border-radius: 2px; overflow: hidden; }
+.dk-bar i b { display: block; height: 100%; background: var(--dash-data); }
+.dk-bar.is-warn i b { background: var(--warn); }
+.dk-bar.is-err i b { background: var(--err); }
+
+/* tall and not too wide: the gauge */
+@container cell (min-height: 185px) and (min-width: 150px) and (max-aspect-ratio: 9 / 5) {
+  .dk.has-gauge .dk-gauge { display: block; flex: 1 1 0; min-height: 80px; width: 100%; max-width: 280px; margin: 6px auto 0; }
+  .dk.has-gauge .dk-value { display: none; }
+  .dk.has-gauge .dk-sub { text-align: center; }
+  .dk.has-gauge .dk-spark { display: none; }
+}
+/* tall enough for the gauge and the trend below it */
+@container cell (min-height: 300px) and (min-width: 150px) and (max-aspect-ratio: 9 / 5) {
+  .dk.has-gauge .dk-spark { display: block; flex: 0 0 24%; min-height: 50px; }
+}
+@container cell (min-height: 360px) and (min-width: 150px) {
+  .dk-bars { display: flex; flex-direction: column; gap: 7px; flex: none; margin-top: 12px; }
+}
+/* very small cells keep the number */
+@container cell (max-height: 120px) {
+  .dk { justify-content: center; }
+  .dk-spark, .dk-squares { display: none; }
+}
+@container cell (max-height: 76px) {
+  .dk { flex-direction: row; align-items: baseline; gap: 10px; }
+  .dk-label { flex: 1; }
+  .dk-sub { display: none; }
+}
+
+/* alerts as an event stream: time, level, message */
+.dash-event { display: grid; grid-template-columns: auto 8px minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 7px 14px; border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent); }
+.dash-event:first-child { border-top: 0; }
+.dash-event-time { font-family: var(--mono); font-size: calc(12px * var(--fs, 1)); color: var(--text-3); font-variant-numeric: tabular-nums; min-width: 3.1em; }
+.dash-event-mark { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); transform: translateY(-1px); }
+.dash-event.ok .dash-event-mark { background: var(--ok); }
+.dash-event.warning .dash-event-mark { background: var(--warn); }
+.dash-event.error .dash-event-mark { background: var(--err); }
+.dash-event .dash-row-main > span { white-space: normal; font-size: calc(13.5px * var(--fs, 1)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
