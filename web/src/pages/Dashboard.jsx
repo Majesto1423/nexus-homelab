@@ -85,6 +85,7 @@ const WIDGETS = [
   { id: 'inventory-value', group: 'Allgemein', label: 'Inventarwert', w: 6, h: 6, icon: Coins, text: 'Gesamtwert des Inventars nach Kaufpreis, aufgeteilt nach Boards' },
 ];
 const WIDGET = Object.fromEntries(WIDGETS.map((w) => [w.id, w]));
+const isKpi = (id) => id.startsWith('kpi-');
 const minOf = (id) => {
   const m = WIDGET[id]?.min;
   return m ? { w: m[0], h: m[1] } : { w: 2, h: 2 };
@@ -121,6 +122,14 @@ const defaultBoards = () => [
     at('network', 0, 0, 6, 8), at('updates', 0, 0, 6, 8), at('uptime', 0, 0, 12, 6), at('launch', 0, 0, 24, 4),
   ]) },
 ];
+// modules in rows of four equal cells; a shorter last row is shared evenly across the width
+const rows = (ids, per = 4, h = 8) => ids.map((id, i) => {
+  const r = Math.floor(i / per);
+  const n = Math.min(per, ids.length - r * per);
+  const k = i - r * per;
+  const x = Math.round((k * COLS) / n);
+  return at(id, x, r * h, Math.round(((k + 1) * COLS) / n) - x, h);
+});
 const cleanItems = (list) => {
   const seen = new Set();
   return tidy((Array.isArray(list) ? list : []).filter((w) => WIDGET[w?.id] && !seen.has(w.id) && seen.add(w.id))
@@ -140,8 +149,8 @@ function readBoards(saved) {
     return [
       { id: 'main', label: 'Übersicht', items: overview() },
       ...sections.filter((s) => s?.id && s.id !== 'main').map((s) => ({
-        // the group's modules keep the look they had: equal cells, four in a row
-        id: s.id, label: s.label || 'Gruppe', items: pack(saved.widgets.filter((w) => w.section === s.id && WIDGET[w.id]).map((w) => at(w.id, 0, 0, 6, 8))),
+        // the group's modules keep the look they had: equal cells, four in a row, the last row shared evenly
+        id: s.id, label: s.label || 'Gruppe', items: rows(saved.widgets.filter((w) => w.section === s.id && WIDGET[w.id]).map((w) => w.id)),
       })),
     ];
   }
@@ -703,7 +712,7 @@ export default function Dashboard() {
               <button className="btn sm icon danger" onClick={() => removeBoard(board.id)} disabled={boards.length < 2} title="Dashboard löschen" aria-label={`Dashboard ${board.label} löschen`}><Trash2 size={15} /></button>
             </div>
           )}
-          <span className="dash-bar-text">Module ziehen, an der Ecke oder den Kanten größer und kleiner ziehen.</span>
+          <span className="dash-bar-text">Module ziehen, an Ecke oder Kanten größer und kleiner ziehen – die Nachbarn passen sich an, jede Reihe bleibt voll breit.</span>
           <div className="spacer" />
           <button className="btn sm ghost" onClick={() => { if (window.confirm('Alle Dashboards auf den Standard zurücksetzen?')) { const d = defaultBoards(); setBoards(d); openBoard(d[0].id); } }}><RotateCcw size={14} /> Standard</button>
           <button className="btn sm" onClick={() => setAdding(true)}><Plus size={14} /> Modul hinzufügen</button>
@@ -728,7 +737,7 @@ export default function Dashboard() {
         )}
         {board && items.length > 0 && (
           <DashGrid items={items} cells={cells} editing={editing} onChange={setItems} onRemove={removeWidget}
-            label={(id) => WIDGET[id]?.label || id} min={minOf} zoomed={zoom && !zoom.closing ? zoom.id : null} />
+            label={(id) => WIDGET[id]?.label || id} min={minOf} small={isKpi} zoomed={zoom && !zoom.closing ? zoom.id : null} />
         )}
       </div>
 
