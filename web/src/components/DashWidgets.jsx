@@ -1,4 +1,4 @@
-import { Children, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Children, Suspense, createContext, lazy, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Area, AreaChart, Bar as RBar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
@@ -6,7 +6,7 @@ import {
   CloudRain, CloudSnow, CloudSun, Copy, Droplets, Globe, House, MapPin, Moon, PackageCheck, RefreshCw, Search, Settings2,
   StickyNote, Sun, Wind, Wifi, WifiOff, Timer, ShieldCheck, ShieldAlert, Gauge, FileText, FileClock, LockKeyhole, Coins, Images,
   Bookmark, Pencil, Plus, Trash2, ExternalLink, Package, Heart, Video, MonitorSmartphone, XCircle, Clapperboard, Tv,
-  Wallet, Eye, EyeOff, Gamepad2, Network,
+  Wallet, Eye, EyeOff, Gamepad2, Network, Maximize2, Minimize2,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { canEdit } from '../access.js';
@@ -65,6 +65,23 @@ export function FitList({ children, more, className = '' }) {
   );
 }
 
+// A dashboard module can be enlarged over the dashboard. The cell (and the enlarged view) provide
+// { open, toggle }; CardHead puts the button at the end of the head, modules without one get it in the corner.
+export const DashZoom = createContext(null);
+export const useDashZoom = () => useContext(DashZoom);
+
+export function ZoomButton({ className = '' }) {
+  const zoom = useDashZoom();
+  if (!zoom) return null;
+  const label = zoom.open ? 'Verkleinern' : 'Vergrößern';
+  return (
+    <button type="button" className={`dash-zoom-btn ${className}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); zoom.toggle(); }}
+      title={zoom.open ? 'Verkleinern (Esc)' : 'Vergrößern'} aria-label={label} aria-expanded={zoom.open}>
+      {zoom.open ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+    </button>
+  );
+}
+
 export function CardHead({ icon: Icon, title, to, linkLabel, children }) {
   return (
     <div className="card-head">
@@ -73,6 +90,7 @@ export function CardHead({ icon: Icon, title, to, linkLabel, children }) {
       <div className="spacer" />
       {children}
       {to && <Link to={to} className="card-link">{linkLabel} <ChevronRight size={14} /></Link>}
+      <ZoomButton />
     </div>
   );
 }
@@ -120,12 +138,20 @@ export function UptimeWidget() {
 const NetPlan = lazy(() => import('./NetPlan.jsx'));
 
 export function NetPlanWidget() {
+  // enlarged, the plan can be moved and zoomed and a click shows a device; in the cell a click opens the page
+  const big = useDashZoom()?.open;
   return (
     <div className="card dash-plan">
       <CardHead icon={Network} title="Netzplan" to="/network?tab=plan" linkLabel="Öffnen" />
-      <Link to="/network?tab=plan" className="dash-plan-body" aria-label="Netzplan öffnen">
-        <Suspense fallback={<Loading />}><NetPlan mini /></Suspense>
-      </Link>
+      {big ? (
+        <div className="dash-plan-body">
+          <Suspense fallback={<Loading />}><NetPlan mini explore /></Suspense>
+        </div>
+      ) : (
+        <Link to="/network?tab=plan" className="dash-plan-body" aria-label="Netzplan öffnen">
+          <Suspense fallback={<Loading />}><NetPlan mini /></Suspense>
+        </Link>
+      )}
     </div>
   );
 }
@@ -554,6 +580,7 @@ export function HaWidget() {
 // ---------- 13. Updates ----------
 
 export function UpdatesWidget({ node, compact }) {
+  const big = useDashZoom()?.open; // enlarged: the whole list
   const [u, setU] = useState(null);
   usePoll(() => {
     api.get(`/api/widgets/updates${node ? `?node=${encodeURIComponent(node)}` : ''}`).then(setU).catch((e) => setU({ fatal: e.message, code: e.code }));
@@ -576,7 +603,7 @@ export function UpdatesWidget({ node, compact }) {
           {u.error && <div className="info-box" style={{ fontSize: 13 }}>{u.error}</div>}
           {count > 0 && (
             <div className="upd-list">
-              {u.updates.slice(0, compact ? 5 : 8).map((x) => (
+              {u.updates.slice(0, big ? u.updates.length : compact ? 5 : 8).map((x) => (
                 <div key={x.name}><span className="mono">{x.name}</span><span className="faint mono">{x.from} → {x.to}</span></div>
               ))}
               {count > (compact ? 5 : 8) && <span className="faint">+ {count - (compact ? 5 : 8)} weitere</span>}
@@ -689,11 +716,12 @@ export function CertsWidget() {
 // ---------- 16. Top guests by CPU or RAM ----------
 
 export function TopGuestsWidget({ pve, error }) {
+  const big = useDashZoom()?.open; // enlarged: the whole list
   const [by, setBy] = useState(() => pref.get('top.by', 'cpu'));
   const choose = (v) => { setBy(v); pref.set('top.by', v); };
   const value = (g) => (by === 'cpu' ? g.cpu * 100 : pct(g.mem, g.maxmem));
   const list = (pve?.guests || []).filter((g) => g.status === 'running' && !g.template)
-    .sort((a, b) => value(b) - value(a)).slice(0, 5);
+    .sort((a, b) => value(b) - value(a)).slice(0, big ? 12 : 5);
   return (
     <div className="card">
       <CardHead icon={Gauge} title="Top-Verbraucher">
@@ -755,6 +783,7 @@ export function RecentDocsWidget() {
 // ---------- Series in progress ----------
 
 export function WatchingWidget() {
+  const big = useDashZoom()?.open; // enlarged: the whole list
   const [list, setList] = useState(null);
   const [busy, setBusy] = useState(0);
   const load = () => api.get('/api/media/watching').then(setList).catch(() => setList((l) => l || []));
@@ -767,7 +796,7 @@ export function WatchingWidget() {
       await load();
     } catch (e) { toast(e.message, true); } finally { setBusy(0); }
   };
-  const shown = (list || []).slice(0, 5);
+  const shown = (list || []).slice(0, big ? 20 : 5);
   return (
     <div className="card">
       <CardHead icon={Clapperboard} title="Schaue ich gerade" to="/media" linkLabel="Alle" />
@@ -807,9 +836,10 @@ export function WatchingWidget() {
 // ---------- Games in progress ----------
 
 export function PlayingWidget() {
+  const big = useDashZoom()?.open; // enlarged: the whole list
   const [list, setList] = useState(null);
   usePoll(() => { api.get('/api/games/playing').then(setList).catch(() => setList((l) => l || [])); }, 10 * 60000);
-  const shown = (list || []).slice(0, 5);
+  const shown = (list || []).slice(0, big ? 20 : 5);
   return (
     <div className="card">
       <CardHead icon={Gamepad2} title="Spiele ich gerade" to="/games" linkLabel="Alle" />

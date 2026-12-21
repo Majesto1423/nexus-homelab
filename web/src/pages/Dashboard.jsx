@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import {
   Boxes, Globe, AlertTriangle, CheckCircle2, XCircle, ShieldAlert, Trash2, Images, Network, Server, Rocket, Pencil, GripVertical,
@@ -13,7 +14,7 @@ import { ServiceIcon, openService, isPaused } from './Services.jsx';
 import {
   CardHead, UptimeWidget, PingWidget, TrafficWidget, NotesWidget, WeatherWidget, HaWidget, UpdatesWidget, InternetWidget,
   CertsWidget, TopGuestsWidget, RecentDocsWidget, SecurityWidget, InventoryValueWidget, ImmichStatsWidget, BookmarksWidget,
-  WatchingWidget, FinanceWidget, PlayingWidget, NetPlanWidget,
+  WatchingWidget, FinanceWidget, PlayingWidget, NetPlanWidget, DashZoom, ZoomButton,
 } from '../components/DashWidgets.jsx';
 import NowPlayingWidget from '../components/MusicWidget.jsx';
 import PlannerWidget from '../components/PlannerWidget.jsx';
@@ -304,15 +305,81 @@ function Sheet({ count, children }) {
   );
 }
 
-function DashItem({ w, firstCol, lastCol, editing, dragging, bar, onDragStart, onDragOver, onDragEnd, children }) {
+function DashItem({ w, firstCol, lastCol, editing, dragging, zoomed, onZoom, bar, onDragStart, onDragOver, onDragEnd, children }) {
+  const zoom = useMemo(() => (editing ? null : { open: false, toggle: () => onZoom(w.id) }), [editing, onZoom, w.id]);
   return (
     <div id={`dash-${w.id}`}
-      className={`dash-item ${firstCol ? 'first-col' : ''} ${lastCol ? 'last-col' : ''} ${editing ? 'editable' : ''} ${dragging ? 'dragging' : ''}`}
+      className={`dash-item ${firstCol ? 'first-col' : ''} ${lastCol ? 'last-col' : ''} ${editing ? 'editable' : ''} ${dragging ? 'dragging' : ''} ${zoomed ? 'zoom-src' : ''}`}
       draggable={editing}
       onDragStart={onDragStart} onDragOver={onDragOver} onDrop={(e) => e.preventDefault()} onDragEnd={onDragEnd}>
       {bar}
-      <div className="dash-item-body">{children}</div>
+      <DashZoom.Provider value={zoom}>
+        <div className="dash-item-body">{children}</div>
+        {zoom && <ZoomButton className="dash-zoom-corner" />}
+      </DashZoom.Provider>
     </div>
+  );
+}
+
+// How big a module gets when enlarged: the plan and the photos take the screen, wide modules a wide sheet,
+// lists a readable column. The sheet grows out of the cell and shrinks back into it.
+const ZOOM_FILL = new Set(['netplan', 'photos']);
+const ZOOM_WIDE = new Set(['today', 'planner', 'food', 'finance', 'cluster', 'launch', 'uptime', 'traffic', 'ha', 'weather', 'travel', 'now-playing']);
+const zoomKind = (id) => (ZOOM_FILL.has(id) ? 'fill' : ZOOM_WIDE.has(id) ? 'wide' : 'list');
+const ZOOM_OUT_MS = 300;
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function ZoomLayer({ id, label, onClose, onClosed, closing, children }) {
+  const sheet = useRef(null);
+  const [phase, setPhase] = useState('from'); // from → open → closing
+  const zoom = useMemo(() => ({ open: true, toggle: onClose }), [onClose]);
+  // the transform that lays the sheet exactly over the module's cell
+  const toCell = () => {
+    const el = sheet.current;
+    const cell = document.getElementById(`dash-${id}`)?.getBoundingClientRect();
+    if (!el || !cell || !cell.width || reducedMotion()) return 'scale(.96)';
+    const r = { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
+    return `translate(${cell.left - r.left}px, ${cell.top - r.top}px) scale(${cell.width / r.width}, ${cell.height / r.height})`;
+  };
+  useLayoutEffect(() => {
+    const el = sheet.current;
+    el.style.transition = 'none';
+    el.style.transform = toCell();
+    el.getBoundingClientRect(); // commit the start before animating
+    const raf = requestAnimationFrame(() => {
+      el.style.transition = '';
+      el.style.transform = '';
+      setPhase('open');
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!closing) return undefined;
+    const el = sheet.current;
+    el.style.transform = toCell();
+    // with motion switched off (Einstellungen → Design) there is nothing to wait for
+    const css = getComputedStyle(el).transitionDuration.split(',').map((x) => parseFloat(x) * (x.trim().endsWith('ms') ? 1 : 1000));
+    const t = setTimeout(onClosed, Math.min(ZOOM_OUT_MS, Math.max(0, ...css)));
+    return () => clearTimeout(t);
+  }, [closing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // Escape closes a dialog or the device details of the plan first, then the enlarged module
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg, .dash-zoom .np-panel')) onClose(); };
+    window.addEventListener('keydown', onKey, true); // before the plan's own handler clears its details
+    sheet.current?.focus({ preventScroll: true });
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+  return createPortal(
+    <div className={`dash-zoom is-${closing ? 'closing' : phase} k-${zoomKind(id)}`} onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="dash-zoom-back" aria-hidden="true" />
+      <div ref={sheet} className="dash-item dash-zoom-sheet" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>
+        <DashZoom.Provider value={zoom}>
+          <div className="dash-item-body">{children}</div>
+          <ZoomButton className="dash-zoom-corner" />
+        </DashZoom.Provider>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -327,6 +394,10 @@ export default function Dashboard() {
   const [layout, setLayout] = useState(null);
   const [saved, setSaved] = useState(null);
   const [editing, setEditing] = useState(false);
+  const [zoom, setZoom] = useState(null); // { id, closing }
+  const openZoom = useCallback((id) => setZoom({ id, closing: false }), []);
+  const closeZoom = useCallback(() => setZoom((z) => (z && !z.closing ? { ...z, closing: true } : z)), []);
+  const endZoom = useCallback(() => setZoom(null), []);
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
   const [sections, setSections] = useState(defaultSections);
@@ -533,12 +604,12 @@ export default function Dashboard() {
       </div>
     ),
 
-    guests: () => (
+    guests: (size) => (
       <div className="card">
         <CardHead icon={Boxes} title="VMs & Container" to="/proxmox" linkLabel="Alle" />
         {!pve ? <div className="empty">Keine Daten</div> : !guests.length ? <div className="empty">Keine VMs oder Container</div> : (
           <div className="dash-list">
-            {[...guests].sort((a, b) => (a.status === 'running' ? 0 : 1) - (b.status === 'running' ? 0 : 1) || a.vmid - b.vmid).slice(0, 5).map((g) => (
+            {[...guests].sort((a, b) => (a.status === 'running' ? 0 : 1) - (b.status === 'running' ? 0 : 1) || a.vmid - b.vmid).slice(0, size === 'l' ? guests.length : 5).map((g) => (
               <Link key={g.vmid} to={`/proxmox/${g.type}/${g.vmid}`} className="dash-row">
                 <span className={`dot ${g.status}`} />
                 <span className="dash-row-main">
@@ -550,20 +621,20 @@ export default function Dashboard() {
                   : <span className="dash-row-side faint">gestoppt</span>}
               </Link>
             ))}
-            {guests.length > 5 && <Link to="/proxmox" className="dash-more">+ {guests.length - 5} weitere</Link>}
+            {size !== 'l' && guests.length > 5 && <Link to="/proxmox" className="dash-more">+ {guests.length - 5} weitere</Link>}
           </div>
         )}
       </div>
     ),
 
-    network: () => (
+    network: (size) => (
       <div className="card">
         <CardHead icon={Activity} title="Netzwerk" to="/network" linkLabel="Geräte" />
         {!netDevices.length ? (
           <div className="empty">Noch keine überwachten Geräte. <Link to="/network">Überwachung einrichten</Link></div>
         ) : (
           <div className="dash-list">
-            {netDevices.slice(0, 6).map((d) => (
+            {netDevices.slice(0, size === 'l' ? netDevices.length : 6).map((d) => (
               <Link key={d.id} to={`/network/${d.id}`} className="dash-row">
                 <span className={`dot ${d.status === 'down' && d.may_be_off ? '' : d.status}`} />
                 <span className="dash-row-main">
@@ -576,13 +647,13 @@ export default function Dashboard() {
                 </span>
               </Link>
             ))}
-            {netDevices.length > 6 && <Link to="/network" className="dash-more">+ {netDevices.length - 6} weitere</Link>}
+            {size !== 'l' && netDevices.length > 6 && <Link to="/network" className="dash-more">+ {netDevices.length - 6} weitere</Link>}
           </div>
         )}
       </div>
     ),
 
-    alerts: () => (
+    alerts: (size) => (
       <div className="card">
         <CardHead icon={Bell} title="Meldungen">
           {alertCount > 0 && <button className="btn sm ghost" onClick={clearAlerts}><Trash2 size={14} /> Leeren</button>}
@@ -591,7 +662,7 @@ export default function Dashboard() {
           <div className="empty dash-calm"><CheckCircle2 size={26} /><div>Keine Meldungen – alles ruhig.</div></div>
         ) : (
           <div className="dash-list">
-            {data.alerts.slice(0, 5).map((a) => {
+            {data.alerts.slice(0, size === 'l' ? data.alerts.length : 5).map((a) => {
               const Icon = ALERT_ICON[a.level] || AlertTriangle;
               return (
                 <div key={a.id} className={`dash-alert ${a.level}`}>
@@ -603,7 +674,7 @@ export default function Dashboard() {
                 </div>
               );
             })}
-            {alertCount > 5 && <Link to="/settings/alerts" className="dash-more">+ {alertCount - 5} ältere</Link>}
+            {alertCount > (size === 'l' ? data.alerts.length : 5) && <Link to="/settings/alerts" className="dash-more">+ {alertCount - (size === 'l' ? data.alerts.length : 5)} ältere</Link>}
           </div>
         )}
       </div>
@@ -738,6 +809,7 @@ export default function Dashboard() {
                 <Sheet count={rendered.length}>
                   {(cols) => rendered.map(({ w, content }, i) => (
                     <DashItem key={w.id} w={w} firstCol={i % cols === 0} lastCol={i % cols === cols - 1} editing={editing} dragging={dragging === w.id}
+                      zoomed={zoom?.id === w.id && !zoom.closing} onZoom={openZoom}
                       bar={editing && <EditBar item={w} index={i} count={rendered.length} sections={sections} onMove={(_, dir) => move(w.id, dir)} onSet={setWidget} onRemove={removeWidget} />}
                       onDragStart={(e) => { dragId.current = w.id; setDragging(w.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', w.id); }}
                       onDragOver={(e) => dragOver(e, w.id)}
@@ -752,6 +824,11 @@ export default function Dashboard() {
           </section>
         );
       })}
+      {zoom && !editing && widgetOn(zoom.id) && (layout || []).some((w) => w.id === zoom.id) && (
+        <ZoomLayer key={zoom.id} id={zoom.id} label={WIDGET[zoom.id].label} closing={zoom.closing} onClose={closeZoom} onClosed={endZoom}>
+          {widgets[zoom.id]('l') || <div className="card empty">{WIDGET[zoom.id].label} erscheint, sobald es Daten dafür gibt.</div>}
+        </ZoomLayer>
+      )}
       {adding && <AddCardModal layout={layout || []} sections={sections} render={(id, size) => widgets[id](size)} onAdd={addWidget} onClose={() => setAdding(false)} />}
     </div>
   );

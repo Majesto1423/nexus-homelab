@@ -208,7 +208,13 @@ export function mmss(ms) {
 }
 
 // the music page tells the mini player whether its big "now playing" area is on screen
-export const setHeroVisible = (v) => state.heroVisible !== v && emit({ heroVisible: v });
+// several heroes can be on screen (e.g. the dashboard module and its enlarged view): each reports for itself
+const heroes = new Set();
+export const setHeroVisible = (v, who = 'page') => {
+  if (v) heroes.add(who); else heroes.delete(who);
+  const on = heroes.size > 0;
+  if (state.heroVisible !== on) emit({ heroVisible: on });
+};
 
 /* ---------- progress, color, devices, controls ---------- */
 

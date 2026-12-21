@@ -5686,3 +5686,63 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 .nt-hop-main .faint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-ms { color: var(--text-2); }
 .nt-records { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: calc(13.5px * var(--fs, 1)); overflow-wrap: anywhere; }
+
+/* ---------- Module vergrößern (2026-12-21): a module grows out of its cell over the dashboard ---------- */
+.dash-item { position: relative; }
+.dash-item > .dash-item-body { transition: opacity .25s ease; }
+.dash-item.zoom-src > .dash-item-body, .dash-item.zoom-src > .dash-zoom-corner { opacity: 0; }
+.dash-zoom-btn {
+  display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; margin: -4px -8px -4px 0; padding: 0;
+  border: 0; border-radius: calc(6px * var(--round)); background: none; color: var(--text-3); cursor: pointer;
+  transition: color .15s, background .15s;
+}
+.dash-zoom-btn:hover { color: var(--text); background: var(--surface-2); }
+.dash-zoom-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dash-zoom-btn.on-dark { color: rgba(var(--fg), .7); margin: -4px -6px -4px 2px; }
+.dash-zoom-btn.on-dark:hover { color: rgb(var(--fg)); background: rgba(var(--fg), .12); }
+.dash-zoom-corner { position: absolute; top: 12px; right: 12px; z-index: 3; margin: 0; background: var(--surface); }
+.dash-item:has(.card-head .dash-zoom-btn) > .dash-zoom-corner,
+.dash-item:has(.mu-dash-head .dash-zoom-btn) > .dash-zoom-corner { display: none; }
+.dash-item.editable .dash-zoom-btn { display: none; }
+
+.dash-zoom { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.dash-zoom-back { position: absolute; inset: 0; background: rgba(5, 10, 20, .5); opacity: 0; pointer-events: none; transition: opacity .38s ease; }
+.dash-zoom.is-open .dash-zoom-back { opacity: 1; }
+.dash-zoom.is-closing .dash-zoom-back { opacity: 0; transition-duration: .3s; }
+.dash-item.dash-zoom-sheet {
+  position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 8px; outline: 0; overflow: hidden;
+  width: min(720px, 100%); min-height: min(calc(440px * var(--fs, 1)), 100%); max-height: 100%;
+  background: var(--surface); border: 1px solid var(--border); border-radius: calc(10px * var(--round)); box-shadow: var(--shadow-lg);
+  transform-origin: 0 0; will-change: transform; transition: transform .42s cubic-bezier(.2, .85, .25, 1);
+}
+.dash-zoom.k-wide .dash-zoom-sheet { width: min(1180px, 100%); }
+.dash-zoom.k-fill .dash-zoom-sheet { width: min(1600px, 100%); height: 100%; }
+.dash-zoom.is-closing .dash-zoom-sheet { transition: transform .3s cubic-bezier(.4, 0, .2, 1); }
+.dash-zoom-sheet > .dash-item-body { display: flex; flex-direction: column; overscroll-behavior: contain; }
+.dash-zoom-sheet > .dash-item-body > * { flex: 1 0 auto; }
+/* the content fades in once the sheet has nearly arrived, and out first when it goes back */
+.dash-zoom-sheet > .dash-item-body, .dash-zoom-sheet > .dash-zoom-corner { opacity: 0; transition: opacity .2s ease .16s; }
+.dash-zoom.is-open .dash-zoom-sheet > .dash-item-body, .dash-zoom.is-open .dash-zoom-sheet > .dash-zoom-corner { opacity: 1; }
+.dash-zoom.is-closing .dash-zoom-sheet > .dash-item-body, .dash-zoom.is-closing .dash-zoom-sheet > .dash-zoom-corner { opacity: 0; transition: opacity .1s ease; }
+.dash-zoom-sheet .card-head { padding: 18px 20px 10px; }
+.dash-zoom-sheet .card-head h2 { font-size: calc(18px * var(--fs, 1)); }
+@media (max-width: 700px) {
+  .dash-zoom { padding: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash-item.dash-zoom-sheet { transition-duration: .2s; }
+}
+
+/* the plan, enlarged: move, zoom, click a device for its details */
+.dash-zoom-sheet .dash-plan-body { padding: 0 12px 12px; }
+.np-mini.np-explore {
+  min-height: 300px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius);
+  background-image: radial-gradient(var(--border) 1px, transparent 1.2px); background-size: 24px 24px;
+}
+.np-mini.np-explore .np-svg { pointer-events: auto; cursor: grab; }
+.np-mini.np-explore .np-svg:active { cursor: grabbing; }
+.np-explore-zoom { position: absolute; top: 10px; left: 10px; z-index: 2; }
+.np-mini.np-explore.with-panel .np-legend { max-width: calc(100% - 360px); }
+@media (max-width: 700px) { .np-mini.np-explore.with-panel .np-legend { display: none; } }
+/* Heute, enlarged: the day's facts stand beside the agenda again */
+.dash-item.dash-zoom-sheet .td2-body { display: grid; }

@@ -56,7 +56,7 @@ export default function PlannerWidget({ size }) {
   const todayItems = day(today);
   const tomorrowItems = day(tomorrow);
   const binsTomorrow = tomorrowItems.filter((i) => i.source === 'waste');
-  const limit = wide ? 7 : 6;
+  const limit = size === 'l' ? Infinity : wide ? 7 : 6; // 'l' = enlarged over the dashboard
 
   const column = (iso, list, label) => {
     const to = `/planner${iso === today ? '' : `?date=${iso}`}`;

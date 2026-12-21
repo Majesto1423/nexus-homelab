@@ -312,7 +312,9 @@ function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChang
   );
 }
 
-export default function NetPlan({ mini = false, subnets = [], version = 0, onAddDevice }) {
+// `mini`: the whole plan, fitted to its box, without tools (dashboard). `explore` (with mini, the enlarged
+// dashboard module): still read-only, but it can be moved and zoomed and a click shows the device.
+export default function NetPlan({ mini = false, explore = false, subnets = [], version = 0, onAddDevice }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [opts, setOpts] = useState(() => ({ color: 'status', vms: true, services: true, clients: false, ...readOpts() }));
@@ -324,6 +326,7 @@ export default function NetPlan({ mini = false, subnets = [], version = 0, onAdd
   const [linkForm, setLinkForm] = useState(null);
   const [fontsReady, setFontsReady] = useState(0);
   const editable = !mini && canEdit('network');
+  const interactive = !mini || explore;
   const svgRef = useRef(null);
   const stageRef = useRef(null);
   const viewRef = useRef(view);
@@ -408,32 +411,43 @@ export default function NetPlan({ mini = false, subnets = [], version = 0, onAdd
   const fit = (readable = false) => {
     const el = stageRef.current;
     if (!el || !nodes.length) return;
-    const r = el.getBoundingClientRect();
+    // the box's own size: while the enlarged dashboard module grows, it is still scaled
+    const r = { width: el.clientWidth, height: el.clientHeight };
     const b = box();
     // the miniature always shows everything, however small
     let k = clamp(Math.min(r.width / b.w, r.height / b.h), mini ? 0.02 : 0.2, mini ? 1 : 1.1);
-    if (readable && !mini && k < 0.75) {
+    // explored on a small screen the whole plan would be dots: start readable there too
+    if (readable && (!mini || (explore && k < 0.4)) && k < 0.75) {
       k = 0.75;
       const root = auto.roots[0] ? posOf(auto.roots[0]) : null;
       const cx = root ? root.x + W / 2 : b.x + b.w / 2;
-      setView({ k, x: clamp(r.width / 2 - cx * k, r.width - (b.x + b.w) * k, -b.x * k), y: 12 - b.y * k });
+      setView({ k, x: clamp(r.width / 2 - cx * k, r.width - (b.x + b.w) * k, -b.x * k), y: (explore ? 52 : 12) - b.y * k }); // below the zoom buttons
       return;
     }
     setView({ k, x: (r.width - b.w * k) / 2 - b.x * k, y: (r.height - b.h * k) / 2 - b.y * k });
   };
-  useLayoutEffect(() => { if (data && (view === null || mini)) fit(true); }, [data, shape]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { if (data && (view === null || (mini && !explore))) fit(true); }, [data, shape]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the miniature follows its box; explored, only a new size fits again (not every reload)
+  const fitted = useRef('');
   useEffect(() => {
     if (!mini || !stageRef.current) return undefined;
-    const ro = new ResizeObserver(() => fit());
-    ro.observe(stageRef.current);
+    const el = stageRef.current;
+    if (explore) fitted.current = `${el.clientWidth}x${el.clientHeight}`; // the first fit (readable) is done
+    const ro = new ResizeObserver(() => {
+      const size = `${el.clientWidth}x${el.clientHeight}`;
+      if (explore && size === fitted.current) return;
+      fitted.current = size;
+      fit();
+    });
+    ro.observe(el);
     return () => ro.disconnect();
-  }, [mini, data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mini, explore, explore ? data !== null : data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const zoomAt = (base, factor, cx, cy) => {
     const r = svgRef.current.getBoundingClientRect();
     const px = cx - r.left;
     const py = cy - r.top;
-    const k = clamp(base.k * factor, 0.2, 2.5);
+    const k = clamp(base.k * factor, mini ? 0.02 : 0.2, 2.5);
     return { k, x: px - ((px - base.x) * k) / base.k, y: py - ((py - base.y) * k) / base.k };
   };
   const zoomBy = (factor) => {
@@ -442,14 +456,14 @@ export default function NetPlan({ mini = false, subnets = [], version = 0, onAdd
   };
   useEffect(() => {
     const el = svgRef.current;
-    if (!el || mini) return undefined;
+    if (!el || !interactive) return undefined;
     const onWheel = (e) => {
       e.preventDefault();
       setView((v) => v && zoomAt(v, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [mini, data !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [interactive, data !== null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const centerOn = (k) => {
     const r = stageRef.current.getBoundingClientRect();
@@ -645,8 +659,8 @@ export default function NetPlan({ mini = false, subnets = [], version = 0, onAdd
   });
 
   const svg = (
-    <svg ref={svgRef} className="np-svg" onPointerDown={mini ? undefined : onPointerDown} onPointerMove={mini ? undefined : onPointerMove}
-      onPointerUp={mini ? undefined : onPointerUp} onPointerCancel={mini ? undefined : onPointerUp} role="img" aria-label="Netzplan">
+    <svg ref={svgRef} className="np-svg" onPointerDown={interactive ? onPointerDown : undefined} onPointerMove={interactive ? onPointerMove : undefined}
+      onPointerUp={interactive ? onPointerUp : undefined} onPointerCancel={interactive ? onPointerUp : undefined} role="img" aria-label="Netzplan">
       <g data-view transform={`translate(${v.x} ${v.y}) scale(${v.k})`}>
         <g className="np-links">{linkEls}</g>
         {auto.looseLabel && <text className="np-group-label" x={auto.looseLabel.x} y={auto.looseLabel.y}>Ohne Verbindung</text>}
@@ -659,6 +673,29 @@ export default function NetPlan({ mini = false, subnets = [], version = 0, onAdd
     </svg>
   );
 
+  if (mini && explore && nodes.length) {
+    return (
+      <div className={`np-mini np-explore ${sel ? 'with-panel' : ''}`} ref={stageRef}>
+        {svg}
+        <div className="btn-group np-zoom np-explore-zoom">
+          <button className="btn sm icon" onClick={() => zoomBy(1 / 1.25)} aria-label="Verkleinern" title="Verkleinern"><Minus size={15} /></button>
+          <button className="btn sm icon" onClick={() => zoomBy(1.25)} aria-label="Vergrößern" title="Vergrößern"><Plus size={15} /></button>
+          <button className="btn sm" onClick={() => fit()} title="Ganzen Plan zeigen"><Maximize2 size={14} /> Einpassen</button>
+        </div>
+        <div className="np-legend" aria-hidden="true">
+          {LINK_KINDS.filter(([k]) => links.some((l) => l.kind === k)).map(([k, label]) => (
+            <span key={k}><svg width="26" height="8"><path className={`np-line k-${k}`} d="M1 4 H25" /></svg>{label}</span>
+          ))}
+          {groups.map((g) => <span key={g.key}><i style={{ background: g.color }} />{g.label}</span>)}
+        </div>
+        {sel && (
+          <Panel sel={sel} data={data} byKey={byKey} links={links} editable={false} vlanText={vlanText}
+            onClose={() => setSel(null)} onSelect={(s) => { setSel(s); if (s.type === 'node') centerOn(s.key); }}
+            onLinkForm={() => {}} onChanged={load} />
+        )}
+      </div>
+    );
+  }
   if (mini) {
     return <div className="np-mini" ref={stageRef}>{nodes.length ? svg : <div className="empty">Noch keine Geräte im Netzplan.</div>}</div>;
   }

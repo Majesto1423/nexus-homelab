@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Heart, Music } from 'lucide-react';
 import { api } from '../api.js';
+import { ZoomButton } from './DashWidgets.jsx';
 import {
   Controls, DeviceButton, Seek, Stars, command, loadStatus, ratingOf, saveRating, setHeroVisible, useCoverColor, useMusic,
   usePlayerPolling, useProgress,
@@ -18,12 +19,13 @@ export default function NowPlayingWidget({ size = 's' }) {
   const { progress, duration } = useProgress(player);
   const tint = useCoverColor(t?.album?.image);
 
+  const me = useRef({});
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
-    const io = new IntersectionObserver(([e]) => setHeroVisible(e.isIntersecting), { threshold: 0.3 });
+    const io = new IntersectionObserver(([e]) => setHeroVisible(e.isIntersecting, me.current), { threshold: 0.3 });
     io.observe(el);
-    return () => { io.disconnect(); setHeroVisible(false); };
+    return () => { io.disconnect(); setHeroVisible(false, me.current); };
   }, [status?.connected]);
 
   const wide = size !== 's';
@@ -34,6 +36,7 @@ export default function NowPlayingWidget({ size = 's' }) {
         {!status?.connected ? 'Musik' : !player ? 'Verbinde …' : !player.active || !t ? 'Gerade läuft nichts' : player.playing ? 'Läuft gerade' : 'Pausiert'}
       </span>
       <Link to="/music" className="mu-dash-link">Musik <ChevronRight size={14} /></Link>
+      <ZoomButton className="on-dark" />
     </div>
   );
 
