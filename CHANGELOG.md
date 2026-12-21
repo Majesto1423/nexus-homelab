@@ -2,6 +2,18 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 1.8.0 – 21.12.2026
+
+- Netzwerk: Fällt ein Gerät aus, meldet sich nur noch das erste ausgefallene Gerät im Netzplan, zum Beispiel der Switch, und nicht jedes Gerät dahinter einzeln. Die Meldung nennt die betroffenen Geräte, deren Geräteseite zeigt „Liegt hinter …“. Ohne Verbindungen im Netzplan meldet jedes Gerät wie bisher.
+- Netzwerk: In der Geräteliste lassen sich mehrere Geräte auswählen, auch ganze Subnetze oder per Umschalt-Klick ein Bereich. Für die Auswahl kannst du gemeinsam prüfen, Überwachung und SNMP-Zugang, Meldungen, Typ und Standort ändern oder sie löschen.
+- Netzwerk: Mit „Aus UniFi“ übernimmst du Geräte und auf Wunsch Clients aus UniFi. Bei einer schon erfassten MAC-Adresse fragt Nexus, ob es das Gerät überspringen, aktualisieren oder zusätzlich anlegen soll. Für jedes Gerät probiert Nexus die SNMP-Zugänge durch und überwacht es sonst per Ping.
+- Netzwerk: Neue Sortierung „Topologie“ zeigt die Geräte als Baum wie in UniFi, vom Internet über Router und Switches bis zu den Endgeräten. Zweige lassen sich zuklappen, Geräte ohne Verbindung im Netzplan stehen in einer eigenen Gruppe.
+- Proxmox-Konsole: Umstellung auf noVNC 1.7.
+- Anmeldung: Neue Passwörter werden mit bcryptjs 3 gespeichert, bestehende Passwörter gelten weiter.
+- Das Image installiert better-sqlite3 13 als fertiges Modul, statt es beim Bauen zu kompilieren.
+- Android-App 1.13.0: Capacitor 9, läuft ab Android 8 und fragt ab Android 17 nach der Berechtigung für das lokale Netzwerk. Neu bauen musst du sie nur, wenn du die App selbst baust (README, Abschnitt Android-App).
+- Kleinere Updates von Abhängigkeiten (net-snmp, nodemailer, Schriften).
+
 ## 1.7.1 – 19.12.2026
 
 - Sicherheit: Einige Prüfungen von Eingaben brauchten bei sehr langen, absichtlich so gebauten Werten quadratisch viel Zeit. Ein angemeldetes Konto konnte Nexus damit für Minuten blockieren, zum Beispiel über eine Server-Adresse in den Einstellungen oder einen Rezept-Text. Alle diese Stellen arbeiten jetzt in einem Durchgang.
