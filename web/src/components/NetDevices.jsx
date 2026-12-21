@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Activity, Box, Download, CheckSquare, CircleHelp, Container, Cpu, HardDrive, KeyRound, Monitor, Network as NetworkIcon, Pencil, Plus, Printer,
+  Activity, Box, ChevronDown, ChevronRight, Download, CheckSquare, CircleHelp, Container, Cpu, HardDrive, KeyRound, Monitor, Network as NetworkIcon, Pencil, Plus, Printer,
   RefreshCw, Router, Search, Server, ShieldCheck, Trash2, Wifi, Wrench, X,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { ipInCidr, ipToNumber, relative } from '../format.js';
-import { toast } from './ui.jsx';
+import { toast, usePoll } from './ui.jsx';
 import { InkBars } from './PrinterPanel.jsx';
 import { KINDS } from './NetDeviceEditor.jsx';
 import { loadProfiles, versionText } from './SnmpProfiles.jsx';
+import { topology } from './netTree.js';
 
 export const KIND_ICONS = {
   Server, VM: Box, LXC: Container, Router, Switch: NetworkIcon, 'Access Point': Wifi, Firewall: ShieldCheck,
@@ -153,24 +154,39 @@ export const dotOf = (d) => (d.in_maintenance ? 'paused' : d.status === 'warn' ?
 
 const over = (value, limit) => (limit && value !== null && value !== undefined && value >= limit ? 'warn-text' : '');
 
-function DeviceRow({ d, switchLabel, limits, onEdit, picked, onPick }) {
+function DeviceRow({ d, switchLabel, limits, onEdit, picked, onPick, tree }) {
   const Icon = KIND_ICONS[d.kind] || CircleHelp;
   const state = stateOf(d);
   const live = d.live;
   const limit = (k, key) => Number(d.limits?.[k] ?? limits[key]) || 0;
+  const name = (
+    <Link to={`/network/${d.id}`} className="nl-name">
+      <Icon size={18} className="nl-icon" />
+      <span>
+        <strong>{d.hostname}</strong>
+        <small>{[d.kind || 'Gerät', d.vlan != null && `VLAN ${d.vlan}`, switchLabel || d.location].filter(Boolean).join(' · ')}</small>
+      </span>
+    </Link>
+  );
   return (
     <div className={`nl-row ${state}${picked ? ' picked' : ''}`}>
       <span className="nl-pick">
         <input type="checkbox" checked={picked} onChange={() => {}} onClick={(e) => onPick(e.shiftKey)}
           aria-label={`${d.hostname} auswählen`} title="Auswählen (mit Umschalt: Bereich)" />
       </span>
-      <Link to={`/network/${d.id}`} className="nl-name">
-        <Icon size={18} className="nl-icon" />
-        <span>
-          <strong>{d.hostname}</strong>
-          <small>{[d.kind || 'Gerät', d.vlan != null && `VLAN ${d.vlan}`, switchLabel || d.location].filter(Boolean).join(' · ')}</small>
+      {tree ? (
+        <span className="nl-tree" style={{ '--depth': tree.depth }}>
+          {tree.kids > 0 ? (
+            <button type="button" className="nl-fold" onClick={tree.onFold} aria-expanded={!tree.folded}
+              aria-label={`${tree.folded ? 'Aufklappen' : 'Zuklappen'}: ${tree.kids} ${tree.kids === 1 ? 'Gerät' : 'Geräte'} dahinter`}
+              title={`${tree.kids} ${tree.kids === 1 ? 'Gerät' : 'Geräte'} dahinter${tree.folded ? ' – aufklappen' : ''} (mit Alt: alle darunter)`}>
+              {tree.folded ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+            </button>
+          ) : <span className="nl-fold" />}
+          {name}
+          {tree.folded && <span className="nl-hidden faint">+{tree.kids}</span>}
         </span>
-      </Link>
+      ) : name}
       <span className="nl-ip mono">{d.ip || 'DHCP'}</span>
       <span className="nl-status" title={d.last_error || undefined}>
         {d.in_maintenance ? <Wrench size={13} /> : <span className={`dot ${dotOf(d)}`} />}
@@ -265,13 +281,24 @@ function BulkBar({ chosen, kinds, locations, onDone, onClear }) {
 }
 
 const FILTERS = [['all', 'Alle'], ['up', 'Online'], ['down', 'Offline'], ['none', 'Nicht überwacht']];
-const SORTS = { ip: 'IP-Adresse', name: 'Name', status: 'Status' };
+const SORTS = { ip: 'IP-Adresse', name: 'Name', status: 'Status', topo: 'Topologie' };
+const SORT_STORE = 'net-devices-sort';
 
 export default function NetDevices({ devices, subnets, switchLabel, limits, onEdit, onProfiles, onUnifi, onChanged, initialQuery }) {
   const [query, setQuery] = useState(initialQuery || '');
   const [filter, setFilter] = useState('all');
   const [kind, setKind] = useState('');
-  const [sort, setSort] = useState('ip');
+  const [sort, setSortState] = useState(() => (localStorage.getItem(SORT_STORE) in SORTS ? localStorage.getItem(SORT_STORE) : 'ip'));
+  const setSort = (v) => { setSortState(v); localStorage.setItem(SORT_STORE, v); };
+  // topology: how devices hang on each other comes from the network plan
+  const [plan, setPlan] = useState(null);
+  const [planError, setPlanError] = useState('');
+  const [folded, setFolded] = useState(() => new Set());
+  const topo = sort === 'topo';
+  usePoll(() => {
+    if (!topo) return;
+    api.get('/api/net-plan').then((p) => { setPlan(p); setPlanError(''); }).catch((e) => setPlanError(e.message));
+  }, 120000, [topo, devices.length]);
   const [selected, setSelected] = useState(() => new Set());
   const anchor = useRef(null); // the last clicked row, start of a range picked with shift
 
@@ -295,6 +322,28 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
       name: (a, b) => a.hostname.localeCompare(b.hostname, 'de', { numeric: true }),
       status: (a, b) => rank[stateOf(a)] - rank[stateOf(b)] || a.hostname.localeCompare(b.hostname, 'de'),
     }[sort];
+    if (topo) {
+      if (!plan) return [];
+      const shownIds = new Set(list.map((d) => d.id));
+      const byId = new Map(devices.map((d) => [d.id, d]));
+      const t = topology(plan, devices, (a, b) => byId.get(a).hostname.localeCompare(byId.get(b).hostname, 'de', { numeric: true }));
+      // a folded device hides everything behind it; a filter hides single rows, the others keep their place
+      const items = [];
+      const loose = [];
+      const info = new Map();
+      for (const id of t.order) {
+        let up = t.parent.get(id);
+        let hidden = false;
+        while (up != null && !hidden) { hidden = folded.has(up); up = t.parent.get(up); }
+        if (hidden || !shownIds.has(id)) continue;
+        info.set(id, { depth: t.depth.get(id), kids: t.kids.get(id) || 0, folded: folded.has(id) });
+        (t.loose.has(id) ? loose : items).push(byId.get(id));
+      }
+      return [
+        items.length && { key: 'tree', title: 'Verbunden', note: 'nach Netzplan', items, info },
+        loose.length && { key: 'loose', title: 'Ohne Verbindung im Netzplan', items: loose },
+      ].filter(Boolean);
+    }
     const bySubnet = new Map();
     for (const d of list) {
       const s = subnetOf(d.ip);
@@ -307,7 +356,7 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
     for (const g of ordered) g.items.sort(cmp);
     return ordered;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [devices, subnets, query, filter, kind, sort]);
+  }, [devices, subnets, query, filter, kind, sort, plan, folded]);
   const shown = groups.reduce((n, g) => n + g.items.length, 0);
   // only what is shown counts as chosen, so a filter never hides a device that would be deleted
   const visible = useMemo(() => groups.flatMap((g) => g.items), [groups]);
@@ -328,6 +377,18 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
     anchor.current = id;
   };
   const clear = () => { setSelected(new Set()); anchor.current = null; };
+  // fold or unfold a device; with Alt also every device behind it
+  const fold = (id, deep) => setFolded((f) => {
+    const next = new Set(f);
+    const close = !f.has(id);
+    const ids = [id];
+    if (deep && plan) {
+      const t = topology(plan, devices, () => 0);
+      for (let i = 0; i < ids.length; i++) for (const [c, p] of t.parent) if (p === ids[i]) ids.push(c);
+    }
+    for (const x of ids) { if (close) next.add(x); else next.delete(x); }
+    return next;
+  });
   useEffect(() => {
     if (!selected.size) return undefined;
     const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg')) clear(); };
@@ -366,30 +427,34 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
           onDone={(deleted) => { if (deleted) clear(); onChanged?.(); }} />
       )}
 
-      {shown === 0 ? (
+      {topo && !plan ? (
+        <div className="card empty">{planError ? `Netzplan konnte nicht geladen werden: ${planError}` : 'Lade Netzplan…'}</div>
+      ) : shown === 0 ? (
         <div className="card empty">
           {devices.length ? 'Keine Geräte für diesen Filter.' : `Noch keine Geräte erfasst. Lege eines an${onUnifi ? ', übernimm sie aus UniFi' : ''} oder nutze den Netzwerkscan unter „Werkzeuge“.`}
         </div>
       ) : (
-        <div className="card nl">
+        <div className={`card nl${topo ? ' topo' : ''}`}>
           <div className="nl-row nl-head">
             <PickAll ids={visible.map((d) => d.id)} selected={selected} onChange={setMany} label="Alle angezeigten auswählen" />
             <span>Gerät</span><span>IP-Adresse</span><span>Status</span><span>24 Stunden</span>
             <span className="nl-num">CPU</span><span className="nl-num">RAM</span><span className="nl-num">Temp.</span><span />
           </div>
           {groups.map((g) => (
-            <section key={g.subnet?.id ?? 'other'}>
+            <section key={g.key ?? g.subnet?.id ?? 'other'}>
               {(groups.length > 1 || g.subnet) && (
                 <h2 className="nl-group">
-                  <PickAll ids={g.items.map((d) => d.id)} selected={selected} onChange={setMany} label={`Alle in „${g.subnet ? g.subnet.name : 'Sonstige'}“ auswählen`} />
-                  {g.subnet ? g.subnet.name : 'Sonstige'}
+                  <PickAll ids={g.items.map((d) => d.id)} selected={selected} onChange={setMany} label={`Alle in „${g.title ?? (g.subnet ? g.subnet.name : 'Sonstige')}“ auswählen`} />
+                  {g.title ?? (g.subnet ? g.subnet.name : 'Sonstige')}
+                  {g.note && <span className="faint">{g.note}</span>}
                   {g.subnet && <span className="mono faint">{g.subnet.cidr}</span>}
                   {g.subnet?.vlan != null && g.subnet.vlan !== '' && <span className="faint">VLAN {g.subnet.vlan}</span>}
                   <span className="faint">{g.items.length} {g.items.length === 1 ? 'Gerät' : 'Geräte'}</span>
                 </h2>
               )}
               {g.items.map((d) => <DeviceRow key={d.id} d={d} switchLabel={switchLabel(d)} limits={limits} onEdit={() => onEdit(d)}
-                picked={selected.has(d.id)} onPick={(range) => pick(d.id, range)} />)}
+                picked={selected.has(d.id)} onPick={(range) => pick(d.id, range)}
+                tree={g.info && { ...g.info.get(d.id), onFold: (e) => fold(d.id, e.altKey) }} />)}
             </section>
           ))}
         </div>

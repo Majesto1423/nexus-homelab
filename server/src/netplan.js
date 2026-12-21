@@ -113,7 +113,8 @@ export async function buildPlan(extra = {}) {
     const b = canon(l.b);
     if (!a || !b || a === b || !nodes.has(a) || !nodes.has(b)) return;
     const pair = pairOf(a, b);
-    let next = { ...l, a, b };
+    // UniFi knows which end is the uplink; kept as "up", since a and b may be turned below
+    let next = l.source === 'unifi' ? { ...l, a, b, up: a } : { ...l, a, b };
     const prev = links.get(pair);
     if (!prev) { links.set(pair, { ...next, id: pair, sources: [l.source] }); return; }
     // the same connection from a second source: turn it like the first one (port fields follow their end)
