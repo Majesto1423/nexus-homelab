@@ -2,6 +2,14 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 1.8.2 – 21.12.2026
+
+- Bewegung: Dialoge und die Suche (Strg+K) blenden ein und wieder aus, Meldungen gleiten herein, Fehlermeldungen wackeln kurz. Beim Wechsel des Moduls blendet die Seite ein, aufklappbare Bereiche wachsen auf und zu.
+- Bewegung: Die Markierung des gewählten Reiters gleitet zum neuen Reiter. Kennzahlen zählen zu ihrem Wert hoch, Diagramme und Balken zeichnen sich beim ersten Anzeigen ein.
+- Bewegung: Ein ausgefallenes Gerät pulsiert kurz, im Netzplan laufen auf funktionierenden Verbindungen langsam grüne Punkte. Beim Laden zeigen graue Platzhalter, was gleich kommt.
+- Bewegung: Beim Abhaken zeichnet sich der Haken, der Strich läuft über den Text und Erledigtes rutscht nach unten (Planer, Einkaufsliste, Packliste, Heute). In Listen blenden neue Einträge ein, gelöschte aus, der Rest rückt nach.
+- Alles folgt der Einstellung „Bewegung“ unter Einstellungen → Design und der Systemeinstellung „Bewegung reduzieren“.
+
 ## 1.8.1 – 21.12.2026
 
 - Dashboard: Jedes Modul lässt sich über den Knopf oben rechts vergrößern. Es wächst mit einer Animation aus seiner Zelle über das Dashboard und kehrt beim Schließen (Klick daneben, Esc oder derselbe Knopf) wieder dorthin zurück. Vergrößert zeigen Listen alle Einträge statt „+ n weitere“.
