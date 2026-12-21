@@ -5336,6 +5336,13 @@ a.kpi:hover { background: var(--surface-2); }
 .net-new-title .faint { font-size: calc(12.5px * var(--fs, 1)); }
 .net-new-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
 .net-new-bar select { width: auto; }
+.ui-import-opts { display: flex; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+.ui-import-opts .field { min-width: 240px; }
+.ui-import-opts .check { padding-bottom: 9px; }
+.ui-import-table { max-height: 46vh; overflow: auto; margin-top: 12px; border: 1px solid var(--border); border-radius: calc(8px * var(--round)); }
+.ui-import-table td { vertical-align: top; }
+.ui-import-table select { width: auto; }
+.ui-import-all { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .net-new-name { display: flex; flex-direction: column; }
 .net-new td .faint, .net-new td .warn-text { font-size: calc(12.5px * var(--fs, 1)); }
 .net-new-actions { white-space: nowrap; text-align: right; }

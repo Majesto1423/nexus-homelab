@@ -12,6 +12,7 @@ import { maintenanceInfo, normalizeWindows } from '../maintenance.js';
 import { buildPlan, dropLinksOf, linkValues, rackLive, savePositions } from '../netplan.js';
 import { DNS_TYPES, dnsLookup, tcpTest, traceroute, wake } from '../nettools.js';
 import { unifiPlan } from '../unifi.js';
+import { startUnifiImport, unifiImportList, unifiImportReady, unifiImportStatus } from '../unifiimport.js';
 import { checkAddress, freeAddresses, subnetAddresses } from '../ipam.js';
 import { WAN_RANGES, checkWan, runSpeedTest, saveWanSettings, wanOverview, wanSeries, wanSummary } from '../wan.js';
 
@@ -113,9 +114,27 @@ function detail(id) {
   };
 }
 
-networkRouter.get('/net-devices/:id', (req, res) => res.json(detail(req.params.id)));
-
 const checkSoon = (row) => { if (row.monitor === 'ping' || row.monitor === 'snmp') checkNetDevice(row).catch((e) => console.error('Netzwerk:', e.message)); };
+
+// ---------- Devices from UniFi ----------
+// before /net-devices/:id, which would take "unifi" for an id
+
+networkRouter.get('/net-devices/unifi/ready', (req, res) => res.json({ configured: unifiImportReady() }));
+networkRouter.get('/net-devices/unifi', ah(async (req, res) => res.json(await unifiImportList())));
+networkRouter.get('/net-devices/unifi/import', (req, res) => res.json(unifiImportStatus()));
+
+// one device of an import, validated like one saved in the form
+function saveImported(action, id, values) {
+  const v = pick(values, FIELDS);
+  validate(v, id);
+  const row = action === 'update' ? update('net_devices', id, v) : insert('net_devices', v);
+  checkSoon(row);
+  return row;
+}
+
+networkRouter.post('/net-devices/unifi/import', (req, res) => res.json(startUnifiImport(req.body || {}, saveImported)));
+
+networkRouter.get('/net-devices/:id', (req, res) => res.json(detail(req.params.id)));
 
 networkRouter.post('/net-devices', (req, res) => {
   const v = pick(req.body, FIELDS);

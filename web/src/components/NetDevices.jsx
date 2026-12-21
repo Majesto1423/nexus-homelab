@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Activity, Box, CheckSquare, CircleHelp, Container, Cpu, HardDrive, KeyRound, Monitor, Network as NetworkIcon, Pencil, Plus, Printer,
+  Activity, Box, Download, CheckSquare, CircleHelp, Container, Cpu, HardDrive, KeyRound, Monitor, Network as NetworkIcon, Pencil, Plus, Printer,
   RefreshCw, Router, Search, Server, ShieldCheck, Trash2, Wifi, Wrench, X,
 } from 'lucide-react';
 import { api } from '../api.js';
@@ -267,7 +267,7 @@ function BulkBar({ chosen, kinds, locations, onDone, onClear }) {
 const FILTERS = [['all', 'Alle'], ['up', 'Online'], ['down', 'Offline'], ['none', 'Nicht überwacht']];
 const SORTS = { ip: 'IP-Adresse', name: 'Name', status: 'Status' };
 
-export default function NetDevices({ devices, subnets, switchLabel, limits, onEdit, onProfiles, onChanged, initialQuery }) {
+export default function NetDevices({ devices, subnets, switchLabel, limits, onEdit, onProfiles, onUnifi, onChanged, initialQuery }) {
   const [query, setQuery] = useState(initialQuery || '');
   const [filter, setFilter] = useState('all');
   const [kind, setKind] = useState('');
@@ -357,6 +357,7 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
           {Object.entries(SORTS).map(([k, l]) => <option key={k} value={k}>Sortiert nach {l}</option>)}
         </select>
         <button className="btn edit-only" onClick={onProfiles}><KeyRound size={15} /> SNMP-Zugänge</button>
+        {onUnifi && <button className="btn edit-only" onClick={onUnifi} title="Geräte, die UniFi kennt, hier anlegen"><Download size={15} /> Aus UniFi</button>}
         <button className="btn primary" onClick={() => onEdit({})}><Plus size={16} /> Gerät</button>
       </div>
 
@@ -367,7 +368,7 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
 
       {shown === 0 ? (
         <div className="card empty">
-          {devices.length ? 'Keine Geräte für diesen Filter.' : 'Noch keine Geräte erfasst. Lege eines an oder nutze den Netzwerkscan unter „Werkzeuge“.'}
+          {devices.length ? 'Keine Geräte für diesen Filter.' : `Noch keine Geräte erfasst. Lege eines an${onUnifi ? ', übernimm sie aus UniFi' : ''} oder nutze den Netzwerkscan unter „Werkzeuge“.`}
         </div>
       ) : (
         <div className="card nl">

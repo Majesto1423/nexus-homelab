@@ -11,6 +11,7 @@ import NetPlan from '../components/NetPlan.jsx';
 import SubnetAddresses from '../components/NetAddresses.jsx';
 import NetInternet from '../components/NetInternet.jsx';
 import NetTools from '../components/NetTools.jsx';
+import NetUnifiImport from '../components/NetUnifiImport.jsx';
 import { SnmpProfiles, loadProfiles } from '../components/SnmpProfiles.jsx';
 
 const TABS = ['devices', 'plan', 'internet', 'new', 'subnets', 'tools'];
@@ -33,6 +34,7 @@ export default function Network() {
   const [limits, setLimits] = useState({});
   const [profiles, setProfiles] = useState(null); // open dialog with the SNMP access profiles
   const [version, setVersion] = useState(0); // counts saved changes, so the plan loads again
+  const [unifi, setUnifi] = useState({ ready: false, open: false });
   const switches = useSwitches();
 
   const loadDevices = () => api.get('/api/net-devices').then(setDevices).catch(() => {});
@@ -44,6 +46,7 @@ export default function Network() {
   useEffect(() => {
     api.get('/api/subnets').then(setSubnets).catch(() => {});
     api.get('/api/settings').then((s) => setLimits(s.alerts || {})).catch(() => {});
+    api.get('/api/net-devices/unifi/ready').then((r) => setUnifi((u) => ({ ...u, ready: r.configured }))).catch(() => {});
   }, []);
 
   const changed = () => {
@@ -103,7 +106,8 @@ export default function Network() {
       </div>
       {tab === 'devices' ? (
         <NetDevices devices={devices} subnets={subnets} switchLabel={switches.label} limits={limits}
-          onEdit={setEditing} onProfiles={openProfiles} onChanged={changed} initialQuery={initialQuery} />
+          onEdit={setEditing} onProfiles={openProfiles} onChanged={changed} initialQuery={initialQuery}
+          onUnifi={unifi.ready ? () => setUnifi((u) => ({ ...u, open: true })) : null} />
       ) : tab === 'plan' ? (
         <NetPlan subnets={subnets} version={version} onAddDevice={setEditing} />
       ) : tab === 'internet' ? (
@@ -124,6 +128,7 @@ export default function Network() {
         <NetDeviceEditor device={editing} onClose={() => setEditing(null)} onSaved={changed}
           onDeleted={() => { toast('Gelöscht'); changed(); }} />
       )}
+      {unifi.open && <NetUnifiImport onClose={() => { setUnifi((u) => ({ ...u, open: false })); changed(); }} onDone={changed} />}
       {profiles && <SnmpProfiles profiles={profiles} onChanged={openProfiles} onClose={() => setProfiles(null)} />}
     </>
   );
