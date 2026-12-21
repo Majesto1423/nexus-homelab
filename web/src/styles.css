@@ -5719,7 +5719,7 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 /* ---------- Dashboard-Raster (2026-12-21): Unter-Dashboards als Reiter, Module als Felder in einem Raster aus
    24 Spalten mit frei ziehbarer Größe. The panels sit on the page ground like instruments on a board. ---------- */
 .content.wide { max-width: none; padding: 0; }
-.dash { --gut: 24px; --dash-data: var(--accent-2, var(--text-2)); min-height: 100vh; padding: 0 var(--gut) 40px; background: var(--bg); }
+.dash { --gut: 24px; --dash-data: var(--accent-2, var(--text-2)); max-width: none; min-height: 100vh; padding: 0 var(--gut) 40px; background: var(--bg); }
 .modal-picker { --dash-data: var(--accent-2, var(--text-2)); }
 @media (max-width: 860px) { .dash { --gut: 12px; min-height: calc(100vh - 53px); } }
 
@@ -5885,14 +5885,14 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 .dk-bar.is-err i b { background: var(--err); }
 
 /* tall and not too wide: the gauge */
-@container cell (min-height: 185px) and (min-width: 150px) and (max-aspect-ratio: 9 / 5) {
+@container cell (min-height: 185px) and (min-width: 150px) and (max-aspect-ratio: 5 / 2) {
   .dk.has-gauge .dk-gauge { display: block; flex: 1 1 0; min-height: 80px; width: 100%; max-width: 280px; margin: 6px auto 0; }
   .dk.has-gauge .dk-value { display: none; }
   .dk.has-gauge .dk-sub { text-align: center; }
   .dk.has-gauge .dk-spark { display: none; }
 }
 /* tall enough for the gauge and the trend below it */
-@container cell (min-height: 300px) and (min-width: 150px) and (max-aspect-ratio: 9 / 5) {
+@container cell (min-height: 300px) and (min-width: 150px) and (max-aspect-ratio: 5 / 2) {
   .dk.has-gauge .dk-spark { display: block; flex: 0 0 24%; min-height: 50px; }
 }
 @container cell (min-height: 360px) and (min-width: 150px) {
