@@ -2,6 +2,11 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 1.8.1 – 21.12.2026
+
+- Dashboard: Jedes Modul lässt sich über den Knopf oben rechts vergrößern. Es wächst mit einer Animation aus seiner Zelle über das Dashboard und kehrt beim Schließen (Klick daneben, Esc oder derselbe Knopf) wieder dorthin zurück. Vergrößert zeigen Listen alle Einträge statt „+ n weitere“.
+- Dashboard: Der vergrößerte Netzplan lässt sich verschieben und zoomen, auch mit zwei Fingern. Ein Klick auf ein Gerät zeigt seine Details. Auf kleinen Bildschirmen beginnt er lesbar beim Internet-Anschluss, „Einpassen“ zeigt den ganzen Plan.
+
 ## 1.8.0 – 21.12.2026
 
 - Netzwerk: Fällt ein Gerät aus, meldet sich nur noch das erste ausgefallene Gerät im Netzplan, zum Beispiel der Switch, und nicht jedes Gerät dahinter einzeln. Die Meldung nennt die betroffenen Geräte, deren Geräteseite zeigt „Liegt hinter …“. Ohne Verbindungen im Netzplan meldet jedes Gerät wie bisher.
