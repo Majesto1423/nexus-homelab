@@ -141,6 +141,41 @@ networkRouter.delete('/net-devices/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+// several devices at once: delete them, check them now, or give them all the same values
+const BULK_FIELDS = ['kind', 'location', 'monitor', 'snmp_profile', 'notify', 'may_be_off'];
+
+networkRouter.post('/net-devices/bulk', (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number))].filter((n) => Number.isInteger(n) && n > 0);
+  if (!ids.length) throw new HttpError(400, 'Keine Geräte ausgewählt');
+  if (ids.length > 2000) throw new HttpError(400, 'Zu viele Geräte auf einmal');
+  const one = db.prepare('SELECT * FROM net_devices WHERE id = ?');
+  const rows = ids.map((id) => one.get(id)).filter(Boolean);
+  const action = req.body?.action;
+  if (action === 'delete') {
+    const del = db.prepare('DELETE FROM net_devices WHERE id = ?');
+    db.transaction(() => { for (const r of rows) { del.run(r.id); dropLinksOf(`dev:${r.id}`); } })();
+    return res.json({ count: rows.length });
+  }
+  if (action === 'check') {
+    const list = rows.filter((r) => r.monitor === 'ping' || r.monitor === 'snmp');
+    list.forEach(checkSoon);
+    return res.json({ count: list.length });
+  }
+  if (action !== 'set') throw new HttpError(400, 'Unbekannte Aktion');
+  const values = pick(req.body?.values, BULK_FIELDS);
+  if (!Object.keys(values).length) throw new HttpError(400, 'Nichts zu ändern');
+  // a SNMP access only goes with SNMP monitoring; "own community" keeps what each device has
+  if ('snmp_profile' in values && values.monitor !== 'snmp') throw new HttpError(400, 'Ein SNMP-Zugang gehört zur Überwachung „Ping und SNMP“');
+  if (values.snmp_profile === '' || values.snmp_profile === null) delete values.snmp_profile;
+  const saved = db.transaction(() => rows.map((r) => {
+    const v = { ...values };
+    validate(v, r.id);
+    return update('net_devices', r.id, v);
+  }))();
+  if ('monitor' in values || 'snmp_profile' in values) saved.forEach(checkSoon);
+  res.json({ count: saved.length });
+});
+
 networkRouter.post('/net-devices/:id/check', ah(async (req, res) => {
   const d = detail(req.params.id);
   if (!d.monitor || d.monitor === 'none') throw new HttpError(400, 'Für dieses Gerät ist keine Überwachung eingerichtet');

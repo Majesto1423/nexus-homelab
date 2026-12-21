@@ -5261,8 +5261,15 @@ a.kpi:hover { background: var(--surface-2); }
 .nl { container: nl / inline-size; overflow: hidden; }
 .nl-row {
   display: grid; align-items: center; gap: 4px 16px; padding: 9px 14px; border-top: 1px solid var(--border);
-  grid-template-columns: minmax(170px, 1.5fr) 120px minmax(150px, 1fr) minmax(150px, 1fr) 56px 56px 60px 28px;
+  grid-template-columns: 18px minmax(170px, 1.5fr) 120px minmax(150px, 1fr) minmax(150px, 1fr) 56px 56px 60px 28px;
 }
+.nl-pick { display: flex; align-items: center; }
+.nl-pick input { margin: 0; cursor: pointer; }
+.nl-group .nl-pick { align-self: center; }
+.nl .nl-row.picked, .nl .nl-row.picked:hover { background: var(--accent-soft); }
+.nl-bulk select { width: auto; max-width: 150px; min-height: 0; padding-block: 4px; font-size: calc(13px * var(--fs, 1)); }
+.readonly .nl-pick { visibility: hidden; }
+.readonly .nl-bulk { display: none; }
 .nl-row.nl-head { border-top: 0; padding-block: 8px; font-size: calc(12px * var(--fs, 1)); font-weight: 600; color: var(--text-3); }
 .nl-head .nl-num { font-size: inherit; }
 .nl-row:not(.nl-head):hover { background: var(--surface-2); }
@@ -5285,13 +5292,13 @@ a.kpi:hover { background: var(--surface-2); }
 .nl-group { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 14px 14px 7px; border-top: 1px solid var(--border); font-size: calc(14px * var(--fs, 1)); font-weight: 600; }
 .nl-group .faint { font-size: calc(12.5px * var(--fs, 1)); font-weight: 400; }
 @container nl (max-width: 900px) {
-  .nl-row { grid-template-columns: minmax(150px, 1.4fr) minmax(130px, 1fr) minmax(120px, 1fr) 50px 50px 54px 28px; }
-  .nl-head > :nth-child(2), .nl-ip { display: none; }
+  .nl-row { grid-template-columns: 18px minmax(150px, 1.4fr) minmax(130px, 1fr) minmax(120px, 1fr) 50px 50px 54px 28px; }
+  .nl-head > :nth-child(3), .nl-ip { display: none; }
 }
 @container nl (max-width: 680px) {
   .nl-row { display: flex; flex-wrap: wrap; gap: 7px 14px; padding: 12px 14px; }
   .nl-row.nl-head { display: none; }
-  .nl-name { flex: 1 1 calc(100% - 50px); }
+  .nl-name { flex: 1 1 calc(100% - 82px); }
   .nl-edit { order: 1; }
   .nl-ip { display: inline; order: 2; }
   .nl-status { order: 2; margin-left: auto; }

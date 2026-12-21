@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Activity, Box, CircleHelp, Container, Cpu, HardDrive, KeyRound, Monitor, Network as NetworkIcon, Pencil, Plus, Printer,
-  Router, Search, Server, ShieldCheck, Wifi, Wrench, X,
+  Activity, Box, CheckSquare, CircleHelp, Container, Cpu, HardDrive, KeyRound, Monitor, Network as NetworkIcon, Pencil, Plus, Printer,
+  RefreshCw, Router, Search, Server, ShieldCheck, Trash2, Wifi, Wrench, X,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { ipInCidr, ipToNumber, relative } from '../format.js';
 import { toast } from './ui.jsx';
 import { InkBars } from './PrinterPanel.jsx';
+import { KINDS } from './NetDeviceEditor.jsx';
+import { loadProfiles, versionText } from './SnmpProfiles.jsx';
 
 export const KIND_ICONS = {
   Server, VM: Box, LXC: Container, Router, Switch: NetworkIcon, 'Access Point': Wifi, Firewall: ShieldCheck,
@@ -151,13 +153,17 @@ export const dotOf = (d) => (d.in_maintenance ? 'paused' : d.status === 'warn' ?
 
 const over = (value, limit) => (limit && value !== null && value !== undefined && value >= limit ? 'warn-text' : '');
 
-function DeviceRow({ d, switchLabel, limits, onEdit }) {
+function DeviceRow({ d, switchLabel, limits, onEdit, picked, onPick }) {
   const Icon = KIND_ICONS[d.kind] || CircleHelp;
   const state = stateOf(d);
   const live = d.live;
   const limit = (k, key) => Number(d.limits?.[k] ?? limits[key]) || 0;
   return (
-    <div className={`nl-row ${state}`}>
+    <div className={`nl-row ${state}${picked ? ' picked' : ''}`}>
+      <span className="nl-pick">
+        <input type="checkbox" checked={picked} onChange={() => {}} onClick={(e) => onPick(e.shiftKey)}
+          aria-label={`${d.hostname} auswählen`} title="Auswählen (mit Umschalt: Bereich)" />
+      </span>
       <Link to={`/network/${d.id}`} className="nl-name">
         <Icon size={18} className="nl-icon" />
         <span>
@@ -184,14 +190,90 @@ function DeviceRow({ d, switchLabel, limits, onEdit }) {
   );
 }
 
+// a checkbox for several rows: on, off or partly on
+function PickAll({ ids, selected, onChange, label }) {
+  const ref = useRef(null);
+  const on = ids.filter((id) => selected.has(id)).length;
+  useEffect(() => { if (ref.current) ref.current.indeterminate = on > 0 && on < ids.length; }, [on, ids.length]);
+  return (
+    <span className="nl-pick">
+      <input ref={ref} type="checkbox" aria-label={label} title={label} checked={ids.length > 0 && on === ids.length}
+        onChange={() => onChange(ids, on < ids.length)} />
+    </span>
+  );
+}
+
+// what can be done with all chosen devices at once; a choice in a menu runs at once
+function BulkBar({ chosen, kinds, locations, onDone, onClear }) {
+  const [busy, setBusy] = useState(false);
+  const [profiles, setProfiles] = useState([]);
+  useEffect(() => { loadProfiles().then(setProfiles); }, []);
+  const ids = chosen.map((d) => d.id);
+  const n = chosen.length;
+  const devices = n === 1 ? `„${chosen[0].hostname}“` : `${n} Geräte`;
+
+  const run = async (body, message) => {
+    setBusy(true);
+    try {
+      const r = await api.post('/api/net-devices/bulk', { ids, ...body });
+      toast(message(r.count));
+      onDone(body.action === 'delete');
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const set = (values) => run({ action: 'set', values }, (c) => `${c} ${c === 1 ? 'Gerät' : 'Geräte'} geändert`);
+  const remove = () => {
+    const names = chosen.slice(0, 8).map((d) => `• ${d.hostname}`).join('\n') + (n > 8 ? `\n… und ${n - 8} weitere` : '');
+    if (!window.confirm(`${devices} mit allen Messwerten löschen?\n\n${names}`)) return;
+    run({ action: 'delete' }, (c) => `${c} ${c === 1 ? 'Gerät' : 'Geräte'} gelöscht`);
+  };
+  const check = () => run({ action: 'check' }, (c) => (c ? `${c} ${c === 1 ? 'Gerät wird' : 'Geräte werden'} geprüft` : 'Keines davon wird überwacht'));
+
+  // menus: the first entry is the label, choosing anything else acts and shows the label again
+  const menu = (label, options, act) => (
+    <select value="" disabled={busy} aria-label={label} onChange={(e) => { const v = e.target.value; if (v) act(v); }}>
+      <option value="">{label}</option>
+      {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
+  );
+  const monitorOptions = [['none', 'Keine'], ['ping', 'Ping'], ['snmp', 'Ping und SNMP (eigene Community)'],
+    ...profiles.map((p) => [`snmp:${p.id}`, `Ping und SNMP · ${p.name} (${versionText(p.version)})`])];
+  const allKinds = [...new Set([...KINDS, ...kinds])];
+
+  return (
+    <div className="bulk-bar nl-bulk">
+      <CheckSquare size={16} />
+      <strong>{n} ausgewählt</strong>
+      <div className="spacer" />
+      <button className="btn sm" disabled={busy} onClick={check}><RefreshCw size={14} /> Jetzt prüfen</button>
+      {menu('Überwachung …', monitorOptions, (v) => set(v.startsWith('snmp:') ? { monitor: 'snmp', snmp_profile: Number(v.slice(5)) } : { monitor: v }))}
+      {menu('Meldungen …', [['notify:1', 'Meldungen an'], ['notify:0', 'Meldungen aus'], ['off:1', 'Darf ausgeschaltet sein'], ['off:0', 'Muss erreichbar sein']],
+        (v) => set(v.startsWith('notify:') ? { notify: v.endsWith('1') } : { may_be_off: v.endsWith('1') }))}
+      {menu('Typ …', allKinds.map((k) => [k, k]), (v) => set({ kind: v }))}
+      {menu('Standort …', [...locations.map((l) => [`=${l}`, l]), ['new', 'Neuer Standort …'], ...(locations.length ? [['clear', 'Standort entfernen']] : [])], (v) => {
+        if (v === 'clear') return set({ location: null });
+        const name = v === 'new' ? window.prompt(`Standort für ${devices}`)?.trim() : v.slice(1);
+        if (name) set({ location: name });
+      })}
+      <button className="btn sm danger" disabled={busy} onClick={remove}><Trash2 size={14} /> Löschen</button>
+      <button className="btn sm ghost" onClick={onClear}><X size={14} /> Aufheben</button>
+    </div>
+  );
+}
+
 const FILTERS = [['all', 'Alle'], ['up', 'Online'], ['down', 'Offline'], ['none', 'Nicht überwacht']];
 const SORTS = { ip: 'IP-Adresse', name: 'Name', status: 'Status' };
 
-export default function NetDevices({ devices, subnets, switchLabel, limits, onEdit, onProfiles, initialQuery }) {
+export default function NetDevices({ devices, subnets, switchLabel, limits, onEdit, onProfiles, onChanged, initialQuery }) {
   const [query, setQuery] = useState(initialQuery || '');
   const [filter, setFilter] = useState('all');
   const [kind, setKind] = useState('');
   const [sort, setSort] = useState('ip');
+  const [selected, setSelected] = useState(() => new Set());
+  const anchor = useRef(null); // the last clicked row, start of a range picked with shift
 
   const subnetOf = (ip) => subnets.find((s) => ipInCidr(ip, s.cidr));
   const counts = useMemo(() => {
@@ -227,6 +309,31 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [devices, subnets, query, filter, kind, sort]);
   const shown = groups.reduce((n, g) => n + g.items.length, 0);
+  // only what is shown counts as chosen, so a filter never hides a device that would be deleted
+  const visible = useMemo(() => groups.flatMap((g) => g.items), [groups]);
+  const chosen = visible.filter((d) => selected.has(d.id));
+  const locations = useMemo(() => [...new Set(devices.map((d) => d.location?.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), [devices]);
+
+  const setMany = (ids, on) => setSelected((s) => {
+    const next = new Set(s);
+    for (const id of ids) { if (on) next.add(id); else next.delete(id); }
+    return next;
+  });
+  const pick = (id, range) => {
+    const at = visible.findIndex((d) => d.id === id);
+    const from = range && anchor.current !== null ? visible.findIndex((d) => d.id === anchor.current) : -1;
+    const on = !selected.has(id);
+    if (from >= 0 && at >= 0) setMany(visible.slice(Math.min(from, at), Math.max(from, at) + 1).map((d) => d.id), on);
+    else setMany([id], on);
+    anchor.current = id;
+  };
+  const clear = () => { setSelected(new Set()); anchor.current = null; };
+  useEffect(() => {
+    if (!selected.size) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg')) clear(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected.size]);
 
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -253,13 +360,19 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
         <button className="btn primary" onClick={() => onEdit({})}><Plus size={16} /> Gerät</button>
       </div>
 
+      {chosen.length > 0 && (
+        <BulkBar chosen={chosen} kinds={kinds} locations={locations} onClear={clear}
+          onDone={(deleted) => { if (deleted) clear(); onChanged?.(); }} />
+      )}
+
       {shown === 0 ? (
         <div className="card empty">
           {devices.length ? 'Keine Geräte für diesen Filter.' : 'Noch keine Geräte erfasst. Lege eines an oder nutze den Netzwerkscan unter „Werkzeuge“.'}
         </div>
       ) : (
         <div className="card nl">
-          <div className="nl-row nl-head" aria-hidden="true">
+          <div className="nl-row nl-head">
+            <PickAll ids={visible.map((d) => d.id)} selected={selected} onChange={setMany} label="Alle angezeigten auswählen" />
             <span>Gerät</span><span>IP-Adresse</span><span>Status</span><span>24 Stunden</span>
             <span className="nl-num">CPU</span><span className="nl-num">RAM</span><span className="nl-num">Temp.</span><span />
           </div>
@@ -267,13 +380,15 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
             <section key={g.subnet?.id ?? 'other'}>
               {(groups.length > 1 || g.subnet) && (
                 <h2 className="nl-group">
+                  <PickAll ids={g.items.map((d) => d.id)} selected={selected} onChange={setMany} label={`Alle in „${g.subnet ? g.subnet.name : 'Sonstige'}“ auswählen`} />
                   {g.subnet ? g.subnet.name : 'Sonstige'}
                   {g.subnet && <span className="mono faint">{g.subnet.cidr}</span>}
                   {g.subnet?.vlan != null && g.subnet.vlan !== '' && <span className="faint">VLAN {g.subnet.vlan}</span>}
                   <span className="faint">{g.items.length} {g.items.length === 1 ? 'Gerät' : 'Geräte'}</span>
                 </h2>
               )}
-              {g.items.map((d) => <DeviceRow key={d.id} d={d} switchLabel={switchLabel(d)} limits={limits} onEdit={() => onEdit(d)} />)}
+              {g.items.map((d) => <DeviceRow key={d.id} d={d} switchLabel={switchLabel(d)} limits={limits} onEdit={() => onEdit(d)}
+                picked={selected.has(d.id)} onPick={(range) => pick(d.id, range)} />)}
             </section>
           ))}
         </div>

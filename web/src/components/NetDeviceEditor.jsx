@@ -7,7 +7,7 @@ import { Field, Modal, toast } from './ui.jsx';
 import { IpInput } from './NetAddresses.jsx';
 import { ProfileEditor, TestResult, loadProfiles, versionText } from './SnmpProfiles.jsx';
 
-const KINDS = ['Server', 'VM', 'LXC', 'Router', 'Switch', 'Access Point', 'Firewall', 'NAS', 'Drucker', 'IoT', 'Client', 'Sonstiges'];
+export const KINDS = ['Server', 'VM', 'LXC', 'Router', 'Switch', 'Access Point', 'Firewall', 'NAS', 'Drucker', 'IoT', 'Client', 'Sonstiges'];
 const KEYS = ['hostname', 'ip', 'mac', 'vlan', 'kind', 'location', 'switch_device', 'switch_port', 'ports', 'inventory_id', 'notes', 'monitor', 'snmp_profile', 'snmp_version'];
 const LIMITS = [['cpu', 'CPU', '%', 'netCpu'], ['mem', 'RAM', '%', 'netMem'], ['temp', 'Temperatur', '°C', 'netTemp']];
 const TONER = ['toner', 'Toner und Tinte', '%', 'netToner'];

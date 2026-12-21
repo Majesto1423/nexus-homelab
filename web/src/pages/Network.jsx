@@ -103,7 +103,7 @@ export default function Network() {
       </div>
       {tab === 'devices' ? (
         <NetDevices devices={devices} subnets={subnets} switchLabel={switches.label} limits={limits}
-          onEdit={setEditing} onProfiles={openProfiles} initialQuery={initialQuery} />
+          onEdit={setEditing} onProfiles={openProfiles} onChanged={changed} initialQuery={initialQuery} />
       ) : tab === 'plan' ? (
         <NetPlan subnets={subnets} version={version} onAddDevice={setEditing} />
       ) : tab === 'internet' ? (
