@@ -5,11 +5,12 @@ import {
   Settings, Trash2, X, Clock, Eraser, Pencil,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, toast } from '../components/ui.jsx';
+import { Modal, PageSkeleton, Skeleton, toast } from '../components/ui.jsx';
 import {
   PRIORITIES, REMIND_OPTIONS, WD_LONG, WD_SHORT, addDays, addMonthsIso, diffDays, fmtDay, isoWeek, monthStart, parseIso, parseQuick,
   relDay, remindLabel, repeatLabel, todayIso, weekStart, weekdayOf,
 } from '../planner.js';
+import { MotionList, Unfold } from '../motion.jsx';
 
 // Planer: week board (default), month grid and task lists. Tasks, own events and read-only layers
 // (waste collection, holidays, fixed costs, trips …) come from /api/planner. CSS prefix `pl-`.
@@ -49,7 +50,7 @@ function Check0({ done, priority, disabled, onClick, small }) {
   return (
     <button type="button" className={`pl-check ${done ? 'done' : ''} ${small ? 'sm' : ''}`} style={color && !done ? { borderColor: color } : undefined}
       disabled={disabled} onClick={(e) => { e.stopPropagation(); onClick?.(); }} aria-label={done ? 'Als offen markieren' : 'Erledigt'}>
-      {done && <Check size={small ? 10 : 12} strokeWidth={3.2} />}
+      <Check size={small ? 10 : 12} strokeWidth={3.2} />
     </button>
   );
 }
@@ -211,7 +212,7 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
     <>
       <div className="pl-scrim" onClick={() => { flush(); onClose(); }} />
       <aside className="pl-drawer" role="dialog" aria-label="Aufgabe">
-        {!t ? <div className="center-screen"><div className="spinner" /></div> : (
+        {!t ? <Skeleton lines={5} className="pad" /> : (
           <>
             <div className="pl-drawer-head">
               <Check0 done={!!t.done_at} priority={t.priority} onClick={() => { flush().then(() => toggle(t, !t.done_at)); }} />
@@ -437,7 +438,7 @@ function Item({ it, onTask, onEvent, onToggle, onCheck, dragging, setDragging, c
         onDragEnd={() => setDragging?.(null)} onClick={() => onTask(it.id)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onTask(it.id)}>
         <Check0 small done={it.done} priority={it.priority} disabled={it.projected || it.logged} onClick={() => onToggle(it)} />
         <span className="pl-item-text">
-          <span className="pl-item-title">{it.title}</span>
+          <span className="pl-item-title"><span className="strike">{it.title}</span></span>
           {!compact && (it.time || it.repeat || it.sub) && (
             <span className="pl-item-meta">
               {it.time && <><Clock size={11} />{it.time}</>}
@@ -531,7 +532,7 @@ function WeekBoard({ anchor, items, tasks, lists, overdue, mobile, actions, relo
         const { holidays, rest } = dayItems(items, d);
         const wd = weekdayOf(d);
         return (
-          <div key={d} className={`pl-col pl-day ${d === today ? 'today' : ''} ${d < today ? 'past' : ''} ${wd === 0 || wd === 6 ? 'we' : ''} ${over === d ? 'over' : ''}`} {...dropProps(d, d)}>
+          <MotionList key={d} className={`pl-col pl-day ${d === today ? 'today' : ''} ${d < today ? 'past' : ''} ${wd === 0 || wd === 6 ? 'we' : ''} ${over === d ? 'over' : ''}`} {...dropProps(d, d)}>
             <div className="pl-day-head">
               <span>{mobile ? `${WD_LONG[wd]}${d === today ? ' · Heute' : ''}` : WD_SHORT[wd]}</span>
               <b>{Number(d.slice(8))}{mobile && <small>.{Number(d.slice(5, 7))}.</small>}</b>
@@ -541,7 +542,7 @@ function WeekBoard({ anchor, items, tasks, lists, overdue, mobile, actions, relo
             {adding === d
               ? <QuickAdd compact lists={lists} autoFocus defaults={{ date: d }} onCreated={reload} placeholder="Aufgabe, z. B. „Arzt 9 Uhr“" />
               : <button className="pl-add" onClick={() => setAdding(d)}><Plus size={13} /> hinzufügen</button>}
-          </div>
+          </MotionList>
         );
       })}
       {mobile && side}
@@ -644,7 +645,7 @@ function ListsView({ tasks, lists, sel, setSel, actions, reload, onEditList, mob
         onDragOver={(e) => dragId && e.preventDefault()} onDrop={(e) => { e.preventDefault(); reorder(t.id); }}>
         <Check0 done={!!t.done_at} priority={t.priority} onClick={() => actions.onToggle({ id: t.id, repeat: !!t.repeat, done: !!t.done_at, due_date: t.due_date, title: t.title })} />
         <div className="pl-row-text">
-          <div className="pl-row-title">{t.title}</div>
+          <div className="pl-row-title"><span className="strike">{t.title}</span></div>
           <div className="pl-row-meta">
             {t.due_date && <span className={overdueDay ? 'err' : t.due_date === today ? 'accent' : ''}><CalendarDays size={12} />{relDay(t.due_date)}{t.due_time && ` ${t.due_time}`}</span>}
             {t.repeat && <span><Repeat size={12} />{repeatLabel(t.repeat)}</span>}
@@ -690,20 +691,20 @@ function ListsView({ tasks, lists, sel, setSel, actions, reload, onEditList, mob
           <QuickAdd lists={lists} onCreated={reload} defaults={{ listId: isList ? sel : undefined, date: sel === 'today' ? today : undefined }}
             placeholder={isList ? `Aufgabe in „${list?.name}“ – Datum, #liste, !! gehen auch` : 'Neue Aufgabe'} />
         )}
-        <div className="card pl-rows">
+        <MotionList className="card pl-rows">
           {shown.map(row)}
           {!shown.length && <div className="empty">{sel === 'done' ? 'In den letzten 30 Tagen nichts erledigt.' : 'Nichts offen. 🎉'}</div>}
-        </div>
+        </MotionList>
         {isList && doneHere.length > 0 && (
           <>
             <button className="btn sm ghost pl-done-toggle" onClick={() => setShowDone((x) => !x)}>
               <ChevronRight size={14} style={{ transform: showDone ? 'rotate(90deg)' : 'none' }} /> Erledigt ({doneHere.length})
             </button>
             {showDone && (
-              <>
-                <div className="card pl-rows">{doneHere.map(row)}</div>
+              <Unfold>
+                <MotionList className="card pl-rows">{doneHere.map(row)}</MotionList>
                 <button className="btn sm ghost" onClick={async () => { await api.post('/api/planner/tasks/clear-done', { list_id: sel }); reload(); }}><Eraser size={14} /> Erledigte dieser Liste löschen</button>
-              </>
+              </Unfold>
             )}
           </>
         )}
@@ -829,7 +830,7 @@ export default function Planner() {
 
       {tab !== 'tasks' && <QuickAdd lists={lists} onCreated={reload} inputRef={quickRef} placeholder={mobile ? 'Neu: „Arzt Di 9 Uhr“, „Müll jeden Do“ …' : undefined} />}
 
-      {!loaded ? <div className="center-screen"><div className="spinner" /></div> : tab === 'week' ? (
+      {!loaded ? <PageSkeleton compact /> : tab === 'week' ? (
         <WeekBoard anchor={anchor} items={items} tasks={tasks} lists={lists} overdue={overdue} mobile={mobile} actions={actions} reload={reload} />
       ) : tab === 'month' ? (
         <MonthGrid anchor={anchor} items={items} actions={actions} onPick={(d) => go('week', d)} />

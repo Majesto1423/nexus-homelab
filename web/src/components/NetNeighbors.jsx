@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { EyeOff, Plus, RefreshCw, Undo2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
-import { toast } from './ui.jsx';
+import { PageSkeleton, toast } from './ui.jsx';
 import { ipToNumber, relative } from '../format.js';
 
 const DAY = 86400000;
@@ -51,7 +51,7 @@ export default function NetNeighbors({ data, onData, onAdd, onImported }) {
     }
   });
 
-  if (!data) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!data) return <PageSkeleton />;
   if (!data.available) {
     return <div className="card empty">Dafür braucht Nexus ein Gerät mit SNMP, am besten deinen Router: Er kennt alle Geräte im Netz. Lege ihn unter „Geräte“ mit der Überwachung „Ping und SNMP“ an.</div>;
   }

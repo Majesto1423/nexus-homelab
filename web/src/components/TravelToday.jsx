@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { money } from '../format.js';
-import { toast, usePoll } from './ui.jsx';
+import { PageSkeleton, Skeleton, toast, usePoll } from './ui.jsx';
 import { CardHead, weatherInfo } from './DashWidgets.jsx';
 
 // "Today" during a trip: plan of the day, what comes next (flight, check-in, car), weather at the destination, money spent.
@@ -106,9 +106,9 @@ function Items({ d, setD, max }) {
     <div className="tt-items">
       {list.map((it) => (
         <div key={it.id} className={`tt-item ${it.done ? 'done' : ''}`}>
-          <button className={`pl-check sm ${it.done ? 'done' : ''}`} onClick={() => toggle(it)} aria-label={it.done ? 'Als offen markieren' : 'Erledigt'}>{it.done ? <Check size={10} strokeWidth={3.2} /> : null}</button>
+          <button className={`pl-check sm ${it.done ? 'done' : ''}`} onClick={() => toggle(it)} aria-label={it.done ? 'Als offen markieren' : 'Erledigt'}><Check size={10} strokeWidth={3.2} /></button>
           <span className="tt-item-time">{it.time || ''}</span>
-          <span className="tt-item-title">{it.title}</span>
+          <span className="tt-item-title"><span className="strike">{it.title}</span></span>
           {(it.files || []).map((f) => (
             <a key={f.id} className="btn sm icon ghost" href={`/api/files/raw?path=${encodeURIComponent(f.file)}`} target="_blank" rel="noreferrer" title={f.file.split('/').pop()} aria-label="Datei öffnen"><Paperclip size={14} /></a>
           ))}
@@ -174,7 +174,7 @@ export function TodayPanel({ fallback = null }) {
 export function TodayPage() {
   const [d, setD] = useToday();
   useEffect(() => { document.title = 'Reise heute · Nexus'; }, []);
-  if (!d) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!d) return <PageSkeleton />;
   if (d.error) return <div className="tr-page"><div className="error-box">{d.error}</div></div>;
   if (!d.trip) {
     return (
@@ -202,7 +202,7 @@ export default function TravelTodayWidget() {
   return (
     <div className="card">
       <CardHead icon={Plane} title="Reise" to={d?.trip ? `/travel/${d.trip.id}` : '/travel'} linkLabel="Öffnen" />
-      {!d ? <div className="empty"><div className="spinner" style={{ margin: '0 auto' }} /></div> : d.error ? <div className="empty">{d.error}</div> : d.trip ? (
+      {!d ? <Skeleton className="pad" /> : d.error ? <div className="empty">{d.error}</div> : d.trip ? (
         <div className="card-body"><Panel d={d} setD={setD} /></div>
       ) : (
         <div className="empty">

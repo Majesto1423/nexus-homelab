@@ -13,6 +13,7 @@ import '@fontsource/b612/latin-400.css';
 import '@fontsource/b612/latin-700.css';
 import '@fontsource/b612-mono/latin-400.css';
 import './styles.css';
+import { installTabSlides } from './motion.jsx';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
@@ -21,3 +22,5 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     </BrowserRouter>
   </React.StrictMode>
 );
+
+installTabSlides();

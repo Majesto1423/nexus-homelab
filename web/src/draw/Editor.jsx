@@ -5,7 +5,7 @@ import {
   ImagePlus, Layers, Loader2, Shapes, Grid3x3, Lasso, Scissors, Lock, Maximize, Merge, Minus, Move, PaintBucket, Pipette, Plus, Redo2, RotateCcw, Trash2, Undo2, Unlock, Wand2, X,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, toast } from '../components/ui.jsx';
+import { Modal, PageSkeleton, toast } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import { BLENDS, DrawEngine, emptyMesh, hasMesh, imageCorners, loadImage, warpPoint } from './engine.js';
 
@@ -832,7 +832,7 @@ export default function Editor({ id }) {
 
   // ---------------- UI ----------------
 
-  if (!meta) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!meta) return <PageSkeleton />;
   if (meta.error) {
     return (
       <div className="card empty" style={{ margin: 24 }}>

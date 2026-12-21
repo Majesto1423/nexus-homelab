@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { api, downloadBlob } from '../api.js';
 import { canEdit } from '../access.js';
-import { Field, Modal, toast, usePoll } from '../components/ui.jsx';
+import { Field, Modal, PageSkeleton, toast, usePoll } from '../components/ui.jsx';
 import { RelatedList, useRelated } from '../components/Related.jsx';
 import { MODELS, MODEL_GROUPS, CABLE_COLORS, DEFAULT_PORTS, LEGACY_COLORS, portGroups, portList, isLight } from '../rackModels.js';
 
@@ -888,7 +888,7 @@ export default function Rack() {
 
   const selectedRelated = useRelated(selected ? 'rackdevice' : null, selected?.id);
 
-  if (!racks) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!racks) return <PageSkeleton />;
 
   const selectedLinks = selected ? portList(selected).map((p) => ({ port: p, link: links.get(portKey(selected.id, p.index)) })) : [];
   const usedPorts = selectedLinks.filter((x) => x.link).length;

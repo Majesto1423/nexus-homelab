@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { currentUser, setUser } from '../access.js';
 import { EXTRA_AREAS, MODULES, isDisabled } from '../modules.js';
 import { relative } from '../format.js';
-import { Modal, toast } from './ui.jsx';
+import { Modal, Skeleton, toast } from './ui.jsx';
 
 // Einstellungen → Benutzer (admins only): accounts, and for each of them what they may see and change
 
@@ -143,7 +143,7 @@ export default function UserSettings({ SetCard }) {
     <>
       <SetCard title="Konten" description="Jeder meldet sich mit einem eigenen Konto an. Was jemand sehen und ändern darf, stellst du pro Modul ein."
         actions={<><div className="spacer" /><button type="button" className="btn primary" onClick={() => setDialog({ kind: 'edit' })}><UserPlus size={15} /> Benutzer anlegen</button></>}>
-        {!users ? <div className="spinner" /> : (
+        {!users ? <Skeleton /> : (
           <div className="set-rows">
             {users.map((u) => (
               <div key={u.id} className="set-row us-row">

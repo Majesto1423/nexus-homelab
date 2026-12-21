@@ -9,7 +9,7 @@ import { ipInCidr } from '../format.js';
 import { portList } from '../rackModels.js';
 import { H, MARGIN, W, labelAt, layoutPlan, pathOf, route } from '../netplanLayout.js';
 import { downloadPlan } from '../netplanExport.js';
-import { Field, Modal, toast, usePoll } from './ui.jsx';
+import { Field, Modal, PageSkeleton, toast, usePoll } from './ui.jsx';
 import { KIND_ICONS } from './NetDevices.jsx';
 import { bits, speed } from './NetMonitor.jsx';
 import { wakeDevice } from './NetTools.jsx';
@@ -618,7 +618,7 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
   };
 
   if (error && !data) return <div className={mini ? 'empty' : 'card empty'}>{error}</div>;
-  if (!data) return mini ? <div className="np-mini-empty" /> : <div className="center-screen"><div className="spinner" /></div>;
+  if (!data) return mini ? <div className="np-mini-empty" /> : <PageSkeleton />;
 
   const selLinks = new Set(sel?.type === 'node' ? links.filter((l) => l.a === sel.key || l.b === sel.key).map((l) => l.id) : sel?.type === 'link' ? [sel.key] : []);
   const tree = new Set([...auto.parent.values()].map((p) => p.link.id));
@@ -641,6 +641,8 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
       <g key={l.id} data-link={l.id} className={`np-link k-${l.kind} ${child?.status === 'down' ? 'down' : ''} ${selLinks.has(l.id) ? 'hl' : ''} ${dim ? 'dim' : ''}`}>
         <path className="np-hit" d={pathOf(pts)} data-export="skip" />
         <path className="np-line" d={pathOf(pts)} />
+        {/* a slow trickle from the parent down to a device that answers; skipped in exports */}
+        {child?.status === 'up' && byKey.get(parentKey)?.status !== 'down' && <path className="np-flow" d={pathOf(pts)} data-export="skip" />}
         {at && rate && v.k >= 0.6 && <text className="np-rate" x={at.x} y={at.y} textAnchor={at.anchor}>{rate}</text>}
         <title>{[`${byKey.get(l.a)?.label} ↔ ${byKey.get(l.b)?.label}`, KIND_TEXT[l.kind], rate].filter(Boolean).join(' · ')}</title>
       </g>

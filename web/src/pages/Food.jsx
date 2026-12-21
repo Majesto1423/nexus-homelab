@@ -5,11 +5,12 @@ import {
   Search, ShoppingCart, Trash2, Users, UtensilsCrossed, X, CalendarPlus, Eraser, Package,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, toast } from '../components/ui.jsx';
+import { Modal, PageSkeleton, Skeleton, toast } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import RatingPicker from '../components/RatingPicker.jsx';
 import { moduleOn } from '../modules.js';
 import { WD_SHORT, WD_LONG, addDays, fmtDay, isoWeek, relDay, todayIso, weekStart, weekdayOf } from '../planner.js';
+import { MotionList } from '../motion.jsx';
 
 // Essen: weekly meal plan (grid like the Planer), recipes with import and cooking mode, shopping list
 // that is booked into Finanzen when a trip is finished. CSS prefix `fd-`.
@@ -173,7 +174,7 @@ function ShoppingPreview({ from, to, lists, onClose, onDone }) {
         <button className="btn primary" onClick={add} disabled={!chosen.length}><ShoppingCart size={15} /> {chosen.length} hinzufügen</button>
       </>
     )}>
-      {!rows ? <div className="spinner" /> : !rows.length ? <p className="faint">In diesem Zeitraum ist kein Rezept geplant (freie Einträge haben keine Zutaten).</p> : (
+      {!rows ? <Skeleton /> : !rows.length ? <p className="faint">In diesem Zeitraum ist kein Rezept geplant (freie Einträge haben keine Zutaten).</p> : (
         <div className="fd-prev">
           {rows.map((i) => (
             <label key={i.key + i.unit} className={`fd-prev-row ${sel[i.key + i.unit] ? '' : 'off'}`}>
@@ -295,7 +296,7 @@ function PlanView({ anchor, recipes, meta, reloadMeta, mobile }) {
   return (
     <div className="fd-plan">
       <div>
-        {!plan ? <div className="spinner" /> : grid}
+        {!plan ? <Skeleton /> : grid}
         {!mobile && <p className="hint" style={{ marginTop: 10 }}>Rezepte von rechts in ein Feld ziehen, Einträge zwischen Feldern verschieben · Klick auf ein Feld: Rezept wählen oder frei eintragen</p>}
       </div>
       <aside className="fd-side">
@@ -449,7 +450,7 @@ function RecipeDetail({ id, reload, lists }) {
   const [plan, setPlan] = useState(false);
   const load = useCallback(() => api.get(`/api/food/recipes/${id}`).then(setR).catch((e) => { toast(e.message, true); navigate('/food/recipes'); }), [id, navigate]);
   useEffect(() => { load(); }, [load]);
-  if (!r) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!r) return <PageSkeleton />;
   const factor = servings / (r.servings || 1);
   const scaled = (i) => (i.amount == null ? null : i.amount * factor);
   const groups = [];
@@ -663,7 +664,7 @@ function RecipeEditor({ id, reload }) {
     const t = setTimeout(() => api.post('/api/food/parse', { lines }).then(setParsed).catch(() => {}), 350);
     return () => clearTimeout(t);
   }, [ingText]);
-  if (!r) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!r) return <PageSkeleton />;
   const set = (patch) => setR((x) => ({ ...x, ...patch }));
   const save = async () => {
     setBusy(true);
@@ -826,7 +827,7 @@ function TripsModal({ onClose }) {
   useEffect(() => { api.get('/api/food/trips').then(setTrips).catch((e) => toast(e.message, true)); }, []);
   return (
     <Modal title="Letzte Einkäufe" onClose={onClose}>
-      {!trips ? <div className="spinner" /> : !trips.length ? <p className="faint">Noch kein Einkauf abgeschlossen.</p> : (
+      {!trips ? <Skeleton /> : !trips.length ? <p className="faint">Noch kein Einkauf abgeschlossen.</p> : (
         <div className="fd-trips">
           {trips.map((t) => (
             <div key={t.id} className="fd-trip">
@@ -914,23 +915,23 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
       {frequent.length > 0 && (
         <div className="fd-freq">{frequent.map((f) => <button key={f} onClick={() => add(f)}><Plus size={12} /> {f}</button>)}</div>
       )}
-      {!items ? <div className="spinner" /> : !all.length ? (
+      {!items ? <Skeleton /> : !all.length ? (
         <div className="empty"><ShoppingCart size={30} /><div>Die Liste ist leer.</div><p className="hint" style={{ marginTop: 6 }}>Schreib oben etwas hinein oder übernimm die Zutaten aus dem Wochenplan.</p></div>
       ) : (
         <div className="fd-sections">
           {bySection.map(([s, xs]) => (
             <section key={s} className="fd-section">
               <h3><i style={{ background: SECTION_COLOR[s] }} />{s}<span>{xs.filter((x) => !x.checked_at).length}</span></h3>
-              <div className="fd-items">
+              <MotionList className="fd-items">
                 {xs.map((it) => (
                   <div key={it.id} className={`fd-item ${it.checked_at ? 'done' : ''}`} onClick={() => toggle(it)} role="checkbox" aria-checked={!!it.checked_at} tabIndex={0} onKeyDown={(e) => e.key === ' ' && (e.preventDefault(), toggle(it))}>
-                    <span className="fd-box">{it.checked_at && <Check size={15} strokeWidth={3} />}</span>
-                    <span className="fd-item-name">{it.name}{(it.note || it.recipe_title) && <small>{[it.note, it.recipe_title && `für ${it.recipe_title}`].filter(Boolean).join(' · ')}</small>}</span>
+                    <span className="fd-box"><Check size={15} strokeWidth={3} /></span>
+                    <span className="fd-item-name"><span><span className="strike">{it.name}</span></span>{(it.note || it.recipe_title) && <small>{[it.note, it.recipe_title && `für ${it.recipe_title}`].filter(Boolean).join(' · ')}</small>}</span>
                     <span className="fd-item-q">{qty(it.amount, it.unit)}{it.price ? <small>{money(it.price)}</small> : null}</span>
                     <button className="btn sm icon ghost fd-item-edit" onClick={(e) => { e.stopPropagation(); setEdit(it); }} aria-label="Bearbeiten"><Pencil size={14} /></button>
                   </div>
                 ))}
-              </div>
+              </MotionList>
             </section>
           ))}
         </div>
@@ -965,7 +966,7 @@ export default function Food() {
   const reload = useCallback(() => { reloadMeta(); reloadRecipes(); }, [reloadMeta, reloadRecipes]);
   useEffect(() => { reload(); }, [reload]);
 
-  if (!meta) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!meta) return <PageSkeleton />;
   const openItems = meta.lists.reduce((s, l) => s + l.open, 0);
 
   // recipe pages have their own header

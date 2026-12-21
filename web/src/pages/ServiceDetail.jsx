@@ -4,13 +4,14 @@ import {
   ArrowLeft, ExternalLink, RefreshCw, Pencil, Wrench, Play, Activity, Timer, Gauge, ShieldCheck, AlertTriangle, CheckCircle2, Settings2,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { toast, usePoll } from '../components/ui.jsx';
+import { PageSkeleton, Skeleton, toast, usePoll } from '../components/ui.jsx';
 import MetricChart, { SERIES_COLORS as C } from '../components/MetricChart.jsx';
 import {
   ServiceIcon, ServiceBadge, ServiceEditor, serviceState, openService, certState, hostOf, ms, uptimeText, uptimeTone, windowText, whenText,
 } from './Services.jsx';
 import { relative, dateTime, date } from '../format.js';
 import Related from '../components/Related.jsx';
+import { Count } from '../motion.jsx';
 
 const TIMEFRAMES = [['hour', 'Stunde'], ['day', 'Tag'], ['week', 'Woche'], ['month', 'Monat']];
 const CHECK_LABEL = { http: 'HTTP(S)-Abruf', tcp: 'TCP-Port', ping: 'Ping', none: 'Kein Check' };
@@ -45,7 +46,7 @@ export default function ServiceDetail() {
   useEffect(() => setStats(null), [id]);
 
   if (error) return <div className="empty">{error}. <Link to="/services">Zurück zu den Diensten</Link></div>;
-  if (!service) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!service) return <PageSkeleton />;
 
   const s = service;
   const st = serviceState(s);
@@ -145,12 +146,12 @@ export default function ServiceDetail() {
             </div>
             <div className="card kpi">
               <div className="kpi-head"><span className="chip-icon teal"><Timer size={16} /></span><span className="kpi-label">Verfügbarkeit · 24 h</span></div>
-              <div className={`kpi-value ${uptimeTone(stats?.uptime.d1)}`}>{uptimeText(stats?.uptime.d1)}</div>
+              <div className={`kpi-value ${uptimeTone(stats?.uptime.d1)}`}><Count>{uptimeText(stats?.uptime.d1)}</Count></div>
               <div className="kpi-sub">7 Tage {uptimeText(stats?.uptime.d7)} · 30 Tage {uptimeText(stats?.uptime.d30)}</div>
             </div>
             <div className="card kpi">
               <div className="kpi-head"><span className="chip-icon blue"><Gauge size={16} /></span><span className="kpi-label">Antwortzeit · 24 h</span></div>
-              <div className="kpi-value">{ms(stats?.latency?.avg)}</div>
+              <div className="kpi-value"><Count>{ms(stats?.latency?.avg)}</Count></div>
               <div className="kpi-sub">{stats?.latency ? `95 % unter ${ms(stats.latency.p95)} · max ${ms(stats.latency.max)}` : 'keine Messwerte'}</div>
             </div>
             <div className="card kpi">
@@ -181,7 +182,7 @@ export default function ServiceDetail() {
               <AlertTriangle size={16} className="faint" /><h2>Ausfälle · 30 Tage</h2>
               {stats && <span className="badge">{stats.incidentCount}</span>}
             </div>
-            {!stats ? <div className="empty"><div className="spinner" style={{ margin: '0 auto' }} /></div> : !stats.incidents.length ? (
+            {!stats ? <Skeleton className="pad" /> : !stats.incidents.length ? (
               <div className="empty dash-calm"><CheckCircle2 size={26} /><div>Keine Ausfälle in den letzten 30 Tagen.</div></div>
             ) : (
               <div className="dash-list">

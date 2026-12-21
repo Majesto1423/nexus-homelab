@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Brush, Camera, Copy, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, toast } from '../components/ui.jsx';
+import { Modal, PageSkeleton, toast } from '../components/ui.jsx';
 
 // Zeichnen: own drawings with layers, pictures to place, stretch and turn. The editor is its own chunk.
 // CSS prefix `dr-`.
@@ -178,7 +178,7 @@ function Gallery() {
   const [creating, setCreating] = useState(false);
   const load = () => api.get('/api/drawings').then(setList, (e) => { toast(e.message, true); setList([]); });
   useEffect(() => { load(); }, []);
-  if (!list) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!list) return <PageSkeleton />;
   return (
     <div className="dr">
       <div className="page-head">
@@ -207,7 +207,7 @@ export default function Draw() {
   const { id } = useParams();
   if (!id) return <Gallery />;
   return (
-    <Suspense fallback={<div className="center-screen"><div className="spinner" /></div>}>
+    <Suspense fallback={<PageSkeleton />}>
       <Editor key={id} id={Number(id)} />
     </Suspense>
   );

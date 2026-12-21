@@ -10,12 +10,13 @@ import {
 } from 'lucide-react';
 import { api, uploadWithProgress } from '../api.js';
 import { money } from '../format.js';
-import { Bar, Field, Modal, toast, copyText } from '../components/ui.jsx';
+import { Bar, copyText, Field, Modal, PageSkeleton, toast } from '../components/ui.jsx';
 import { useTheme } from '../components/Layout.jsx';
 import { Viewer } from './Photos.jsx';
 import { TodayPanel, TodayPage } from '../components/TravelToday.jsx';
 import { todayIso } from '../planner.js';
 import { moduleOn } from '../modules.js';
+import { MotionList, Unfold } from '../motion.jsx';
 
 // ---------- constants & helpers ----------
 
@@ -761,7 +762,7 @@ function TripList() {
   const [modal, setModal] = useState(false);
   const navigate = useNavigate();
   useEffect(() => { api.get('/api/travel/trips').then(setTrips).catch((e) => { toast(e.message, true); setTrips([]); }); }, []);
-  if (!trips) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!trips) return <PageSkeleton />;
   const t = todayIso();
   const upcoming = trips.filter((x) => x.end_date >= t).sort((a, b) => a.start_date.localeCompare(b.start_date));
   const [next, ...later] = upcoming;
@@ -1860,7 +1861,7 @@ function CountryTips({ trip, list, onAdded }) {
         <ChevronDown size={18} className="tr-tips-chev" />
       </button>
       {open && (
-        <div className="tr-tips-body">
+        <Unfold><div className="tr-tips-body">
           {warn && (
             <a className="tr-banner warn" href={aa.url} target="_blank" rel="noreferrer">
               <ShieldAlert size={17} /><span><strong>Das Auswärtige Amt hat eine {warn} für {tips.country.name}</strong><small>Bitte vor der Reise die aktuellen Hinweise lesen</small></span><ExternalLink size={15} />
@@ -1893,7 +1894,7 @@ function CountryTips({ trip, list, onAdded }) {
           )}
           {aa?.error && <div className="faint" style={{ fontSize: 12.5 }}>Hinweise des Auswärtigen Amts nicht verfügbar: {aa.error}</div>}
           <div className="tr-tips-foot">Ohne Gewähr: Einreiseregeln können sich kurzfristig ändern. Stecker, Währung und Verkehr aus Nexus' eigener Tabelle, Wetter von Open-Meteo.</div>
-        </div>
+        </div></Unfold>
       )}
     </section>
   );
@@ -2009,15 +2010,15 @@ function PackingView({ trip, setTrip, reload }) {
           const n = rows.filter((p) => p.checked).length;
           if ((hideDone || onlyBuy) && !shown.length) return null;
           return (
-            <section key={c} className="tr-pack-sec">
+            <MotionList as="section" key={c} className="tr-pack-sec">
               <h3><span>{c}</span><small className={n === rows.length ? 'ok' : ''}>{n}/{rows.length}</small></h3>
               {shown.map((p) => (
                 <div key={p.id} className={`tr-pack-row ${edit === p.id ? 'open' : ''}`}>
                   <div className={`tr-pack-item ${p.checked ? 'on' : ''}`}>
                     <button className="tr-pack-check" onClick={() => toggle(p)} aria-pressed={!!p.checked}>
-                      <span className="tl-check-circle">{p.checked ? <Check size={13} strokeWidth={3} /> : null}</span>
+                      <span className="tl-check-circle"><Check size={13} strokeWidth={3} /></span>
                       <span className="tr-pack-text">
-                        <span className="tr-pack-title">{p.title}</span>
+                        <span className="tr-pack-title"><span className="strike">{p.title}</span></span>
                         {p.buy === 1 && <span className="tr-pack-tag buy">kaufen{p.price != null ? ` · ${money(p.price)}` : ''}</span>}
                         {p.buy === 2 && <span className="tr-pack-tag ok">gekauft{p.price != null ? ` · ${money(p.price)}` : ''}</span>}
                       </span>
@@ -2038,7 +2039,7 @@ function PackingView({ trip, setTrip, reload }) {
                   )}
                 </div>
               ))}
-            </section>
+            </MotionList>
           );
         })}
       </div>
@@ -2562,7 +2563,7 @@ function TripDetail({ id, tab }) {
   useEffect(() => { setTrip(null); setAir(null); setError(''); reload(); }, [reload]);
 
   if (error) return <div className="tr-empty-state"><strong>{error}</strong><Link className="btn sm" to="/travel">Zu den Reisen</Link></div>;
-  if (!trip) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!trip) return <PageSkeleton />;
 
   const current = TABS.some(([k]) => k === tab) ? tab : 'plan';
   const close = () => setModal(null);

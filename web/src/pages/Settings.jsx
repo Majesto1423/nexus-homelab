@@ -10,7 +10,7 @@ import { isAdmin } from '../access.js';
 import UserSettings from '../components/UserSettings.jsx';
 import { SOURCE_URL } from '../source.js';
 import { MODULES, isDisabled, moduleOn, saveModules, useModulesOff } from '../modules.js';
-import { Field, toast, copyText } from '../components/ui.jsx';
+import { copyText, Field, PageSkeleton, Skeleton, toast } from '../components/ui.jsx';
 import { TwoFactorSection, SessionsSection } from '../components/SecuritySettings.jsx';
 import { DESIGNS, getDesign, getMode, setMode, effectiveTheme, getCustom, setCustom, chooseDesign, isCustomized, isLocalOnly, setLocalOnly, SWATCHES, validHex, contrast, onColor, fitContrast } from '../theme.js';
 
@@ -254,7 +254,7 @@ function PlannerSettings() {
     return () => clearTimeout(t);
   }, [cityQ]);
 
-  if (!p) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!p) return <PageSkeleton />;
 
   const save = async (patch, key = 'save', ok) => {
     setBusy(key);
@@ -1077,7 +1077,7 @@ function ImdbCard() {
           <button className="btn" onClick={refresh} disabled={!st || st.running}>{st?.running ? 'Lädt…' : 'Jetzt aktualisieren'}</button>
         </>
       )}>
-      {!st ? <div className="spinner" /> : (
+      {!st ? <Skeleton /> : (
         <div className="set-rows">
           <SetRow title="Titel mit Bewertung" description={st.running ? 'Wird gerade heruntergeladen (etwa 8 MB) …' : undefined}>
             <span className="badge">{st.count ? st.count.toLocaleString('de-DE') : '–'}</span>
@@ -1119,7 +1119,7 @@ function SteamSyncCard({ enabled }) {
           <button className="btn" onClick={sync} disabled={busy || !st || st.running}>{busy || st?.running ? 'Gleiche ab…' : 'Jetzt abgleichen'}</button>
         </>
       )}>
-      {!st ? <div className="spinner" /> : (
+      {!st ? <Skeleton /> : (
         <div className="set-rows">
           <SetRow title="Spiele bei Steam"><span className="badge">{st.count.toLocaleString('de-DE')}</span></SetRow>
           <SetRow title="Noch nicht in der Liste"><span className="badge">{st.items.length.toLocaleString('de-DE')}</span></SetRow>
@@ -1202,7 +1202,7 @@ function JellyfinSyncCard({ enabled }) {
           <button className="btn" onClick={sync} disabled={busy || !st || st.running}>{busy || st?.running ? 'Gleiche ab…' : 'Jetzt abgleichen'}</button>
         </>
       )}>
-      {!st ? <div className="spinner" /> : (
+      {!st ? <Skeleton /> : (
         <div className="set-rows">
           <SetRow title="In der Bibliothek"><span className="badge">{st.movies.toLocaleString('de-DE')} Filme · {st.series.toLocaleString('de-DE')} Serien</span></SetRow>
           <SetRow title="Davon in deiner Liste"><span className="badge">{st.listed.toLocaleString('de-DE')}</span></SetRow>
@@ -1523,7 +1523,7 @@ export default function Settings() {
   useEffect(() => { setResult({}); if (!window.location.hash) window.scrollTo(0, 0); }, [section]);
   useEffect(() => { api.get('/api/auth/security').then(setSec).catch(() => {}); }, [section]);
 
-  if (!s) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!s) return <PageSkeleton />;
   if (!section) return <Overview saved={saved} sec={sec} onSaved={apply} />;
   if (!ITEMS[section] || (ITEMS[section].admin && !isAdmin())) return <div className="error-box">{ITEMS[section] ? 'Diese Einstellung kann nur ein Admin öffnen.' : 'Diese Einstellung gibt es nicht.'} <Link to="/settings">Zur Übersicht</Link></div>;
 

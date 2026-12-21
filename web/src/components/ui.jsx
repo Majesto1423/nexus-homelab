@@ -1,14 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { EASE_IN, useExit } from '../motion.jsx';
+
+// dialogs and the command palette fade and shrink a little when they close
+export function useDialogExit(ref, panel) {
+  useExit(ref, (node) => {
+    node.querySelector(panel)?.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97) translateY(4px)' }], { duration: 140, easing: EASE_IN, fill: 'forwards' });
+    return node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: EASE_IN, fill: 'forwards' });
+  });
+}
 
 export function Modal({ title, onClose, children, footer, wide, className = '' }) {
+  const ref = useRef(null);
+  useDialogExit(ref, '.modal');
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={ref} className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'wide' : ''} ${className}`} role="dialog" aria-modal="true">
         <div className="modal-head">
           <h2>{title}</h2>
@@ -116,7 +127,32 @@ export function ToastHost() {
     return () => { pushToast = () => {}; };
   }, []);
   if (!t) return null;
-  return <div className={`toast ${t.error ? 'err' : ''}`} onClick={() => setT(null)}>{t.message}</div>;
+  return <Toast key={t.id} t={t} onClose={() => setT(null)} />;
+}
+
+function Toast({ t, onClose }) {
+  const ref = useRef(null);
+  useExit(ref, (node) => node.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(8px)' }], { duration: 160, easing: EASE_IN, fill: 'forwards' }));
+  return <div ref={ref} className={`toast ${t.error ? 'err' : ''}`} onClick={onClose} role="status">{t.message}</div>;
+}
+
+// placeholders while something loads: grey blocks in roughly the shape of what comes, shown after a short pause
+export function Skeleton({ lines = 3, className = '' }) {
+  return (
+    <div className={`skel-lines ${className}`} aria-busy="true" aria-label="Lädt">
+      {Array.from({ length: lines }, (_, i) => <i key={i} className="skel" style={{ width: `${[92, 78, 64, 84, 70][i % 5]}%` }} />)}
+    </div>
+  );
+}
+
+export function PageSkeleton({ compact = false }) {
+  return (
+    <div className={`skel-page ${compact ? 'compact' : ''}`} aria-busy="true" aria-label="Lädt">
+      {!compact && <i className="skel skel-title" />}
+      <div className="skel-row">{[0, 1, 2].map((i) => <i key={i} className="skel skel-block" />)}</div>
+      <div className="skel-lines">{[90, 76, 84, 60].map((w, i) => <i key={i} className="skel" style={{ width: `${w}%` }} />)}</div>
+    </div>
+  );
 }
 
 export function usePoll(fn, ms, deps = []) {

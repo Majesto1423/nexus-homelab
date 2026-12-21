@@ -5,9 +5,10 @@ import {
   Download, Pencil, Trash2, ChevronRight, Users, Lock, HardDrive, Home, Search, LayoutGrid, List, X, CheckSquare, Eye, ExternalLink,
 } from 'lucide-react';
 import { api, uploadWithProgress } from '../api.js';
-import { Modal, toast } from '../components/ui.jsx';
+import { Modal, Skeleton, toast } from '../components/ui.jsx';
 import { canEdit } from '../access.js';
 import { bytes, dateTime, relative, pct } from '../format.js';
+import { MotionList } from '../motion.jsx';
 
 const pref = {
   get: (k, d) => { try { return localStorage.getItem(`files.${k}`) ?? d; } catch { return d; } },
@@ -92,7 +93,7 @@ function Preview({ entry, url, downloadUrl, onClose, onPrev, onNext }) {
         {kind === 'audio' && <audio src={url} controls autoPlay />}
         {kind === 'pdf' && <iframe src={url} title={entry.name} />}
         {['code', 'text', 'sheet'].includes(kind) && (
-          !text ? <div className="spinner" /> : text.big ? <div className="empty">Die Datei ist zu groß für die Vorschau. Lade sie herunter, um sie zu öffnen.</div>
+          !text ? <Skeleton /> : text.big ? <div className="empty">Die Datei ist zu groß für die Vorschau. Lade sie herunter, um sie zu öffnen.</div>
             : text.error ? <div className="error-box">{text.error}</div> : <pre className="file-text">{text.t}</pre>
         )}
       </div>
@@ -348,7 +349,7 @@ export default function Files() {
         )}
 
         {!entries ? (
-          <div className="empty"><div className="spinner" style={{ margin: '0 auto' }} /></div>
+          <Skeleton className="pad" />
         ) : entries.length === 0 ? (
           <div className="empty files-empty">
             <Upload size={34} />
@@ -362,7 +363,7 @@ export default function Files() {
         ) : !shown.length ? (
           <div className="empty">Nichts gefunden für „{query}“.</div>
         ) : view === 'grid' ? (
-          <div className="files-grid">
+          <MotionList className="files-grid">
             {shown.map((e) => {
               const isImg = typeOf(e)?.[0] === 'image';
               return (
@@ -380,7 +381,7 @@ export default function Files() {
                 </div>
               );
             })}
-          </div>
+          </MotionList>
         ) : (
           <div className="table-wrap">
             <table className="table files-table">
@@ -392,7 +393,7 @@ export default function Files() {
                   <th>Name</th><th className="num">Größe</th><th>Geändert</th><th />
                 </tr>
               </thead>
-              <tbody>
+              <MotionList as="tbody">
                 {shown.map((e) => (
                   <tr key={e.name} className={`clickable ${selected.has(e.name) ? 'selected' : ''}`} onClick={() => open(e)}>
                     <td onClick={(ev) => ev.stopPropagation()}>
@@ -410,7 +411,7 @@ export default function Files() {
                     <td>{actions(e)}</td>
                   </tr>
                 ))}
-              </tbody>
+              </MotionList>
             </table>
           </div>
         )}

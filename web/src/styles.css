@@ -2954,7 +2954,7 @@ button.tr-banner { cursor: pointer; }
 .tr-pack-check { flex: 1; display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 4px 8px; border: 0; background: none; font: inherit; color: var(--text); cursor: pointer; text-align: left; min-width: 0; }
 .tl-check-circle { width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%; border: 1.5px solid var(--border); display: grid; place-items: center; color: #fff; transition: background .15s, border-color .15s; }
 .tr-pack-item.on .tl-check-circle { background: var(--ok); border-color: var(--ok); }
-.tr-pack-item.on .tr-pack-title { color: var(--text-3); text-decoration: line-through; }
+.tr-pack-item.on .tr-pack-title { color: var(--text-3); }
 .tr-pack-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 8px; }
 .tr-pack-title { min-width: 0; overflow-wrap: break-word; }
 .tr-pack-tag { flex-shrink: 0; font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; padding: 2px 8px; border-radius: var(--pill); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -3964,7 +3964,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .pl-item-meta { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: calc(11.5px * var(--fs, 1)); color: var(--text-3); }
 .pl-item.task[draggable='true'] { cursor: grab; }
 .pl-item.task.drag { opacity: .4; }
-.pl-item.task.done .pl-item-title { text-decoration: line-through; color: var(--text-3); }
+.pl-item.task.done .pl-item-title { color: var(--text-3); }
 .pl-item.task.done { box-shadow: none; background: transparent; }
 .pl-item.projected { opacity: .55; border-style: dashed; box-shadow: none; background: transparent; }
 .pl-item.event { border-left: 3px solid var(--c); }
@@ -4031,7 +4031,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .pl-row .pl-check { margin-top: 1px; }
 .pl-row-text { min-width: 0; flex: 1; }
 .pl-row-title { font-weight: 500; overflow-wrap: anywhere; }
-.pl-row.done .pl-row-title { text-decoration: line-through; color: var(--text-3); }
+.pl-row.done .pl-row-title { color: var(--text-3); }
 .pl-row-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: calc(12px * var(--fs, 1)); color: var(--text-3); margin-top: 2px; }
 .pl-row-meta > span { display: inline-flex; align-items: center; gap: 4px; }
 .pl-row-meta .err { color: var(--err); font-weight: 600; }
@@ -4125,7 +4125,8 @@ button.tr-tag:hover { filter: brightness(.95); }
 .plw-row { display: flex; align-items: flex-start; gap: 9px; padding: 6px 4px; border-radius: calc(6px * var(--round)); cursor: pointer; font: inherit; font-size: calc(13.5px * var(--fs, 1)); color: var(--text); background: none; border: 0; text-align: left; width: 100%; }
 .plw-row:hover { background: var(--surface-2); }
 .plw-row .pl-check { margin-top: 2px; }
-.plw-row.done .plw-title, .plw-row.waste.done span { text-decoration: line-through; color: var(--text-3); }
+.plw-row.done .plw-title, .plw-row.waste.done span { color: var(--text-3); }
+.plw-row.waste.done span { text-decoration: line-through; }
 .plw-row.waste { align-items: center; font-weight: 600; }
 .plw-bar { width: 3px; align-self: stretch; border-radius: 2px; background: var(--c); flex: none; margin: 1px 6px 1px 6px; }
 .plw-row.layer .plw-bar { opacity: .55; }
@@ -4333,7 +4334,6 @@ button.tr-tag:hover { filter: brightness(.95); }
 .fd-item-name { flex: 1; display: flex; flex-direction: column; font-size: calc(15px * var(--fs, 1)); min-width: 0; }
 .fd-item-name small { font-size: calc(12px * var(--fs, 1)); color: var(--text-3); }
 .fd-item.done { opacity: .5; }
-.fd-item.done .fd-item-name { text-decoration: line-through; }
 .fd-item-q { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-2); white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; font-size: calc(14px * var(--fs, 1)); }
 .fd-item-q small { font-size: calc(11.5px * var(--fs, 1)); color: var(--text-3); font-weight: 500; }
 .fd-item-edit { opacity: 0; }
@@ -4653,7 +4653,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .tt-item:hover { background: var(--surface-2); }
 .tt-item-time { width: 40px; font-size: calc(12.5px * var(--fs, 1)); color: var(--text-3); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .tt-item-title { flex: 1; min-width: 0; font-size: calc(14px * var(--fs, 1)); }
-.tt-item.done .tt-item-title { color: var(--text-3); text-decoration: line-through; }
+.tt-item.done .tt-item-title { color: var(--text-3); }
 .tt-empty { display: flex; align-items: center; gap: 6px; padding: 8px 4px; font-size: calc(13px * var(--fs, 1)); color: var(--text-3); }
 .tt-money { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--border); font-size: calc(13.5px * var(--fs, 1)); color: var(--text-2); }
 .tt-money span { flex: 1; }
@@ -5129,7 +5129,7 @@ a.kpi:hover { background: var(--surface-2); }
 .td-row-title { font-size: calc(14.5px * var(--fs, 1)); }
 .td-row-main:hover .td-row-title { text-decoration: underline; text-underline-offset: 2px; }
 .td-row-main small { font-size: calc(12px * var(--fs, 1)); color: var(--text-3); }
-.td-row.done .td-row-title { color: var(--text-3); text-decoration: line-through; }
+.td-row.done .td-row-title { color: var(--text-3); }
 .td-sub-head { margin: 8px 18px 2px 80px; padding-top: 10px; border-top: 1px solid var(--border); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; color: var(--text-3); }
 .td-more { display: block; padding: 4px 18px 2px 80px; font-size: calc(13px * var(--fs, 1)); }
 .td-free { display: flex; flex-direction: column; gap: 3px; padding: 6px 18px 10px; }
@@ -5746,3 +5746,84 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 @media (max-width: 700px) { .np-mini.np-explore.with-panel .np-legend { display: none; } }
 /* Heute, enlarged: the day's facts stand beside the agenda again */
 .dash-item.dash-zoom-sheet .td2-body { display: grid; }
+
+/* ---------- Bewegung ----------
+   Short and plain: things fade and settle, nothing bounces. The "Bewegung" setting and the system's
+   "reduce motion" switch all of this off (theme.js / the media query above); motion.jsx asks the same. */
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.97) translateY(6px); } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+
+/* something on its way out (motion.jsx put it back for its exit) must not replay its entrance */
+.is-leaving, .is-leaving * { animation: none !important; transition: none !important; }
+
+/* dialogs, the command palette and messages */
+.modal-bg, .cmdk-bg { animation: fade-in .16s ease-out; }
+.modal-bg > .modal, .cmdk { animation: pop-in .2s cubic-bezier(.2, .8, .2, 1); }
+.toast { animation: rise-in .22s cubic-bezier(.2, .8, .2, 1); }
+.toast.err { animation: rise-in .22s cubic-bezier(.2, .8, .2, 1), shake .36s ease-in-out .22s; }
+
+/* <details> grow to their height where the browser can animate to "auto" */
+@supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  details.set-guide::details-content, details.tr-tips-aa::details-content {
+    height: 0; overflow: clip; transition: height .24s cubic-bezier(.2, .8, .2, 1), content-visibility .24s allow-discrete;
+  }
+  details.set-guide[open]::details-content, details.tr-tips-aa[open]::details-content { height: auto; }
+}
+.unfold { min-width: 0; }
+
+/* tabs: motion.jsx lays a copy of the selected tab's marking under the bar and slides it across */
+[data-tab-sliding] { isolation: isolate; }
+[data-tab-to] { background-color: transparent !important; box-shadow: none !important; border-color: transparent !important; transition: none !important; }
+
+/* numbers that count keep their width */
+.count { font-variant-numeric: tabular-nums; }
+
+/* charts draw themselves in once: lines from left to right, bars from the bottom */
+@keyframes chart-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes bar-rise { from { transform: scaleY(0); } }
+@keyframes bar-grow { from { width: 0; } }
+.recharts-area, .recharts-line { animation: chart-reveal .9s cubic-bezier(.4, 0, .2, 1); }
+.recharts-bar-rectangle { transform-box: fill-box; transform-origin: 50% 100%; animation: bar-rise .55s cubic-bezier(.2, .8, .2, 1) backwards; }
+.bar > div { animation: bar-grow .6s cubic-bezier(.2, .8, .2, 1) backwards; }
+.mu-month i { transform-origin: 50% 100%; animation: bar-rise .55s cubic-bezier(.2, .8, .2, 1) backwards; }
+
+/* status: a change of colour eases over; something that just went down rings a few times, then rests */
+@keyframes dot-alarm {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--err) 60%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--err) 0%, transparent); }
+}
+@keyframes np-alarm { 0% { stroke: var(--err); stroke-width: 0; stroke-opacity: .6; } 80%, 100% { stroke: var(--err); stroke-width: 12; stroke-opacity: 0; } }
+.dot { transition: background-color .4s ease, box-shadow .4s ease; }
+.dot.down { animation: dot-alarm 1.6s ease-out 3; }
+.np-dot { transition: fill .4s ease; }
+.np-dot.down { animation: np-alarm 1.6s ease-out 3; }
+
+/* network plan: a slow trickle runs along every working connection, from the parent down (green = it works) */
+@keyframes np-flow { to { stroke-dashoffset: -24; } }
+.np-flow { fill: none; stroke: var(--ok); stroke-width: 3.6; stroke-linecap: round; stroke-dasharray: 0.01 24; opacity: .9; pointer-events: none; animation: np-flow 2.6s linear infinite; }
+.k-wan .np-flow, .k-fiber .np-flow { stroke-width: 5; }
+.np-link.dim .np-flow, .np-link.hl .np-flow { opacity: 0; }
+
+/* loading placeholders: they only show up when loading takes a moment */
+@keyframes skel-shine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.skel { display: block; height: 12px; border-radius: calc(4px * var(--round)); --skel: color-mix(in srgb, var(--text) 7%, transparent); --skel-hi: color-mix(in srgb, var(--text) 13%, transparent);
+  background: linear-gradient(90deg, var(--skel) 30%, var(--skel-hi) 50%, var(--skel) 70%) 0 0 / 200% 100%; animation: skel-shine 1.4s ease-in-out infinite; }
+.skel-lines { display: flex; flex-direction: column; gap: 10px; animation: fade-in .3s ease .15s backwards; }
+.skel-lines.pad { padding: 18px; }
+.skel-page { display: flex; flex-direction: column; gap: 18px; padding-top: 4px; animation: fade-in .3s ease .15s backwards; }
+.skel-title { height: 26px; width: min(240px, 60%); }
+.skel-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.skel-block { height: 88px; border-radius: var(--radius); }
+.skel-page.compact .skel-block { height: 64px; }
+
+/* ticking off: the tick draws itself, the line runs through the text from left to right.
+   Both are transitions, so only a change animates, not a list that loads already ticked. */
+.pl-check svg path, .fd-box svg path, .tl-check-circle svg path, .td-check svg path {
+  stroke-dasharray: 24; stroke-dashoffset: 0; transition: stroke-dashoffset .3s cubic-bezier(.4, 0, .2, 1) .05s;
+}
+.pl-check:not(.done) svg path, .fd-item:not(.done) .fd-box svg path, .tr-pack-item:not(.on) .tl-check-circle svg path, .td-check:not(.on) svg path { stroke-dashoffset: -24; transition: none; }
+.strike { background: linear-gradient(currentColor, currentColor) no-repeat 0 58% / 0 1.5px; transition: background-size .35s cubic-bezier(.4, 0, .2, 1); }
+.done .strike, .tr-pack-item.on .strike { background-size: 100% 1.5px; }

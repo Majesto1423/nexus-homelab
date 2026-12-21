@@ -7,6 +7,7 @@ import {
 import { api } from '../api.js';
 import { Field, Modal, toast, usePoll } from '../components/ui.jsx';
 import { relative, daysUntil } from '../format.js';
+import { Count } from '../motion.jsx';
 
 const pref = {
   get: (k, d) => { try { return localStorage.getItem(`svc.${k}`) ?? d; } catch { return d; } },
@@ -473,12 +474,12 @@ export default function Services() {
             </div>
             <div className="card kpi">
               <div className="kpi-head"><span className="chip-icon teal"><Timer size={16} /></span><span className="kpi-label">Verfügbarkeit · 24 h</span></div>
-              <div className={`kpi-value ${uptimeTone(avgUptime)}`}>{uptimeText(avgUptime)}</div>
+              <div className={`kpi-value ${uptimeTone(avgUptime)}`}><Count>{uptimeText(avgUptime)}</Count></div>
               <div className="kpi-sub">Durchschnitt über {withUptime.length} {withUptime.length === 1 ? 'Dienst' : 'Dienste'}</div>
             </div>
             <div className="card kpi">
               <div className="kpi-head"><span className="chip-icon blue"><Gauge size={16} /></span><span className="kpi-label">Antwortzeit</span></div>
-              <div className="kpi-value">{ms(avgLatency)}</div>
+              <div className="kpi-value"><Count>{ms(avgLatency)}</Count></div>
               <div className="kpi-sub">{slowest ? `langsamster: ${slowest.name} (${ms(slowest.latency)})` : 'keine Messwerte'}</div>
             </div>
             <div className="card kpi">

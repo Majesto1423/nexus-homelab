@@ -5,7 +5,7 @@ import {
   AlertTriangle, CheckCircle2, Circle, Home, Link2, RefreshCw, FileText,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { toast, copyText } from '../components/ui.jsx';
+import { copyText, PageSkeleton, Skeleton, toast } from '../components/ui.jsx';
 import { relative, daysUntil } from '../format.js';
 import LetterScanner, { REMIND } from '../components/LetterScanner.jsx';
 import DocsTabs from '../components/DocsTabs.jsx';
@@ -111,7 +111,7 @@ function LetterDetail({ id, letters, categories, onChanged, onDeleted }) {
   };
   const copyOcr = () => copyText(l.ocr_text || '', 'Text kopiert');
 
-  if (!l) return <div className="card empty"><div className="spinner" style={{ margin: '0 auto' }} /></div>;
+  if (!l) return <div className="card card-pad"><Skeleton /></div>;
 
   const status = state === 'saving' ? ['', 'Speichert…'] : state === 'dirty' ? ['warn', 'Ungespeichert'] : state === 'error' ? ['err', 'Fehler beim Speichern'] : ['ok', 'Gespeichert'];
   const raw = `/api/files/raw?path=${encodeURIComponent(l.file || '')}`;
@@ -302,7 +302,7 @@ export default function Letters() {
       {id ? (
         <LetterDetail id={id} letters={all} categories={categories} onChanged={onChanged} onDeleted={() => { load(); navigate('/docs/briefe'); }} />
       ) : !data ? (
-        <div className="center-screen"><div className="spinner" /></div>
+        <PageSkeleton />
       ) : !all.length ? (
         <div className="card lt-empty">
           <Mail size={34} />

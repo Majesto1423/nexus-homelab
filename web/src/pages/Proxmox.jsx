@@ -5,13 +5,14 @@ import {
   ArrowDownUp, Network as NetworkIcon, Plus, CheckSquare, X, Gauge, Server, PackageCheck, Cable, Archive, ShieldCheck, Package, Tag, Wrench,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Bar, Modal, StatusBadge, toast, usePoll } from '../components/ui.jsx';
+import { Bar, Modal, PageSkeleton, Skeleton, StatusBadge, toast, usePoll } from '../components/ui.jsx';
 import MetricChart, { SERIES_COLORS as C } from '../components/MetricChart.jsx';
 import { UpdatesWidget } from '../components/DashWidgets.jsx';
 import { bytes, rate, pct, pctText, duration, ipInCidr, relative } from '../format.js';
 import Related from '../components/Related.jsx';
 import PveBackups from '../components/PveBackups.jsx';
 import { MaintenanceEditor, whenText, windowText } from './Services.jsx';
+import { Count } from '../motion.jsx';
 
 // noVNC is only needed once the console tab is opened
 const ProxmoxConsole = lazy(() => import('../components/ProxmoxConsole.jsx'));
@@ -124,7 +125,7 @@ function GuestActions({ guest, onDone, size = 'sm', labels }) {
 function Meter({ label, value, sub }) {
   return (
     <div className="pve-meter">
-      <div className="pve-meter-head"><span>{label}</span><strong>{value}</strong></div>
+      <div className="pve-meter-head"><span>{label}</span><strong><Count>{value}</Count></strong></div>
       {sub}
     </div>
   );
@@ -324,7 +325,7 @@ function SmartModal({ disk, node, onClose }) {
   useEffect(() => { api.get(`/api/proxmox/smart?${new URLSearchParams({ disk: disk.devpath, node })}`).then(setData).catch((e) => setData({ error: e.message })); }, [disk, node]);
   return (
     <Modal wide title={`SMART · ${disk.devpath} (${disk.model || 'Disk'})`} onClose={onClose}>
-      {!data ? <div className="empty"><div className="spinner" style={{ margin: '0 auto' }} /></div> : data.error ? <div className="error-box">{data.error}</div> : (
+      {!data ? <Skeleton className="pad" /> : data.error ? <div className="error-box">{data.error}</div> : (
         <div className="stack">
           <div className={data.health === 'PASSED' || data.health === 'OK' ? 'ok-box' : 'error-box'}>Gesamtzustand: {data.health}</div>
           {data.attributes?.length > 0 ? (
@@ -372,7 +373,7 @@ function HardwareTab({ ov, node }) {
   const storage = ov.storage.filter((s) => s.node === node || s.shared);
   const item = inventory.find((i) => i.id === meta.inventory_id);
 
-  if (!hw) return <div className="card empty"><div className="spinner" style={{ margin: '0 auto' }} /></div>;
+  if (!hw) return <div className="card card-pad"><Skeleton /></div>;
   if (hw.error) return <div className="card card-pad"><div className="error-box">{hw.error}</div></div>;
 
   return (
@@ -509,7 +510,7 @@ function NetworkTab({ node }) {
     setNet(null);
     api.get(`/api/proxmox/network?node=${encodeURIComponent(node)}`).then(setNet).catch((e) => setNet({ error: e.message }));
   }, [node]);
-  if (!net) return <div className="card empty"><div className="spinner" style={{ margin: '0 auto' }} /></div>;
+  if (!net) return <div className="card card-pad"><Skeleton /></div>;
   if (net.error) return <div className="card card-pad"><div className="error-box">{net.error}</div></div>;
 
   const subnetOf = (cidr) => (cidr ? subnets.find((s) => ipInCidr(cidr.split('/')[0], s.cidr)) : null);
@@ -776,7 +777,7 @@ function parseConfig(type, c) {
 function GuestOverview({ guest, config, ifaces, devices }) {
   const [raw, setRaw] = useState(false);
   const parsed = useMemo(() => (config ? parseConfig(guest.type, config) : null), [guest.type, config]);
-  if (!config) return <div className="card empty"><div className="spinner" style={{ margin: '0 auto' }} /></div>;
+  if (!config) return <div className="card card-pad"><Skeleton /></div>;
 
   const byMac = new Map((ifaces?.interfaces || []).map((i) => [i.mac, i]));
   const deviceFor = (ip) => devices.find((d) => d.ip && d.ip.trim() === ip);
@@ -920,19 +921,19 @@ function GuestView({ ov, type, vmid, reload }) {
       <div className="kpis" style={{ marginBottom: 16 }}>
         <div className="card kpi">
           <div className="kpi-head"><span className="chip-icon blue"><Cpu size={16} /></span><span className="kpi-label">CPU</span></div>
-          <div className="kpi-value">{running ? pctText(guest.cpu * 100) : '–'}</div>
+          <div className="kpi-value"><Count>{running ? pctText(guest.cpu * 100) : '–'}</Count></div>
           <Bar value={guest.cpu * 100} />
           <div className="kpi-sub">{guest.maxcpu} vCPU</div>
         </div>
         <div className="card kpi">
           <div className="kpi-head"><span className="chip-icon violet"><MemoryStick size={16} /></span><span className="kpi-label">Arbeitsspeicher</span></div>
-          <div className="kpi-value">{running ? bytes(guest.mem) : '–'}</div>
+          <div className="kpi-value"><Count>{running ? bytes(guest.mem) : '–'}</Count></div>
           <Bar value={pct(guest.mem, guest.maxmem)} />
           <div className="kpi-sub">von {bytes(guest.maxmem)}</div>
         </div>
         <div className="card kpi">
           <div className="kpi-head"><span className="chip-icon amber"><HardDrive size={16} /></span><span className="kpi-label">Disk</span></div>
-          <div className="kpi-value">{guest.disk ? bytes(guest.disk) : bytes(guest.maxdisk)}</div>
+          <div className="kpi-value"><Count>{guest.disk ? bytes(guest.disk) : bytes(guest.maxdisk)}</Count></div>
           {guest.disk > 0 ? <Bar value={pct(guest.disk, guest.maxdisk)} /> : <div className="bar" />}
           <div className="kpi-sub">{guest.disk ? `von ${bytes(guest.maxdisk)}` : 'zugewiesen'}</div>
         </div>
@@ -961,7 +962,7 @@ function GuestView({ ov, type, vmid, reload }) {
           </div>
         </>
       )}
-      {tab === 'console' && <Suspense fallback={<div className="page-loading"><div className="spinner" /></div>}><ProxmoxConsole guest={guest} /></Suspense>}
+      {tab === 'console' && <Suspense fallback={<PageSkeleton />}><ProxmoxConsole guest={guest} /></Suspense>}
     </>
   );
 }
@@ -985,6 +986,6 @@ export default function Proxmox() {
       </>
     );
   }
-  if (!ov) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!ov) return <PageSkeleton />;
   return type ? <GuestView key={`${type}-${vmid}`} ov={ov} type={type} vmid={vmid} reload={load} /> : <NodeView ov={ov} reload={load} />;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck, MonitorSmartphone, Copy, Download, LogOut, CheckCircle2, XCircle } from 'lucide-react';
 import { api, downloadBlob } from '../api.js';
-import { Field, Modal, toast } from './ui.jsx';
+import { Field, Modal, Skeleton, toast } from './ui.jsx';
 import { dateTime, relative } from '../format.js';
 
 const REASON = { password: 'falsches Passwort', '2fa': 'falscher Code', setup: 'Konto angelegt' };
@@ -57,7 +57,7 @@ export function TwoFactorSection({ Section }) {
   return (
     <Section icon={ShieldCheck} title="Zwei-Faktor-Anmeldung"
       description="Zusätzlich zum Passwort fragt das Portal nach einem Code aus einer Authenticator-App (z. B. Aegis, Google Authenticator, 1Password, Bitwarden).">
-      {!info ? <div className="spinner" /> : info.twofactor ? (
+      {!info ? <Skeleton /> : info.twofactor ? (
         <>
           <div className="ok-box row" style={{ gap: 8 }}><CheckCircle2 size={16} /> Eingeschaltet · noch {info.recoveryLeft} Wiederherstellungscodes</div>
           <div className="row wrap">
@@ -146,7 +146,7 @@ export function SessionsSection({ Section }) {
   return (
     <Section icon={MonitorSmartphone} title="Sitzungen und Anmeldungen"
       description={info ? `Nach ${info.lockout.perIp} Fehlversuchen von einer IP-Adresse oder ${info.lockout.perUser} für ein Konto wird die Anmeldung für ${info.lockout.minutes} Minuten gesperrt. Adressen, von denen du dich schon angemeldet hast, sperrt nur der IP-Zähler.` : null}>
-      {!info ? <div className="spinner" /> : (
+      {!info ? <Skeleton /> : (
         <div className="grid grid-2">
           <div>
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>

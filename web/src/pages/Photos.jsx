@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { bytes } from '../format.js';
+import { Count } from '../motion.jsx';
 
 const pref = {
   get: (k, d) => { try { return localStorage.getItem(`photos.${k}`) ?? d; } catch { return d; } },
@@ -345,17 +346,17 @@ export default function Photos() {
         <div className="kpis" style={{ marginBottom: 16 }}>
           <div className="card kpi">
             <div className="kpi-head"><span className="chip-icon blue"><ImageIcon size={16} /></span><span className="kpi-label">Fotos</span></div>
-            <div className="kpi-value">{num(stats.images)}</div>
+            <div className="kpi-value"><Count>{num(stats.images)}</Count></div>
             <div className="kpi-sub">{stats.total ? `${Math.round((stats.images / stats.total) * 100)} % der Bibliothek` : '–'}</div>
           </div>
           <div className="card kpi">
             <div className="kpi-head"><span className="chip-icon violet"><Film size={16} /></span><span className="kpi-label">Videos</span></div>
-            <div className="kpi-value">{num(stats.videos)}</div>
+            <div className="kpi-value"><Count>{num(stats.videos)}</Count></div>
             <div className="kpi-sub">im Portal abspielbar</div>
           </div>
           <div className="card kpi">
             <div className="kpi-head"><span className="chip-icon red"><Heart size={16} /></span><span className="kpi-label">Favoriten</span></div>
-            <div className="kpi-value">{stats.favorites === null ? '–' : num(stats.favorites)}</div>
+            <div className="kpi-value"><Count>{stats.favorites === null ? '–' : num(stats.favorites)}</Count></div>
             <div className="kpi-sub">in Immich markiert</div>
           </div>
           <div className="card kpi">

@@ -4,8 +4,9 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { ChevronLeft, ChevronRight, Download, LayoutDashboard, ListOrdered, Plus, Receipt, Search, Trash2 } from 'lucide-react';
 import { api, downloadBlob } from '../api.js';
 import { date, money } from '../format.js';
-import { Field, Modal, toast } from '../components/ui.jsx';
+import { Field, Modal, PageSkeleton, toast } from '../components/ui.jsx';
 import { todayIso } from '../planner.js';
+import { Count, MotionList } from '../motion.jsx';
 
 // Finanzen: an expense book. Every entry is money spent, with a category; Tagebuch, Essen, Reisen and
 // Wunschliste book their costs here as well.
@@ -47,7 +48,7 @@ function Stat({ label, value, sub }) {
   return (
     <div className="card stat">
       <span className="stat-label">{label}</span>
-      <span className="stat-value">{value}</span>
+      <span className="stat-value"><Count>{value}</Count></span>
       {sub && <span className="stat-sub">{sub}</span>}
     </div>
   );
@@ -128,9 +129,9 @@ function TxList({ list, onOpen }) {
     return out;
   }, [list]);
   return (
-    <div className="card fin-list">
+    <MotionList className="card fin-list">
       {groups.map((g) => (
-        <div key={g.date}>
+        <MotionList key={g.date}>
           <div className="fin-day">{new Date(`${g.date}T00:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
           {g.items.map((t) => (
             <button key={t.id} className="fin-row" onClick={() => onOpen(t)}>
@@ -144,9 +145,9 @@ function TxList({ list, onOpen }) {
               <span className="fin-amount">{money(t.amount)}</span>
             </button>
           ))}
-        </div>
+        </MotionList>
       ))}
-    </div>
+    </MotionList>
   );
 }
 
@@ -290,7 +291,7 @@ function Transactions({ reloadKey, openTx }) {
         <span>{visible.length} {visible.length === 1 ? 'Ausgabe' : 'Ausgaben'}</span>
         <span>Summe <strong>{money(sum)}</strong></span>
       </div>
-      {!list ? <div className="page-loading"><div className="spinner" /></div> : visible.length === 0 ? (
+      {!list ? <PageSkeleton compact /> : visible.length === 0 ? (
         <div className="card empty">
           <Receipt size={30} />
           <div>{list.length ? 'Keine Treffer für diese Filter.' : 'Keine Ausgaben in diesem Zeitraum.'}</div>

@@ -4,6 +4,7 @@ import { Check, ChevronDown, ChevronRight, EyeOff, Plus, Search, Sparkles, X } f
 import { api } from '../api.js';
 import { Modal, toast } from './ui.jsx';
 import RatingPicker from './RatingPicker.jsx';
+import { Unfold } from '../motion.jsx';
 
 // Building blocks shared by the collection pages Spiele (Games.jsx) and Filme & Serien (Media.jsx).
 // Both use the `mv-` classes; the pages only bring their own data, wording and cover component.
@@ -194,7 +195,7 @@ export function Suggestions({
         {open && tools?.(data)}
       </div>
       {open && (
-        <>
+        <Unfold>
           {hintText && <p className="mv-sug-hint">{hintText}</p>}
           {err && <div className="error-box">{err}</div>}
           {!data && !err && <div className="mv-sug-row">{Array.from({ length: 7 }, (_, i) => <div key={i} className="mv-card mv-skel"><div className={coverClass ? `mv-poster ${coverClass}` : 'mv-poster'} /></div>)}</div>}
@@ -217,7 +218,7 @@ export function Suggestions({
           {data?.hidden > 0 && (
             <button className="btn sm ghost mv-unhide" onClick={unhide} disabled={busy}>{data.hidden} ausgeblendete wieder vorschlagen</button>
           )}
-        </>
+        </Unfold>
       )}
     </section>
   );

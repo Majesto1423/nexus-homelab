@@ -4,10 +4,11 @@ import {
   BellRing, Check, Copy, ExternalLink, Gift, Link2, Loader2, MoreHorizontal, Package, RefreshCw, RotateCcw, Search, Share2, ShoppingBag, Trash2, TrendingDown, TrendingUp, Undo2,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, toast, copyText } from '../components/ui.jsx';
+import { copyText, Modal, PageSkeleton, toast } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import { moduleOn } from '../modules.js';
 import { addDays, fmtDay, todayIso } from '../planner.js';
+import { Count, MotionList } from '../motion.jsx';
 
 // Wunschliste: things to buy some day. Paste a shop link and title, picture and price come along; the price is
 // checked daily and a message goes out when it reaches the Wunschpreis. Linked to Finanzen and Inventar.
@@ -424,7 +425,7 @@ export default function Wishlist() {
       .sort(status === 'open' ? SORTS[sort][1] : (a, b) => String(b.bought_at || b.updated_at).localeCompare(String(a.bought_at || a.updated_at)));
   }, [data, status, cat, gifts, q, sort]);
 
-  if (!data) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!data) return <PageSkeleton />;
   const s = data.stats;
   const counts = { open: 0, bought: 0, dropped: 0 };
   for (const w of data.wishes) counts[w.status]++;
@@ -446,9 +447,9 @@ export default function Wishlist() {
 
       {s.open > 0 && status === 'open' && (
         <div className="wl-stats">
-          <div className="card stat"><span className="stat-label">Alles zusammen</span><span className="stat-value">{money(s.total)}</span><span className="stat-sub">{s.open} offene Wünsche</span></div>
-          <div className="card stat"><span className="stat-label">Muss her</span><span className="stat-value">{money(s.must)}</span><span className="stat-sub">höchste Priorität</span></div>
-          <div className="card stat"><span className="stat-label">{new Date().getFullYear()} gekauft</span><span className="stat-value">{money(s.bought_year)}</span><span className="stat-sub">von der Wunschliste</span></div>
+          <div className="card stat"><span className="stat-label">Alles zusammen</span><span className="stat-value"><Count>{money(s.total)}</Count></span><span className="stat-sub">{s.open} offene Wünsche</span></div>
+          <div className="card stat"><span className="stat-label">Muss her</span><span className="stat-value"><Count>{money(s.must)}</Count></span><span className="stat-sub">höchste Priorität</span></div>
+          <div className="card stat"><span className="stat-label">{new Date().getFullYear()} gekauft</span><span className="stat-value"><Count>{money(s.bought_year)}</Count></span><span className="stat-sub">von der Wunschliste</span></div>
         </div>
       )}
 
@@ -477,9 +478,9 @@ export default function Wishlist() {
       </div>
 
       {list.length ? (
-        <div className="wl-grid">
+        <MotionList className="wl-grid">
           {list.map((w) => <WishCard key={w.id} w={w} onOpen={setEdit} onBought={setBought} onReopen={reopen} />)}
-        </div>
+        </MotionList>
       ) : (
         <div className="empty">
           {status === 'bought' ? <Package size={30} /> : <Gift size={30} />}

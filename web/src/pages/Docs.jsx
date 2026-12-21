@@ -7,10 +7,11 @@ import {
 import { api } from '../api.js';
 import { canEdit } from '../access.js';
 import Editor from '../components/Editor.jsx';
-import { toast } from '../components/ui.jsx';
+import { Skeleton, toast } from '../components/ui.jsx';
 import { relative, dateTime } from '../format.js';
 import Related from '../components/Related.jsx';
 import DocsTabs from '../components/DocsTabs.jsx';
+import { Count, Unfold } from '../motion.jsx';
 
 const pref = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(`docs.${k}`)) ?? d; } catch { return d; } },
@@ -128,7 +129,7 @@ function DocEditor({ id, folders, onSaved, onDeleted }) {
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  if (!doc) return <div className="card empty"><div className="spinner" style={{ margin: '0 auto' }} /></div>;
+  if (!doc) return <div className="card card-pad"><Skeleton /></div>;
 
   const status = state === 'saving' ? ['', 'Speichert…'] : state === 'dirty' ? ['warn', 'Ungespeichert'] : state === 'error' ? ['err', 'Fehler beim Speichern'] : ['ok', `Gespeichert ${relative(doc.updated_at)}`];
 
@@ -185,17 +186,17 @@ function DocsHome({ docs, onCreate }) {
       <div className="kpis">
         <div className="card kpi">
           <div className="kpi-head"><span className="chip-icon blue"><FileText size={16} /></span><span className="kpi-label">Dokumente</span></div>
-          <div className="kpi-value">{docs.length}</div>
+          <div className="kpi-value"><Count>{docs.length}</Count></div>
           <div className="kpi-sub">{docs.reduce((a, d) => a + (d.images || 0), 0)} Bilder eingebettet</div>
         </div>
         <div className="card kpi">
           <div className="kpi-head"><span className="chip-icon amber"><Folder size={16} /></span><span className="kpi-label">Ordner</span></div>
-          <div className="kpi-value">{folders.length}</div>
+          <div className="kpi-value"><Count>{folders.length}</Count></div>
           <div className="kpi-sub">{docs.filter((d) => !d.folder).length === 1 ? '1 Dokument' : `${docs.filter((d) => !d.folder).length} Dokumente`} ohne Ordner</div>
         </div>
         <div className="card kpi">
           <div className="kpi-head"><span className="chip-icon violet"><Type size={16} /></span><span className="kpi-label">Umfang</span></div>
-          <div className="kpi-value">{words.toLocaleString('de-DE')}</div>
+          <div className="kpi-value"><Count>{words.toLocaleString('de-DE')}</Count></div>
           <div className="kpi-sub">Wörter · etwa {readMin(words)} Min. Lesezeit</div>
         </div>
         <div className="card kpi">
@@ -339,12 +340,12 @@ export default function Docs() {
                   <span>{folder || 'Ohne Ordner'}</span>
                   <small>{items.length}</small>
                 </button>
-                {isOpen && items.map((d) => (
+                {isOpen && <Unfold>{items.map((d) => (
                   <Link key={d.id} to={`/docs/${d.id}`} className={`doc-link ${String(d.id) === id ? 'active' : ''}`}>
                     <span className="doc-link-title">{d.title}</span>
                     {results && d.excerpt ? <small className="doc-link-snip">{d.excerpt}</small> : <small>{relative(d.updated_at)}</small>}
                   </Link>
-                ))}
+                ))}</Unfold>}
               </div>
             );
           })}

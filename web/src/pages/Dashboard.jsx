@@ -24,6 +24,7 @@ import { TodayWidget, JournalWidget, WishlistWidget, LettersWidget, ClusterWidge
 import { bytes, pct, pctText, relative, date, daysUntil } from '../format.js';
 import { moduleOn, urlOn, useModulesOff } from '../modules.js';
 import { isAdmin } from '../access.js';
+import { Count } from '../motion.jsx';
 
 const ALERT_ICON = { ok: CheckCircle2, warning: AlertTriangle, error: XCircle };
 
@@ -273,7 +274,7 @@ function StatusStrip({ items }) {
       {items.map((it) => (
         <Link key={it.label} to={it.to} role="listitem" className={`dash-strip-item ${it.bad ? 'bad' : ''} ${it.warn ? 'warn' : ''}`}>
           <span className="dash-strip-label">{it.label}</span>
-          <strong className="dash-strip-value">{it.value}</strong>
+          <strong className="dash-strip-value"><Count>{it.value}</Count></strong>
           <small className="dash-strip-sub">{it.sub}</small>
         </Link>
       ))}
@@ -364,7 +365,7 @@ function ZoomLayer({ id, label, onClose, onClosed, closing, children }) {
   }, [closing]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Escape closes a dialog or the device details of the plan first, then the enlarged module
-    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg, .dash-zoom .np-panel')) onClose(); };
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg:not(.is-leaving), .dash-zoom .np-panel')) onClose(); };
     window.addEventListener('keydown', onKey, true); // before the plan's own handler clears its details
     sheet.current?.focus({ preventScroll: true });
     return () => window.removeEventListener('keydown', onKey, true);

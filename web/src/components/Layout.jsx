@@ -1,10 +1,11 @@
-import { Component, Suspense, lazy, useEffect, useState } from 'react';
+import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Settings, LogOut, Sun, Moon, Menu, PanelLeftClose, PanelLeftOpen, Search, ChevronDown,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { ToastHost } from './ui.jsx';
+import { PageSkeleton, ToastHost } from './ui.jsx';
+import { usePageEnter } from '../motion.jsx';
 import CommandPalette from './CommandPalette.jsx';
 import NexusLogo from './NexusLogo.jsx';
 import { EXTRA_AREAS, MODULE, MODULES, loadModules, moduleOfUrl, useModulesOff } from '../modules.js';
@@ -89,6 +90,8 @@ export default function Layout({ user, onLogout }) {
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('hl-sidebar') === 'collapsed'; } catch { return false; } });
   const location = useLocation();
   const pageModule = moduleOfUrl(location.pathname);
+  const mainRef = useRef(null);
+  usePageEnter(mainRef, location.pathname.split('/')[1]);
   const fullBleed = !off.has(pageModule) && (/^\/services\/\d+\/view/.test(location.pathname) || /^\/draw\/\d+/.test(location.pathname));
   const wide = location.pathname === '/';
   const immersive = location.pathname.startsWith('/music') && !off.has(pageModule);
@@ -184,12 +187,12 @@ export default function Layout({ user, onLogout }) {
           <span className="spacer" />
           <button className="btn icon ghost" onClick={() => setSearching(true)} aria-label="Suchen"><Search size={19} /></button>
         </div>
-        <main className={`content ${fullBleed ? 'full' : ''} ${wide ? 'wide' : ''} ${immersive ? 'immersive' : ''} ${readonly ? 'readonly' : ''} ${isAdmin() ? '' : 'member'}`}
+        <main ref={mainRef} className={`content ${fullBleed ? 'full' : ''} ${wide ? 'wide' : ''} ${immersive ? 'immersive' : ''} ${readonly ? 'readonly' : ''} ${isAdmin() ? '' : 'member'}`}
           onDragStartCapture={readonly ? stop : undefined} onDropCapture={readonly ? stop : undefined}>
           {readonly && !fullBleed && <p className="readonly-note">Du kannst hier alles ansehen, aber nichts ändern.</p>}
           <PageBoundary path={location.pathname}>
             {off.has(pageModule) ? <ModuleOff id={pageModule} />
-              : <Suspense fallback={<div className="page-loading"><div className="spinner" /></div>}><Outlet context={{ user }} /></Suspense>}
+              : <Suspense fallback={<PageSkeleton />}><Outlet context={{ user }} /></Suspense>}
           </PageBoundary>
         </main>
         {!fullBleed && !off.has('music') && <Suspense fallback={null}><MiniPlayer /></Suspense>}

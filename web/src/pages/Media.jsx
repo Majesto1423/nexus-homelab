@@ -4,7 +4,7 @@ import {
   BarChart3, Check, ChevronDown, ChevronRight, Clapperboard, ExternalLink, Film, MonitorPlay, ListChecks, Plus, RefreshCw, Star, Trash2, Tv,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, toast } from '../components/ui.jsx';
+import { Modal, PageSkeleton, toast } from '../components/ui.jsx';
 import { img, epLabel } from '../media.js';
 import { stars } from '../components/RatingPicker.jsx';
 import {
@@ -575,7 +575,7 @@ export default function Media() {
       </SearchBar>
 
       {error && <div className="error-box">{error}</div>}
-      {!data && !error && <div className="page-loading"><div className="spinner" /></div>}
+      {!data && !error && <PageSkeleton />}
 
       {data && !configured && (
         <div className="card mv-setup">

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AlertTriangle, CalendarCheck, Check, Clock, MapPin, Plus, Repeat } from 'lucide-react';
 import { api } from '../api.js';
 import { canEdit } from '../access.js';
-import { toast, usePoll } from './ui.jsx';
+import { Skeleton, toast, usePoll } from './ui.jsx';
 import { CardHead, FitList } from './DashWidgets.jsx';
 import { addDays, fmtDay, relDay, todayIso } from '../planner.js';
 
@@ -23,11 +23,11 @@ function Row({ it, onToggle, onCheck }) {
     <div className={`plw-row ${it.kind} ${it.done ? 'done' : ''}`} onClick={open} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && open()} style={{ '--c': it.color || 'var(--accent)' }}>
       {it.kind === 'task' ? (
         <button type="button" disabled={!canEdit('planner')} className={`pl-check sm ${it.done ? 'done' : ''}`} onClick={(e) => { e.stopPropagation(); onToggle(it); }} aria-label="Erledigt">
-          {it.done && <Check size={10} strokeWidth={3.2} />}
+          <Check size={10} strokeWidth={3.2} />
         </button>
       ) : <i className="plw-bar" />}
       <span className="plw-text">
-        <span className="plw-title">{it.time && <b>{it.time}</b>}{it.title}</span>
+        <span className="plw-title"><span className="strike">{it.time && <b>{it.time}</b>}{it.title}</span></span>
         {(it.sub || it.repeat) && <span className="plw-sub">{it.repeat && <Repeat size={11} />}{it.kind === 'event' && it.sub && <MapPin size={11} />}{it.sub}</span>}
       </span>
     </div>
@@ -77,7 +77,7 @@ export default function PlannerWidget({ size }) {
       <CardHead icon={CalendarCheck} title="Planer" to="/planner" linkLabel="Öffnen">
         {canEdit('planner') && <Link to="/planner?add=1" className="btn sm icon ghost" title="Aufgabe erfassen" aria-label="Aufgabe erfassen"><Plus size={16} /></Link>}
       </CardHead>
-      {!o ? <div className="empty"><div className="spinner" style={{ margin: '0 auto' }} /></div> : o.error ? <div className="empty">{o.error}</div> : (
+      {!o ? <Skeleton className="pad" /> : o.error ? <div className="empty">{o.error}</div> : (
         <div className="card-body plw">
           {o.overdue.length > 0 && (
             <Link to="/planner/tasks" className="plw-alert err"><AlertTriangle size={15} /> {o.overdue.length} {o.overdue.length === 1 ? 'Aufgabe überfällig' : 'Aufgaben überfällig'}<span className="faint">{o.overdue.slice(0, 2).map((t) => t.title).join(', ')}{o.overdue.length > 2 ? ' …' : ''}</span></Link>

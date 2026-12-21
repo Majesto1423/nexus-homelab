@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { bytes, duration, relative } from '../format.js';
-import { toast } from './ui.jsx';
+import { Skeleton, toast } from './ui.jsx';
 
 const STATE = {
   ok: ['up', 'aktuell'], old: ['warn', 'zu alt'], none: ['warn', 'kein Backup'], failed: ['down', 'fehlgeschlagen'], ignored: ['', 'nicht nötig'],
@@ -24,7 +24,7 @@ export default function PveBackups() {
   const load = useCallback(() => api.get('/api/proxmox/backups').then(setData).catch((e) => setData((d) => d || { failed: e.message })), []);
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
 
-  if (!data) return <div className="card empty"><div className="spinner" style={{ margin: '0 auto' }} /></div>;
+  if (!data) return <div className="card card-pad"><Skeleton /></div>;
   if (data.failed) return <div className="card card-pad"><div className="error-box">{data.failed}</div></div>;
 
   const check = async () => {

@@ -8,14 +8,15 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { canEdit } from '../access.js';
-import { usePoll, toast } from './ui.jsx';
+import { Skeleton, toast, usePoll } from './ui.jsx';
+import { Count } from '../motion.jsx';
 import { CardHead, FitList } from './DashWidgets.jsx';
 import { bytes, date, duration, money, pct, pctText } from '../format.js';
 import { todayIso } from '../planner.js';
 import { moduleOn } from '../modules.js';
 
 function Loading() {
-  return <div className="empty"><div className="spinner" style={{ margin: '0 auto' }} /></div>;
+  return <Skeleton className="pad" />;
 }
 
 const inDays = (d) => (d < 0 ? `seit ${-d} ${-d === 1 ? 'Tag' : 'Tagen'}` : d === 0 ? 'heute' : d === 1 ? 'morgen' : `in ${d} Tagen`);
@@ -50,11 +51,11 @@ function AgendaRow({ it, onToggle }) {
       {can ? (
         <button className={`td-check ${it.done ? 'on' : ''}`} onClick={() => onToggle(it)}
           aria-label={it.done ? `${it.title} wieder öffnen` : `${it.title} erledigt`} title={it.done ? 'Wieder öffnen' : 'Erledigt'}>
-          {it.done && <Check size={12} strokeWidth={3} />}
+          <Check size={12} strokeWidth={3} />
         </button>
       ) : <span className="td-mark" style={it.color ? { background: it.color } : undefined} />}
       <Link to={it.url} className="td-row-main">
-        <span className="td-row-title">{it.title}</span>
+        <span className="td-row-title"><span className="strike">{it.title}</span></span>
         {it.sub && <small>{it.sub}</small>}
       </Link>
     </div>
@@ -226,7 +227,7 @@ export function WishlistWidget({ size }) {
         <>
           <div className="wlw-sum">
             <span><strong>{d.stats.open}</strong> {d.stats.open === 1 ? 'Wunsch' : 'Wünsche'}</span>
-            <span><strong>{money(d.stats.total)}</strong> zusammen</span>
+            <span><strong><Count>{money(d.stats.total)}</Count></strong> zusammen</span>
             {d.stats.reached > 0 && <span className="ok-text"><BellRing size={13} /> {d.stats.reached}× Wunschpreis</span>}
           </div>
           <div className="dash-list">

@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { TYPE_META } from './Related.jsx';
 import { moduleOn, urlOn } from '../modules.js';
 import { isAdmin } from '../access.js';
+import { useDialogExit } from './ui.jsx';
 
 const PAGES = [
   ['Dashboard', '/'], ['Planer', '/planner'], ['Planer: Monat', '/planner/month'], ['Aufgaben', '/planner/tasks'], ['Neue Aufgabe', '/planner?add=1'], ['Essen: Wochenplan', '/food'], ['Rezepte', '/food/recipes'], ['Rezept aus Link', '/food/recipes?import=1'], ['Einkaufsliste', '/food/list'], ['Wunschliste', '/wishlist'], ['Zeichnen', '/draw'], ['Wunsch aus Link', '/wishlist?add=1'], ['Proxmox', '/proxmox'], ['Dienste', '/services'], ['Fotos', '/photos'], ['Filme & Serien', '/media'], ['Spiele', '/games'], ['Steam-Bibliothek', '/games?import=1'], ['Finanzen', '/finance'], ['Ausgaben', '/finance/transactions'], ['Reisen', '/travel'], ['Tagebuch', '/journal'], ['Tagebuch: Heute', '/journal/today'], ['Serverschrank', '/rack'],
@@ -30,6 +31,8 @@ export default function CommandPalette({ onClose }) {
   const [active, setActive] = useState(0);
   const navigate = useNavigate();
   const listRef = useRef();
+  const bgRef = useRef(null);
+  useDialogExit(bgRef, '.cmdk');
 
   useEffect(() => {
     const term = q.trim();
@@ -82,7 +85,7 @@ export default function CommandPalette({ onClose }) {
 
   const term = q.trim();
   return (
-    <div className="cmdk-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={bgRef} className="cmdk-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="cmdk" role="dialog" aria-modal="true" aria-label="Suche">
         <div className="cmdk-input">
           <Search size={18} />

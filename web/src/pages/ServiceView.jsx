@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
 import { api } from '../api.js';
+import { PageSkeleton } from '../components/ui.jsx';
 
 export default function ServiceView() {
   const { id } = useParams();
@@ -20,7 +21,7 @@ export default function ServiceView() {
   }, [id]);
 
   if (error) return <div className="empty">{error}. <Link to="/services">Zurück</Link></div>;
-  if (!service) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!service) return <PageSkeleton />;
 
   // browsers block http pages inside an https page; the Android app allows it
   const mixed = window.location.protocol === 'https:' && service.url?.startsWith('http:') && !window.HomelabApp;

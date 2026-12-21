@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, CookingPot, ShoppingCart } from 'lucide-react';
 import { api } from '../api.js';
-import { toast, usePoll } from './ui.jsx';
+import { Skeleton, toast, usePoll } from './ui.jsx';
 import { CardHead } from './DashWidgets.jsx';
 import { addDays, todayIso } from '../planner.js';
 
@@ -30,7 +30,7 @@ export default function FoodWidget({ size }) {
         <div key={p.id} className={`fdw-row ${p.cooked ? 'done' : ''}`} onClick={() => (p.recipe_id ? navigate(`/food/recipes/${p.recipe_id}?servings=${p.servings}`) : navigate(`/food?date=${iso}`))} role="button" tabIndex={0}>
           {p.image ? <span className="fdw-img" style={{ backgroundImage: `url(${p.image})` }} /> : <span className="fdw-img ph"><CookingPot size={15} /></span>}
           <span className="fdw-text"><small>{MEAL[p.meal]}</small><b>{p.label}</b></span>
-          {iso === today && <button className={`pl-check sm ${p.cooked ? 'done' : ''}`} title="Gekocht" aria-label="Gekocht" onClick={(e) => { e.stopPropagation(); cooked(p); }}>{p.cooked && <Check size={10} strokeWidth={3.2} />}</button>}
+          {iso === today && <button className={`pl-check sm ${p.cooked ? 'done' : ''}`} title="Gekocht" aria-label="Gekocht" onClick={(e) => { e.stopPropagation(); cooked(p); }}><Check size={10} strokeWidth={3.2} /></button>}
         </div>
       ))}
       {!day(iso).length && <Link to={`/food${iso === today ? '' : `?date=${iso}`}`} className="plw-empty">Noch nichts geplant</Link>}
@@ -39,7 +39,7 @@ export default function FoodWidget({ size }) {
   return (
     <div className="card">
       <CardHead icon={CookingPot} title="Essen" to="/food" linkLabel="Wochenplan" />
-      {!d ? <div className="empty"><div className="spinner" style={{ margin: '0 auto' }} /></div> : d.error ? <div className="empty">{d.error}</div> : (
+      {!d ? <Skeleton className="pad" /> : d.error ? <div className="empty">{d.error}</div> : (
         <div className="card-body plw">
           <div className={`plw-cols ${wide ? 'wide' : ''}`}>
             {col(today, 'Heute')}

@@ -3,9 +3,10 @@ import { useSearchParams } from 'react-router-dom';
 import { CalendarClock, LayoutGrid, List, MapPin, Plus, Search, Settings2, ShieldAlert, Trash2, Wallet, Boxes } from 'lucide-react';
 import { api } from '../api.js';
 import { date, daysUntil, money } from '../format.js';
-import { Field, Modal, toast } from '../components/ui.jsx';
+import { Field, Modal, PageSkeleton, toast } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import InventoryBoardModal, { STANDARD_FIELDS, boardIcon } from '../components/InventoryBoardModal.jsx';
+import { Count, MotionList } from '../motion.jsx';
 
 // per-browser preferences; storage can be unavailable (private mode), so never rely on it
 const pref = {
@@ -228,7 +229,7 @@ export default function Inventory() {
     loadBoards();
   };
 
-  if (!boards) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!boards) return <PageSkeleton />;
   const ActiveIcon = boardIcon(board?.icon);
 
   return (
@@ -264,22 +265,22 @@ export default function Inventory() {
       <div className="inv-stats">
         <div className="card stat">
           <span className="stat-label"><ActiveIcon size={15} /> Einträge</span>
-          <span className="stat-value">{stats.count}</span>
+          <span className="stat-value"><Count>{stats.count}</Count></span>
           <span className="stat-sub">{board ? board.name : `in ${boards.length} Boards`}</span>
         </div>
         <div className="card stat">
           <span className="stat-label"><Wallet size={15} /> Gesamtwert</span>
-          <span className="stat-value">{money(stats.value)}</span>
+          <span className="stat-value"><Count>{money(stats.value)}</Count></span>
           <span className="stat-sub">Summe der Kaufpreise</span>
         </div>
         <div className="card stat">
           <span className="stat-label"><CalendarClock size={15} /> Garantie läuft bald ab</span>
-          <span className={`stat-value ${stats.soon ? 'warn-text' : ''}`}>{stats.soon}</span>
+          <span className={`stat-value ${stats.soon ? 'warn-text' : ''}`}><Count>{stats.soon}</Count></span>
           <span className="stat-sub">in den nächsten 30 Tagen</span>
         </div>
         <div className="card stat">
           <span className="stat-label"><ShieldAlert size={15} /> Garantie abgelaufen</span>
-          <span className="stat-value">{stats.expired}</span>
+          <span className="stat-value"><Count>{stats.expired}</Count></span>
           <span className="stat-sub">Einträge</span>
         </div>
       </div>
@@ -315,11 +316,11 @@ export default function Inventory() {
           {!inBoard.length && <button className="btn primary" style={{ marginTop: 12 }} onClick={() => openItem()}><Plus size={16} /> Ersten Eintrag anlegen</button>}
         </div>
       ) : view === 'grid' ? (
-        <div className="inv-grid">
+        <MotionList className="inv-grid">
           {visible.map((i) => (
             <ItemCard key={i.id} item={i} board={boardById.get(i.board_id)} showBoard={!board} onOpen={() => openItem(i)} />
           ))}
-        </div>
+        </MotionList>
       ) : (
         <ItemTable items={visible} boardOf={(r) => boardById.get(r.board_id)} showBoard={!board} onOpen={openItem} />
       )}

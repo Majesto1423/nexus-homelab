@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowLeft, Bell, BellOff, CheckCircle2, CircleHelp, Penc
 import { canEdit } from '../access.js';
 import { wakeDevice } from '../components/NetTools.jsx';
 import { api } from '../api.js';
-import { toast, usePoll } from '../components/ui.jsx';
+import { PageSkeleton, toast, usePoll } from '../components/ui.jsx';
 import MetricChart, { SERIES_COLORS as C } from '../components/MetricChart.jsx';
 import PrinterPanel from '../components/PrinterPanel.jsx';
 import Related from '../components/Related.jsx';
@@ -129,7 +129,7 @@ export default function NetworkDevice() {
   usePoll(loadStats, 60000, [id, range]);
 
   if (error && !d) return <div className="empty">{error}. <Link to="/network">Zurück zum Netzwerk</Link></div>;
-  if (!d) return <div className="center-screen"><div className="spinner" /></div>;
+  if (!d) return <PageSkeleton />;
 
   const Icon = KIND_ICONS[d.kind] || CircleHelp;
   const state = stateOf(d);

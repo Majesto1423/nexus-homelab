@@ -391,7 +391,7 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
   });
   useEffect(() => {
     if (!selected.size) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg')) clear(); };
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg:not(.is-leaving)')) clear(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [selected.size]);

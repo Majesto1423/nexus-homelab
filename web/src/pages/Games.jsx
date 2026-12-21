@@ -4,7 +4,7 @@ import {
   BarChart3, Clock, ExternalLink, Gamepad2, Library, Plus, RefreshCw, Search, Star, Trash2, Trophy,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, toast } from '../components/ui.jsx';
+import { Modal, PageSkeleton, toast } from '../components/ui.jsx';
 import { stars } from '../components/RatingPicker.jsx';
 import { GAME_STATUS as STATUS, ago, hours, hoursNum, scoreTone } from '../games.js';
 import { todayIso } from '../planner.js';
@@ -609,7 +609,7 @@ export default function Games() {
         sorts={SORTS} sort={sort} setSort={setSort} showSort={!term} />
 
       {error && <div className="error-box">{error}</div>}
-      {!data && !error && <div className="page-loading"><div className="spinner" /></div>}
+      {!data && !error && <PageSkeleton />}
 
       {data && !igdb && (
         <div className="card mv-setup">

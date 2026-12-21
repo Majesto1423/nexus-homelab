@@ -10,11 +10,12 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { canEdit } from '../access.js';
-import { Modal, toast, usePoll } from './ui.jsx';
+import { Modal, Skeleton, toast, usePoll } from './ui.jsx';
 import { PingTool } from './NetDevices.jsx';
 import { bits } from './NetMonitor.jsx';
 import { bytes, date, money, pct, pctText, relative } from '../format.js';
 import { Bar } from './ui.jsx';
+import { Count } from '../motion.jsx';
 import { img, epLabel } from '../media.js';
 import { ago, hours } from '../games.js';
 
@@ -96,7 +97,7 @@ export function CardHead({ icon: Icon, title, to, linkLabel, children }) {
 }
 
 function Loading() {
-  return <div className="empty"><div className="spinner" style={{ margin: '0 auto' }} /></div>;
+  return <Skeleton className="pad" />;
 }
 
 // ---------- 1. Service uptime ----------
@@ -923,7 +924,7 @@ export function InventoryValueWidget() {
       ) : (
         <div className="card-body stack">
           <div className="invv-total">
-            <strong>{money(total)}</strong>
+            <strong><Count>{money(total)}</Count></strong>
             <small>{count} {count === 1 ? 'Eintrag' : 'Einträge'} · nach Kaufpreis</small>
           </div>
           <div className="stack" style={{ gap: 10 }}>
@@ -1078,7 +1079,7 @@ export function FinanceWidget({ size }) {
         <div className={`card-body fin-w ${wide ? 'wide' : ''}`}>
           <div className="stack">
             <div className="invv-total">
-              <strong>{eur(f.month.expense)}</strong>
+              <strong><Count>{eur(f.month.expense)}</Count></strong>
               <small>Ausgaben im {monthName} · {f.month.count} {f.month.count === 1 ? 'Eintrag' : 'Einträge'}{prev && !hidden ? ` · Vormonat ${money(prev.expense)}` : ''}</small>
             </div>
             {f.categories.length > 0 && (
