@@ -177,7 +177,6 @@ export function SaveState({ state }) {
   return <small className={`save-state ${state}`} role="status">{state === 'error' ? 'nicht gespeichert' : 'speichert …'}</small>;
 }
 
-// loading failed: says so and offers another try, instead of looking empty or loading forever
 /**
  * The same text was changed on another device in the meantime (state "conflict" of useAutosave): nothing is saved until
  * one of the two versions is chosen. children(other) shows the other one.
@@ -205,6 +204,7 @@ export function Conflict({ saving, what, children }) {
   );
 }
 
+// loading failed: says so and offers another try, instead of looking empty or loading forever
 export function LoadError({ error, onRetry, children }) {
   const final = [403, 404].includes(error?.status); // no right to see it, or it is gone: trying again does not help
   return (
