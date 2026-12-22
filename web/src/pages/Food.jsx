@@ -718,7 +718,7 @@ function RecipeEditor({ id, reload }) {
       <div className="fd-editor-grid">
         <div className="card fd-form fd-pad">
           <label className="field"><span>Titel</span><input value={r.title} onChange={(e) => set({ title: e.target.value })} autoFocus={!id} /></label>
-          <div className="field"><span>Foto</span><ImagePicker value={r.image} onChange={(image) => set({ image })} /></div>
+          <div className="field"><span>Foto</span><ImagePicker value={r.image} onChange={(image) => set({ image })} query={r.title} /></div>
           <div className="fd-3">
             <label className="field"><span>Portionen</span><input type="number" min={0.5} step={0.5} value={r.servings ?? 1} onChange={(e) => set({ servings: e.target.value })} /></label>
             <label className="field"><span>Zubereitung (Min)</span><input type="number" min={0} value={r.prep_min ?? ''} onChange={(e) => set({ prep_min: e.target.value })} /></label>

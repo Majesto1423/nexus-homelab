@@ -6,7 +6,8 @@ const isUrl = (t) => /^https?:\/\/\S+$/i.test(String(t || '').trim());
 
 // Image for a record: upload, paste (Ctrl+V), drag & drop from another tab or copy from a URL.
 // The server keeps its own copy, so the picture stays even if the source disappears.
-export default function ImagePicker({ value, onChange, query }) {
+// query: what the web is searched for; leave it out where a picture is not searched by a name. ask: what to fill in for it.
+export default function ImagePicker({ value, onChange, query, ask = 'einen Titel' }) {
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -83,9 +84,11 @@ export default function ImagePicker({ value, onChange, query }) {
           <button type="button" className="btn" onClick={() => fileRef.current?.click()} disabled={busy}><Upload size={14} /> Datei</button>
           {value && <button type="button" className="btn danger" onClick={() => onChange('')} disabled={busy}><Trash2 size={14} /> Entfernen</button>}
         </div>
-        <span className="hint">
-          {search ? 'Öffnet die Bildsuche mit Hersteller und Modell. Bild von dort hierher ziehen oder per Rechtsklick „Bildadresse kopieren“ und oben einfügen.' : 'Trage zuerst eine Bezeichnung oder ein Modell ein, um im Web zu suchen.'}
-        </span>
+        {query !== undefined && (
+          <span className="hint">
+            {search ? '„Im Web suchen“ öffnet die Bildsuche. Bild von dort hierher ziehen oder per Rechtsklick „Bildadresse kopieren“ und oben einfügen.' : `Trage zuerst ${ask} ein, um im Web zu suchen.`}
+          </span>
+        )}
         {error && <div className="error-box" style={{ fontSize: 13 }}>{error}</div>}
       </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { fromFile(e.target.files[0]); e.target.value = ''; }} />

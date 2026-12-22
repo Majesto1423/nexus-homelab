@@ -48,7 +48,7 @@ function itemFields(board, boards, values) {
     notes: { key: 'notes', label: 'Notizen', type: 'textarea', full: true },
     image: {
       key: 'image', label: 'Bild', full: true, component: ImagePicker,
-      props: { query: [values.manufacturer, values.model].filter(Boolean).join(' ') || values.name },
+      props: { query: [values.manufacturer, values.model].filter(Boolean).join(' ') || values.name || '', ask: 'eine Bezeichnung oder ein Modell' },
     },
   };
   return [
