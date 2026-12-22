@@ -189,8 +189,8 @@ export function buildCustomCss(c, designId = getDesign()) {
   if (c.round != null) { shared.round = c.round; shared.radius = 'calc(10px * var(--round))'; }
   if (ROUND_PILL[c.pill]) shared.pill = ROUND_PILL[c.pill];
   if (FONTS[c.font]) shared.font = FONTS[c.font];
-  if (c.display === 'condensed') shared['font-display'] = "'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif";
-  if (c.display === 'same') shared['font-display'] = 'var(--font)';
+  if (c.display === 'condensed') { shared['font-display'] = "'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif"; shared['figure-fit'] = '20cqi'; }
+  if (c.display === 'same') { shared['font-display'] = 'var(--font)'; shared['figure-fit'] = '15cqi'; }
   if (SIZES[c.size] && c.size !== 'normal') shared.fs = SIZES[c.size];
   const R = ':root:root';
   const css = [

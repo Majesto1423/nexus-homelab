@@ -106,6 +106,7 @@
 /* Nexus Blau – the previous standard look (blue, rounded, system font) */
 :root[data-design='blau'] {
   --font-display: var(--font);
+  --figure-fit: 15cqi;
   --bg: #f4f6fa;
   --surface: #ffffff;
   --surface-2: #f0f2f7;
@@ -515,6 +516,7 @@
   --pill: 3px;
   --font: 'B612', system-ui, sans-serif;
   --font-display: 'B612', system-ui, sans-serif;
+  --figure-fit: 15cqi;
   --mono: 'B612 Mono', ui-monospace, Menlo, Consolas, monospace;
   --bg: #d5dce0;
   --surface: #f3f5f6;
@@ -2488,8 +2490,8 @@ a.set-tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px;
   .fin-stats-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fin-stats-3 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
-@media (max-width: 520px) { .inv-stats .stat-value { font-size: calc(19px * var(--fs, 1)); } .fin-month strong { min-width: 0; } }
-.fin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 16px; }
+@media (max-width: 520px) { .fin-month strong { min-width: 0; } }
+.fin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(360px, 40%)), 1fr)); gap: 16px; } /* two columns at most */
 .fin-grid > * { min-width: 0; }
 .fin-span { grid-column: 1 / -1; }
 .fin-grid .chart-box { height: 240px; }
@@ -4957,7 +4959,9 @@ a.dash-health:hover { filter: brightness(.97); }
 .page-head h1 { font-size: calc(26px * var(--fs, 1)); }
 .dash-hello h1 { font-size: calc(30px * var(--fs, 1)); }
 .stat-value, .kpi-value { font-size: calc(30px * var(--fs, 1)); }
-.inv-stats .stat-value { font-size: calc(28px * var(--fs, 1)); }
+/* room for "12.345,67 €" also on a phone; --figure-fit is smaller where figures are set in a wide font */
+.inv-stats > .card { container-type: inline-size; }
+.inv-stats .stat-value { font-size: min(calc(28px * var(--fs, 1)), var(--figure-fit, 20cqi)); }
 
 /* Key figures sit in one ruled strip instead of a row of floating cards. */
 .kpis, .inv-stats {
