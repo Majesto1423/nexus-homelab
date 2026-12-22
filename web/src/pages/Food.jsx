@@ -40,6 +40,8 @@ const useMobile = () => {
   return m;
 };
 
+const zutaten = (n) => `${n} ${n === 1 ? 'Zutat' : 'Zutaten'}`;
+
 // placeholder for recipes without a photo: a warm gradient with the first letter
 const HUES = [18, 32, 142, 199, 262, 340, 48, 170];
 function Thumb({ recipe, className = '' }) {
@@ -179,7 +181,7 @@ function ShoppingPreview({ from, to, lists, onClose, onDone }) {
   const add = once(async () => {
     try {
       await api.post(`/api/food/lists/${listId}/items`, { items: chosen.map((i) => ({ name: i.name, amount: i.amount, unit: i.unit, section: i.section, recipe_id: i.recipe_id })) });
-      toast(`${chosen.length} Zutaten auf der Einkaufsliste`);
+      toast(`${zutaten(chosen.length)} auf der Einkaufsliste`);
       onDone(); onClose();
     } catch (e) { toast(e.message, true); }
   });
@@ -329,7 +331,7 @@ function PlanView({ anchor, recipes, meta, reloadMeta, mobile }) {
               <div className="fd-need"><span>schon auf der Liste</span><b>{need.filter((i) => i.on_list).length}</b></div>
               <div className="fd-need"><span>Haben wir immer (Salz, Öl …)</span><b>{need.filter((i) => i.staple).length}</b></div>
               <button className="btn primary" style={{ width: '100%', marginTop: 10 }} disabled={!need.length} onClick={() => setPreview(true)}>
-                <ShoppingCart size={15} /> {toBuy ? `${toBuy} Zutaten auf die Liste` : 'Zutaten ansehen'}
+                <ShoppingCart size={15} /> {toBuy ? `${zutaten(toBuy)} auf die Liste` : 'Zutaten ansehen'}
               </button>
             </>
           )}
@@ -421,7 +423,7 @@ function RecipesView({ recipes, meta, reload }) {
             {r.favorite && <Heart size={16} className="fd-tile-fav" />}
             <div className="fd-tile-body">
               <b>{r.title}</b>
-              <small>{[minutes((r.prep_min || 0) + (r.cook_min || 0)), r.cook_count ? `${r.cook_count}× gekocht` : null].filter(Boolean).join(' · ') || `${r.ingredients} Zutaten`}</small>
+              <small>{[minutes((r.prep_min || 0) + (r.cook_min || 0)), r.cook_count ? `${r.cook_count}× gekocht` : null].filter(Boolean).join(' · ') || zutaten(r.ingredients)}</small>
             </div>
           </Link>
         ))}
@@ -484,7 +486,7 @@ function RecipeDetail({ id, reload, lists }) {
     if (!listId) return;
     try {
       await api.post(`/api/food/lists/${listId}/items`, { items: r.ingredients.map((i) => ({ name: i.name, amount: scaled(i), unit: i.unit, recipe_id: r.id })) });
-      toast(`${r.ingredients.length} Zutaten auf der Einkaufsliste`);
+      toast(`${zutaten(r.ingredients.length)} auf der Einkaufsliste`);
       reload();
     } catch (e) { toast(e.message, true); }
   });
