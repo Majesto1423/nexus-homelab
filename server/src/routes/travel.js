@@ -931,7 +931,7 @@ async function expenseValues(body, trip) {
     category: EXPENSE_CATS.includes(body.category) ? body.category : 'other',
     amount,
     currency,
-    rate: Math.round(rate * 1e6) / 1e6,
+    rate: Number(rate.toPrecision(8)), // not a number of decimals: one dong is 0,0000365 €
     eur: optAmount(amount * rate, 'Betrag in Euro'),
   };
 }

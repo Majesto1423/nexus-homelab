@@ -2159,6 +2159,7 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [localCur, setLocalCur] = useState(trip.currency);
   const set = (k, val) => setV((s) => ({ ...s, [k]: val }));
+  const setCur = (c) => setV((s) => ({ ...s, currency: c, rate: c === s.currency ? s.rate : '' })); // a rate belongs to its currency
 
   // the currency of the country is only known once the tips found the country
   useEffect(() => {
@@ -2212,12 +2213,12 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
       <form onSubmit={save}>
         <div className="tr-exp-amount">
           <input className="tr-exp-input" inputMode="decimal" autoFocus={!v.id} placeholder="0,00" value={v.amount} onChange={(e) => set('amount', e.target.value)} aria-label="Betrag" />
-          <input className="tr-exp-cur" value={v.currency} list="tr-exp-curs" maxLength={3} onChange={(e) => set('currency', e.target.value.toUpperCase())} aria-label="Währung" />
+          <input className="tr-exp-cur" value={v.currency} list="tr-exp-curs" maxLength={3} onChange={(e) => setCur(e.target.value.toUpperCase())} aria-label="Währung" />
           <datalist id="tr-exp-curs">{curOptions.map((c) => <option key={c} value={c} />)}</datalist>
         </div>
         {localCur && localCur !== 'EUR' && (
           <div className="tr-exp-quick">
-            {[...new Set(['EUR', localCur])].map((c) => <button type="button" key={c} className={`tr-chip ${cur === c ? 'move' : ''}`} onClick={() => set('currency', c)}>{c}</button>)}
+            {[...new Set(['EUR', localCur])].map((c) => <button type="button" key={c} className={`tr-chip ${cur === c ? 'move' : ''}`} onClick={() => setCur(c)}>{c}</button>)}
           </div>
         )}
         {cur !== 'EUR' && (
@@ -2225,7 +2226,7 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
             {eur != null ? <strong>= {money(eur)}</strong> : <span className="faint">{rateErr || (auto ? '' : 'Kurs wird geladen …')}</span>}
             <label>
               <span>1 {cur} =</span>
-              <input inputMode="decimal" value={v.rate} placeholder={auto ? fmtNum(auto.rate, 4) : ''} onChange={(e) => set('rate', e.target.value)} aria-label="Wechselkurs" />
+              <input inputMode="decimal" value={v.rate} placeholder={auto ? auto.rate.toLocaleString('de-DE', { maximumSignificantDigits: 5 }) : ''} onChange={(e) => set('rate', e.target.value)} aria-label="Wechselkurs" />
               <span>€</span>
             </label>
             <small>{v.rate ? 'eigener Kurs (z. B. von der Kartenabrechnung)' : auto ? `Kurs ${auto.source} vom ${shortDate(auto.date)}` : ''}</small>

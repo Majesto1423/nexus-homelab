@@ -52,6 +52,7 @@ test('every module stores the amount that was typed', async () => {
   assert.equal((await ok(admin.post(`/api/travel/trips/${trip.id}/expenses`, { title: 'Hotel', date: '2027-05-01', currency: 'EUR', amount: '1.234,56' }))).eur, 1234.56);
   const foreign = await ok(admin.post(`/api/travel/trips/${trip.id}/expenses`, { title: 'Pho', date: '2027-05-01', currency: 'VND', amount: '25.000.000', rate: '0,0000365' }));
   assert.deepEqual([foreign.amount, foreign.eur], [25000000, 912.5]);
+  assert.equal((await ok(admin.put(`/api/travel/expenses/${foreign.id}`, foreign))).eur, 912.5, 'saving again changes nothing');
   assert.equal((await ok(admin.post(`/api/travel/trips/${trip.id}/expenses`, { title: 'Bus', date: '2027-05-01', currency: 'GBP', amount: '10', rate: '1.085' }))).eur, 10.85, 'a rate is no amount');
   const [board] = await ok(admin.get('/api/inventory-boards'));
   assert.equal((await ok(admin.post('/api/inventory', { name: 'Kamera', board_id: board.id, price: '1.299,00' }))).price, 1299);
