@@ -44,7 +44,7 @@ export default function ProxmoxConsole({ guest }) {
 
   useEffect(() => () => disconnect(), []);
 
-  const fullscreen = () => screen.current?.parentElement?.requestFullscreen?.().catch(() => {});
+  const fullscreen = () => screen.current?.parentElement?.requestFullscreen().catch(() => {});
 
   return (
     <div className="card console-card">
@@ -57,7 +57,8 @@ export default function ProxmoxConsole({ guest }) {
         {state === 'connected' ? (
           <>
             <button className="btn sm" onClick={() => rfb.current?.sendCtrlAltDel()} title="Strg+Alt+Entf senden"><Keyboard size={14} /> Strg+Alt+Entf</button>
-            <button className="btn sm icon" onClick={fullscreen} title="Vollbild" aria-label="Vollbild"><Expand size={14} /></button>
+            {/* the iPhone has no full screen for pages */}
+            {document.fullscreenEnabled && <button className="btn sm icon" onClick={fullscreen} title="Vollbild" aria-label="Vollbild"><Expand size={14} /></button>}
             <button className="btn sm" onClick={() => { disconnect(); setState('idle'); }}><Plug size={14} /> Trennen</button>
           </>
         ) : (
