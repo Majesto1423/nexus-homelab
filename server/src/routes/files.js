@@ -85,7 +85,10 @@ const fileUpload = multer({
     filename(req, file, cb) {
       try {
         const dir = runAs(req.user, () => pathOf(req.query.path));
-        cb(null, uniqueName(dir, runAs(req.user, () => reserved(dir, cleanName(path.basename(utf8Name(file.originalname)))))));
+        const name = uniqueName(dir, runAs(req.user, () => reserved(dir, cleanName(path.basename(utf8Name(file.originalname))))));
+        // take the name at once: the next file of this upload may be called the same and arrives before this one is written
+        if (!file.stream.destroyed) fs.closeSync(fs.openSync(path.join(dir, name), 'wx'));
+        cb(null, name);
       } catch (e) {
         cb(e);
       }
