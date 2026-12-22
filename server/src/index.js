@@ -34,6 +34,7 @@ import { attachConsole } from './console.js';
 import { modulesRouter, stopJobs } from './modules.js';
 import { health, markStopping } from './health.js';
 import { updatesRouter, startUpdates } from './updates.js';
+import { onError } from './errors.js';
 import { proxyList } from './util.js';
 
 // a background job that forgets a .catch() should be logged, not take the whole portal down
@@ -133,17 +134,14 @@ if (fs.existsSync(publicDir)) {
   }));
   // a chunk from an older build must fail as such, not come back as the HTML page
   app.use('/assets', (req, res) => res.status(404).end());
-  app.get('*', (req, res) => res.sendFile(indexFile, { headers: { 'Cache-Control': 'no-cache', 'Content-Security-Policy': csp(req.headers.host) } }));
+  // use() and not get('*'): that one would refuse an address with a broken % sequence before the app can show its page
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    res.sendFile(indexFile, { headers: { 'Cache-Control': 'no-cache', 'Content-Security-Policy': csp(req.headers.host) } });
+  });
 }
 
-// eslint-disable-next-line no-unused-vars
-app.use((err, req, res, next) => {
-  const status = err.status || (err.code === 'LIMIT_FILE_SIZE' ? 413 : err.name === 'MulterError' ? 400 : 500);
-  if (status >= 500) console.error(err);
-  // a stream (file, image proxy) that fails after it started can't get a JSON answer any more; Express closes it
-  if (res.headersSent) return next(err);
-  res.status(status).json({ error: err.message || 'Serverfehler', code: err.code });
-});
+app.use(onError);
 
 const port = Number(process.env.PORT) || 3000;
 const server = app.listen(port, '0.0.0.0', () => {

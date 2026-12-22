@@ -9,7 +9,7 @@ import { isConfigured, overview } from './proxmox.js';
 import { startNetMonitor } from './netmon.js';
 import { startHealthMonitor } from './pvehealth.js';
 import { netHousekeeping } from './nethistory.js';
-import { HttpError, logLine } from './util.js';
+import { HttpError, logLine, networkError } from './util.js';
 import { sessionsEnded } from './access.js';
 import { inMaintenance } from './maintenance.js';
 import { nodeInMaintenance, serviceNodeWindow } from './pvemaint.js';
@@ -112,22 +112,6 @@ function certExpiry(url) {
   });
 }
 
-const ERROR_TEXT = {
-  ECONNREFUSED: 'Verbindung abgelehnt',
-  ECONNRESET: 'Verbindung zurückgesetzt',
-  ETIMEDOUT: 'Zeitüberschreitung',
-  UND_ERR_CONNECT_TIMEOUT: 'Zeitüberschreitung beim Verbinden',
-  UND_ERR_HEADERS_TIMEOUT: 'Keine Antwort (Zeitüberschreitung)',
-  UND_ERR_BODY_TIMEOUT: 'Antwort unvollständig (Zeitüberschreitung)',
-  UND_ERR_SOCKET: 'Verbindung unterbrochen',
-  ENOTFOUND: 'Hostname nicht gefunden',
-  EAI_AGAIN: 'DNS-Auflösung fehlgeschlagen',
-  EHOSTUNREACH: 'Host nicht erreichbar',
-  ENETUNREACH: 'Netz nicht erreichbar',
-  EPROTO: 'TLS-Fehler',
-  ERR_INVALID_URL: 'Ungültige URL',
-};
-
 function checkTcp(host, port) {
   return new Promise((resolve, reject) => {
     const t0 = Date.now();
@@ -171,7 +155,7 @@ export function pingHost(host, count = 4) {
     const timer = setTimeout(() => proc.kill(), (n * 0.5 + 5) * 1000);
     proc.stdout.on('data', (d) => { out += d; });
     proc.stderr.on('data', (d) => { err += d; });
-    proc.on('error', (e) => { clearTimeout(timer); reject(new Error(`ping nicht verfügbar: ${e.message}`)); });
+    proc.on('error', (e) => { clearTimeout(timer); reject(new HttpError(500, `ping nicht verfügbar: ${e.message}`)); });
     proc.on('close', () => {
       clearTimeout(timer);
       if (/unknown host|not known|failure in name resolution|bad address/i.test(err)) {
@@ -225,8 +209,7 @@ export async function checkService(s) {
     latency = await pending;
   } catch (e) {
     ok = false;
-    const code = e.cause?.code || e.code;
-    error = ERROR_TEXT[code] || e.message || code || String(e);
+    error = networkError(e);
   }
   const now = Date.now();
   db.prepare('INSERT INTO service_checks (service_id, ts, ok, latency) VALUES (?, ?, ?, ?)').run(s.id, now, ok ? 1 : 0, latency);

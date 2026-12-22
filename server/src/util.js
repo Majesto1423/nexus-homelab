@@ -27,6 +27,26 @@ export const trimSlashes = (v) => {
   while (end > 0 && s[end - 1] === '/') end--;
   return s.slice(0, end);
 };
+// why another machine could not be reached, in words
+const NETWORK_ERRORS = {
+  ECONNREFUSED: 'Verbindung abgelehnt',
+  ECONNRESET: 'Verbindung zurückgesetzt',
+  ETIMEDOUT: 'Zeitüberschreitung',
+  UND_ERR_CONNECT_TIMEOUT: 'Zeitüberschreitung beim Verbinden',
+  UND_ERR_HEADERS_TIMEOUT: 'Keine Antwort (Zeitüberschreitung)',
+  UND_ERR_BODY_TIMEOUT: 'Antwort unvollständig (Zeitüberschreitung)',
+  UND_ERR_SOCKET: 'Verbindung unterbrochen',
+  ENOTFOUND: 'Hostname nicht gefunden',
+  EAI_AGAIN: 'DNS-Auflösung fehlgeschlagen',
+  EHOSTUNREACH: 'Host nicht erreichbar',
+  ENETUNREACH: 'Netz nicht erreichbar',
+  EPROTO: 'TLS-Fehler',
+  ERR_INVALID_URL: 'Ungültige URL',
+};
+export const networkError = (e) => {
+  const code = e.cause?.code || e.code;
+  return NETWORK_ERRORS[code] || e.message || code || String(e);
+};
 // one line in the container log: a value with line breaks could fake further entries
 export const logLine = (v) => String(v).replace(/[\r\n]+/g, ' ');
 // addresses of reverse proxies from the environment (TRUST_PROXY, TRUSTED_PROXIES) for Express: separated by spaces like in

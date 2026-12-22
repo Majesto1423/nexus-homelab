@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import zlib from 'node:zlib';
 import Database from 'better-sqlite3';
 import { db, getSetting, personalAlert, personalSchema, DATA_DIR, ALERT_DEFAULTS } from './db.js';
-import { HttpError } from './util.js';
+import { HttpError, networkError } from './util.js';
 import { sendMail } from './mailer.js';
 import { sendNtfy } from './ntfy.js';
 import { moduleJob } from './modules.js';
@@ -140,7 +140,7 @@ export function refreshImdb(force = false) {
     imdbJob = downloadRatings(force)
       .then(() => metaSet('error', null))
       .catch((e) => {
-        metaSet('error', e.cause?.code || e.message);
+        metaSet('error', networkError(e));
         console.error('IMDb-Bewertungen:', e.message);
       })
       .finally(() => {
