@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { db, getSetting, personalAlert, personalSchema, perUser, DATA_DIR, ALERT_DEFAULTS } from './db.js';
-import { HttpError, isoDay, trimSlashes } from './util.js';
+import { HttpError, isDate, isoDay, trimSlashes } from './util.js';
 import { decodeEntities, stripTags } from './html.js';
 import { sendMail } from './mailer.js';
 import { sendNtfy } from './ntfy.js';
@@ -629,9 +629,8 @@ async function addFromSteam(appid, status, now = Date.now(), prefetched) {
 
 const validDay = (v) => {
   if (v === null || v === '') return null;
-  const s = String(v);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) throw new HttpError(400, 'Ungültiges Datum');
-  return s;
+  if (!isDate(v)) throw new HttpError(400, 'Ungültiges Datum');
+  return v;
 };
 
 export function update(id, body) {

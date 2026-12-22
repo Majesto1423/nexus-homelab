@@ -4,6 +4,8 @@ export const pad = (n) => String(n).padStart(2, '0');
 export const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const todayIso = () => isoOf(new Date());
 export const parseIso = (iso) => new Date(`${iso}T00:00:00`);
+// a day that exists; February 31st would become March 3rd
+export const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && isoOf(parseIso(v)) === v;
 export const addDays = (iso, n) => { const d = parseIso(iso); d.setDate(d.getDate() + n); return isoOf(d); };
 export const diffDays = (a, b) => Math.round((parseIso(b) - parseIso(a)) / 86400000);
 export const weekdayOf = (iso) => parseIso(iso).getDay();
@@ -89,9 +91,8 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
   const out = { title: '', date: null, time: null, endTime: null, repeat: null, priority: 0, listId: null, remind: null, location: null, chips: [] };
   const take = (re, fn) => {
     const m = s.match(re);
-    if (!m) return false;
+    if (!m || fn(m) === false) return false; // false: not meant that way, the words stay in the title
     s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length);
-    fn(m);
     return true;
   };
 
@@ -105,7 +106,8 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
   take(/\s#(\S+)/, (m) => {
     const key = norm(m[1]);
     const hit = lists.find((l) => norm(l.name) === key) || lists.find((l) => norm(l.name).startsWith(key));
-    if (hit) out.listId = hit.id; else s += ` #${m[1]}`;
+    if (!hit) return false;
+    out.listId = hit.id;
   });
   take(/\s(!{1,3})(?=\s)/, (m) => { out.priority = m[1].length; });
 
@@ -141,13 +143,12 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
     || take(/\s(übermorgen)(?=\s)/i, () => { out.date = addDays(today, 2); })
     || take(/\s(morgen)(?=\s)/i, () => { out.date = addDays(today, 1); })
     || take(/\s(?:am\s+)?(\d{1,2})\.(\d{1,2})\.(\d{2,4})?(?=\s)/, (m) => {
-      const day = Number(m[1]); const month = Number(m[2]);
-      let year = m[3] ? Number(m[3]) : Number(today.slice(0, 4));
-      if (year < 100) year += 2000;
-      let iso = `${year}-${pad(month)}-${pad(day)}`;
-      // "12.1." in November means next January
-      if (!m[3] && iso < today) iso = `${year + 1}-${pad(month)}-${pad(day)}`;
-      if (!Number.isNaN(parseIso(iso).getTime()) && month >= 1 && month <= 12 && day >= 1 && day <= 31) out.date = iso;
+      const inYear = (y) => `${y < 100 ? y + 2000 : y}-${pad(Number(m[2]))}-${pad(Number(m[1]))}`;
+      const year = Number(today.slice(0, 4));
+      // without a year the next one that has this day: "12.1." in November means January, "29.2." the next leap year
+      const day = m[3] ? inYear(Number(m[3])) : [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => inYear(year + n)).find((d) => d >= today && isDay(d));
+      if (!isDay(day)) return false;
+      out.date = day;
     })
     || take(/\sin\s+(\d+|einem|einer|zwei|drei)\s+(tage?n?|wochen?|monate?n?)(?=\s)/i, (m) => {
       const n = { einem: 1, einer: 1, zwei: 2, drei: 3 }[m[1].toLowerCase()] || Number(m[1]);

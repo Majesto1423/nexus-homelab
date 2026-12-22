@@ -3,7 +3,7 @@ import { db, getSetting, setSetting, ALERT_DEFAULTS, personalAlert, personalSche
 import { mayWrite } from '../access.js';
 import { sendNtfy } from '../ntfy.js';
 import { sendMail, testMessage } from '../mailer.js';
-import { HttpError, DATE_RE, isoDay, optAmount, text } from '../util.js';
+import { HttpError, isDate, isoDay, optAmount, text } from '../util.js';
 import { moduleJob } from '../modules.js';
 
 // Finanzen: a plain expense book. Every row is money spent, with a category; no accounts, no income.
@@ -58,7 +58,7 @@ function amountOf(v) {
 }
 
 function dateOf(v) {
-  if (!DATE_RE.test(String(v || '')) || Number.isNaN(Date.parse(v))) throw new HttpError(400, 'Datum fehlt oder ist ungültig');
+  if (!isDate(v)) throw new HttpError(400, 'Datum fehlt oder ist ungültig');
   return v;
 }
 
@@ -84,8 +84,8 @@ function txValues(body) {
 financeRouter.get('/finance/transactions', (req, res) => {
   const where = [];
   const args = {};
-  if (DATE_RE.test(req.query.from || '')) { where.push('date >= @from'); args.from = req.query.from; }
-  if (DATE_RE.test(req.query.to || '')) { where.push('date <= @to'); args.to = req.query.to; }
+  if (isDate(req.query.from)) { where.push('date >= @from'); args.from = req.query.from; }
+  if (isDate(req.query.to)) { where.push('date <= @to'); args.to = req.query.to; }
   res.json(db.prepare(`SELECT * FROM fin_transactions ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY date DESC, id DESC`).all(args));
 });
 

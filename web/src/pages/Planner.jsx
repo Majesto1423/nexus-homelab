@@ -8,7 +8,7 @@ import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, toast, useLoad } from '../components/ui.jsx';
 import {
-  PRIORITIES, REMIND_OPTIONS, WD_LONG, WD_SHORT, addDays, addMonthsIso, diffDays, fmtDay, isoWeek, monthStart, parseIso, parseQuick,
+  PRIORITIES, REMIND_OPTIONS, WD_LONG, WD_SHORT, addDays, addMonthsIso, diffDays, fmtDay, isDay, isoWeek, monthStart, parseIso, parseQuick,
   relDay, remindLabel, repeatLabel, todayIso, weekStart, weekdayOf,
 } from '../planner.js';
 import { MotionList, Unfold } from '../motion.jsx';
@@ -730,7 +730,7 @@ export default function Planner() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const mobile = useMobile();
-  const anchor = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : todayIso();
+  const anchor = isDay(params.get('date')) ? params.get('date') : todayIso();
   const [sel, setSel] = useState(() => { try { const v = localStorage.getItem('pl-list'); return v && /^\d+$/.test(v) ? Number(v) : v || 'open'; } catch { return 'open'; } });
   const [listEdit, setListEdit] = useState(null);
   const [newEvent, setNewEvent] = useState(null);

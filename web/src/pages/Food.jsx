@@ -11,7 +11,7 @@ import ImagePicker from '../components/ImagePicker.jsx';
 import RatingPicker from '../components/RatingPicker.jsx';
 import { amountInput, parseAmount } from '../format.js';
 import { moduleOn } from '../modules.js';
-import { WD_SHORT, WD_LONG, addDays, fmtDay, isoWeek, relDay, todayIso, weekStart, weekdayOf } from '../planner.js';
+import { WD_SHORT, WD_LONG, addDays, fmtDay, isDay, isoWeek, relDay, todayIso, weekStart, weekdayOf } from '../planner.js';
 import { MotionList } from '../motion.jsx';
 
 // Essen: weekly meal plan (grid like the Planer), recipes with import and cooking mode, shopping list
@@ -984,7 +984,7 @@ export default function Food() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const mobile = useMobile();
-  const anchor = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : todayIso();
+  const anchor = isDay(params.get('date')) ? params.get('date') : todayIso();
   const { data: meta, error, reload: reloadMeta } = useLoad('meta', (signal) => api.get('/api/food/meta', signal));
   const { data: recipes, error: noRecipes, reload: reloadRecipes } = useLoad('recipes', (signal) => api.get('/api/food/recipes', signal));
   const reload = useCallback(() => { reloadMeta(); reloadRecipes(); }, [reloadMeta, reloadRecipes]);

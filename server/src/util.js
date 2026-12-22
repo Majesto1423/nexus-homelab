@@ -17,9 +17,14 @@ export function toDb(value) {
 }
 
 // shared input helpers for the route modules
-export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-// only a string: ?from=a&from=b arrives as an array, and String(['2026-01-01']) would pass the check
-export const isDate = (v) => typeof v === 'string' && DATE_RE.test(v) && !Number.isNaN(Date.parse(v));
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+// a day that exists: Date.parse turns February 31st into March 3rd. Only a string: ?from=a&from=b arrives as an array,
+// and String(['2026-01-01']) would pass the check
+export const isDate = (v) => {
+  if (typeof v !== 'string' || !DATE_RE.test(v)) return false;
+  const day = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(v);
+};
 // "https://host///" → "https://host"; a loop, because /\/+$/ takes quadratic time on a long run of slashes
 export const trimSlashes = (v) => {
   const s = String(v ?? '');

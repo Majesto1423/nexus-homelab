@@ -11,12 +11,11 @@ import Editor from '../components/Editor.jsx';
 import { LoadError, Modal, toast, useLoad } from '../components/ui.jsx';
 import { money, parseAmount, relative } from '../format.js';
 import { moduleOn } from '../modules.js';
-import { addDays, isoOf, monthStart, pad, parseIso, todayIso, weekStart } from '../planner.js';
+import { addDays, isDay, isoOf, monthStart, pad, parseIso, todayIso, weekStart } from '../planner.js';
 
 // ---------- dates (local, as YYYY-MM-DD) ----------
 
 const parse = parseIso;
-const validIso = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !Number.isNaN(parse(s).getTime());
 const longDay = (iso) => parse(iso).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const shortDay = (iso) => parse(iso).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 const weekday = (iso) => parse(iso).toLocaleDateString('de-DE', { weekday: 'long' });
@@ -233,7 +232,7 @@ function WorkExport({ date, onClose }) {
   const [to, setTo] = useState(date);
   const [format, setFormat] = useState('pdf');
   const [title, setTitle] = useState('Arbeitsbericht');
-  const valid = validIso(from) && validIso(to) && from <= to;
+  const valid = isDay(from) && isDay(to) && from <= to;
   const { data, stale, error, reload } = useLoad(`${from} ${to}`, (signal) => (valid ? api.get(`/api/journal/work?from=${from}&to=${to}`, signal) : null));
   const days = stale ? null : data;
   const [busy, setBusy] = useState(false);
@@ -628,7 +627,7 @@ const IN_APP = typeof window !== 'undefined' && !!window.HomelabApp;
 export default function Journal() {
   const params = useParams();
   const navigate = useNavigate();
-  const date = validIso(params.date) ? params.date : todayIso();
+  const date = isDay(params.date) ? params.date : todayIso();
   const [entries, setEntries] = useState([]);
   const [calOpen, setCalOpen] = useState(false);
   const [drawer, setDrawer] = useState(false);
@@ -638,7 +637,7 @@ export default function Journal() {
   const closeDrawer = useCallback(() => setDrawer(false), []);
   useDismiss(calOpen, closeCal, calRef);
 
-  useEffect(() => { if (params.date && !validIso(params.date)) navigate('/journal', { replace: true }); }, [params.date, navigate]);
+  useEffect(() => { if (params.date && !isDay(params.date)) navigate('/journal', { replace: true }); }, [params.date, navigate]);
 
   const reload = useCallback(() => api.get('/api/journal').then(setEntries).catch((e) => toast(e.message, true)), []);
   useEffect(() => { reload(); }, [reload]);

@@ -115,7 +115,9 @@ describe('input helpers (util.js)', () => {
   });
   test('dates', () => {
     assert.equal(isDate('2026-12-19'), true);
+    assert.equal(isDate('2028-02-29'), true);
     for (const v of ['2026-13-01', '2026-1-1', '19.12.2026', '', null, '2026-12-19T00:00']) assert.equal(isDate(v), false, String(v));
+    for (const v of ['2026-02-31', '2027-02-29', '2026-04-31', '2026-12-32', '2026-01-00']) assert.equal(isDate(v), false, `${v} does not exist`);
     assert.equal(isDate(['2026-12-19']), false, '?from=…&from=… arrives as an array');
     assert.equal(optDate('', 'Datum'), null);
     assert.throws(() => optDate('morgen', 'Datum'), /Datum ist ungültig/);
