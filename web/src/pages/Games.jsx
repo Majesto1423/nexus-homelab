@@ -350,9 +350,11 @@ function SteamImport({ onClose, onDone }) {
     try {
       const s = await api.post('/api/games/steam/import', { items: [...picked].map(([appid, status]) => ({ appid, status })) });
       setJob(s);
+      let missed = 0;
       poll.current = setInterval(async () => {
         try {
           const x = await api.get('/api/games/steam/import');
+          missed = 0;
           setJob(x);
           if (!x.running) {
             clearInterval(poll.current);
@@ -361,14 +363,20 @@ function SteamImport({ onClose, onDone }) {
             onDone();
             onClose();
           }
-        } catch (e) { clearInterval(poll.current); toast(e.message, true); }
+        } catch (e) {
+          missed += 1;
+          if (missed < 5) return; // the import runs on the server, a lost answer does not matter
+          clearInterval(poll.current);
+          setJob(null); // otherwise the window could not be closed any more
+          toast(`Stand des Imports unbekannt, er läuft auf dem Server weiter: ${e.message}`, true);
+        }
       }, 1200);
     } catch (e) { toast(e.message, true); }
   });
 
   const running = job?.running;
   return (
-    <Modal title="Aus Steam übernehmen" onClose={running ? () => {} : onClose} wide className="gm-import"
+    <Modal title="Aus Steam übernehmen" onClose={running ? undefined : onClose} wide className="gm-import"
       footer={(
         <>
           {picked.size > 0 && !running && (
