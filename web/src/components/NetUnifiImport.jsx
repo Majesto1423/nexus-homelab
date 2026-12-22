@@ -240,5 +240,5 @@ export default function NetUnifiImport({ onClose, onDone }) {
     footer = <button className="btn primary" onClick={onClose}>{running ? 'Im Hintergrund weiterlaufen lassen' : 'Schließen'}</button>;
   }
 
-  return <Modal title="Geräte aus UniFi übernehmen" wide onClose={onClose} footer={footer}>{body}</Modal>;
+  return <Modal title="Geräte aus UniFi übernehmen" wide onClose={onClose} asks={step === 'ask'} footer={footer}>{body}</Modal>;
 }

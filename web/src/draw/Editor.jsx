@@ -891,7 +891,7 @@ export default function Editor({ id }) {
       </div>
 
       {picking && (
-        <Modal title="Bild einfügen" onClose={() => setPicking(false)}>
+        <Modal title="Bild einfügen" onClose={() => setPicking(false)} asks={false}>
           <p className="hint" style={{ marginBottom: 10 }}>Hochladen, eine Bildadresse einfügen oder hierher ziehen. Strg+V und Ziehen auf die Leinwand gehen auch direkt.</p>
           <ImagePicker value={null} onChange={(url) => { if (url) { setPicking(false); addPicture(url, asBackground ? 'Foto' : undefined, { background: asBackground }); } }} />
           <label className="dr-check" style={{ marginTop: 12, padding: 0 }}>

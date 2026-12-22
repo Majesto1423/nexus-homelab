@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
+import { stepBack } from '../leave.js';
 import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 import {
   PRIORITIES, REMIND_OPTIONS, WD_LONG, WD_SHORT, addDays, addMonthsIso, diffDays, fmtDay, isDay, isoWeek, monthStart, parseIso, parseQuick,
@@ -795,7 +796,7 @@ export default function Planner() {
   // opening a task or an event is a step of its own, so that "back" closes it; closing it otherwise takes that step back
   const open = (what) => setParams((p) => { for (const [k, v] of Object.entries(what)) p.set(k, v); return p; }, { state: { opened: true } });
   const close = () => {
-    if (step?.opened) return navigate(-1);
+    if (step?.opened) return stepBack(navigate);
     setParams((p) => { for (const k of ['task', 'event', 'edate']) p.delete(k); return p; }, { replace: true }); // came by a link
   };
   const go = (t, date) => navigate(`/planner${t === 'week' ? '' : `/${t}`}${date && date !== todayIso() ? `?date=${date}` : ''}`);

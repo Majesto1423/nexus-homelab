@@ -9,6 +9,7 @@ import { usePageEnter } from '../motion.jsx';
 import CommandPalette from './CommandPalette.jsx';
 import NexusLogo from './NexusLogo.jsx';
 import { saveNow } from '../autosave.js';
+import { mayLeave, notePlace } from '../leave.js';
 import { EXTRA_AREAS, MODULE, MODULES, loadModules, moduleOfUrl, useModulesOff } from '../modules.js';
 import { can, canEdit, isAdmin } from '../access.js';
 import { effectiveTheme, setMode, syncAppearance } from '../theme.js';
@@ -122,6 +123,7 @@ export default function Layout({ user, onLogout }) {
   }, []);
 
   useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(notePlace, [location]);
 
   const toggleCollapsed = () => setCollapsed((c) => {
     try { localStorage.setItem('hl-sidebar', c ? 'open' : 'collapsed'); } catch {}
@@ -131,6 +133,7 @@ export default function Layout({ user, onLogout }) {
   });
 
   const logout = async () => {
+    if (!mayLeave()) return;
     await saveNow();
     try {
       await api.post('/api/auth/logout');

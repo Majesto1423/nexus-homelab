@@ -116,7 +116,7 @@ function DeleteDialog({ user, onDone, onClose }) {
     try { onDone(await api.del(`/api/users/${user.id}`, { username: name })); toast('Konto gelöscht'); } catch (e) { setError(e.message); }
   });
   return (
-    <Modal title={`${user.username} löschen`} onClose={onClose}
+    <Modal title={`${user.username} löschen`} onClose={onClose} asks={false}
       footer={<><div className="spacer" /><button type="button" className="btn" onClick={onClose}>Abbrechen</button><button type="button" className="btn danger" onClick={remove} disabled={busy || name !== user.username}>Endgültig löschen</button></>}>
       <div className="stack">
         {error && <div className="error-box">{error}</div>}

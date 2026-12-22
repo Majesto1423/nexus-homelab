@@ -73,7 +73,7 @@ export function TwoFactorSection({ Section }) {
 
       {step && (
         <Modal title={step.kind === 'disable' ? 'Zwei-Faktor-Anmeldung ausschalten' : step.kind === 'regenerate' ? 'Neue Wiederherstellungscodes' : 'Zwei-Faktor-Anmeldung einrichten'}
-          onClose={step.kind === 'codes' ? null : close}
+          onClose={step.kind === 'codes' ? null : close} asks={false}
           footer={step.kind === 'codes' ? <><div className="spacer" /><button className="btn primary" onClick={close}>Ich habe die Codes gesichert</button></> : (
             <>
               <div className="spacer" />

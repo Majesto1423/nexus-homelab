@@ -278,7 +278,7 @@ function WorkExport({ date, onClose }) {
   };
 
   return (
-    <Modal title="Arbeit exportieren" onClose={onClose} footer={(
+    <Modal title="Arbeit exportieren" onClose={onClose} asks={false} footer={(
       <>
         <button className="btn" onClick={onClose}>Abbrechen</button>
         <button className="btn primary" onClick={run} disabled={busy || !days?.length}><FileDown size={15} /> {busy ? 'Exportiere…' : 'Exportieren'}</button>

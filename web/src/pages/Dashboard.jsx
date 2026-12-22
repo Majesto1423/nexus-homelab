@@ -326,7 +326,7 @@ function ZoomLayer({ id, label, onClose, onClosed, closing, children }) {
   }, [closing]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Escape closes a dialog or the device details of the plan first, then the enlarged module
-    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg:not(.is-leaving), .dash-zoom .np-panel')) onClose(); };
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg:not(.is-leaving), .cmdk-bg, .dash-zoom .np-panel')) onClose(); };
     window.addEventListener('keydown', onKey, true); // before the plan's own handler clears its details
     sheet.current?.focus({ preventScroll: true });
     return () => window.removeEventListener('keydown', onKey, true);

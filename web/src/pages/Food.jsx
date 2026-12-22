@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
+import { mayLeave, UNSAVED, useLayer } from '../leave.js';
 import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, toast, useBusy, useLoad, usePoll } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import RatingPicker from '../components/RatingPicker.jsx';
@@ -80,7 +81,7 @@ function PlanPicker({ date, meal, recipes, onClose, onDone, preset }) {
   useEffect(() => { if (preset) add({ recipe_id: preset }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (preset) return null;
   return (
-    <Modal title="Essen planen" onClose={onClose} className="fd-picker">
+    <Modal title="Essen planen" onClose={onClose} className="fd-picker" asks={false}>
       <div className="fd-picker-top">
         <input type="date" value={d} onChange={(e) => setD(e.target.value)} aria-label="Datum" />
         <select value={m} onChange={(e) => setM(e.target.value)} aria-label="Mahlzeit">{Object.entries(MEAL_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
@@ -182,7 +183,7 @@ function ShoppingPreview({ from, to, lists, onClose, onDone }) {
     } catch (e) { toast(e.message, true); }
   });
   return (
-    <Modal title="Zutaten auf die Einkaufsliste" onClose={onClose} wide footer={(
+    <Modal title="Zutaten auf die Einkaufsliste" onClose={onClose} wide asks={false} footer={(
       <>
         {lists.length > 1 && <select value={listId} onChange={(e) => setListId(Number(e.target.value))} style={{ width: 'auto' }}>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
         <span className="hint">{fmtDay(from)} – {fmtDay(to)} · nur noch nicht gekochte Mahlzeiten</span>
@@ -371,7 +372,7 @@ function QuickPlan({ recipe, date, onClose, onDone }) {
     try { await api.post('/api/food/plan', { date: d, meal: m, recipe_id: recipe.id, servings }); toast(`${recipe.title}: ${relDay(d)} geplant`); onDone(); onClose(); } catch (e) { toast(e.message, true); }
   });
   return (
-    <Modal title={`„${recipe.title}“ planen`} onClose={onClose} footer={<><div className="spacer" /><button className="btn" onClick={onClose}>Abbrechen</button><button className="btn primary" onClick={add} disabled={busy}><CalendarPlus size={15} /> Planen</button></>}>
+    <Modal title={`„${recipe.title}“ planen`} onClose={onClose} asks={false} footer={<><div className="spacer" /><button className="btn" onClick={onClose}>Abbrechen</button><button className="btn primary" onClick={add} disabled={busy}><CalendarPlus size={15} /> Planen</button></>}>
       <div className="fd-form">
         <div className="fd-2">
           <label className="field"><span>Tag</span><input type="date" value={d} onChange={(e) => setD(e.target.value)} /></label>
@@ -666,6 +667,8 @@ function RecipeEditor({ id, reload }) {
   const [parsed, setParsed] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [typed, setTyped] = useState(false);
+  useLayer(null, typed ? UNSAVED : '');
   const open = () => {
     const fill = (x) => {
       setR({ ...x, tags: (x.tags || []).join(', '), steps: stepsText(x.steps) });
@@ -689,7 +692,8 @@ function RecipeEditor({ id, reload }) {
     return () => clearTimeout(t);
   }, [ingText]);
   if (!r) return <PageSkeleton error={error} onRetry={open}><Link className="btn sm" to="/food/recipes">Alle Rezepte</Link></PageSkeleton>;
-  const set = (patch) => setR((x) => ({ ...x, ...patch }));
+  const set = (patch) => { setTyped(true); setR((x) => ({ ...x, ...patch })); };
+  const back = () => (window.history.state?.idx ? navigate(-1) : mayLeave() && navigate('/food/recipes')); // opened by a link there is nothing to go back to
   const save = async () => {
     setBusy(true);
     try {
@@ -704,10 +708,10 @@ function RecipeEditor({ id, reload }) {
   return (
     <div className="fd-editor">
       <div className="fd-detail-top">
-        <button className="btn icon ghost" onClick={() => navigate(-1)} aria-label="Zurück"><ArrowLeft size={18} /></button>
+        <button className="btn icon ghost" onClick={back} aria-label="Zurück"><ArrowLeft size={18} /></button>
         <h1>{id ? 'Rezept bearbeiten' : params.get('draft') ? 'Importiertes Rezept prüfen' : 'Neues Rezept'}</h1>
         <div className="spacer" />
-        <button className="btn" onClick={() => navigate(-1)}>Abbrechen</button>
+        <button className="btn" onClick={back}>Abbrechen</button>
         <button className="btn primary" onClick={save} disabled={busy || !r.title.trim()}>{busy ? 'Speichere…' : 'Speichern'}</button>
       </div>
       <div className="fd-editor-grid">
@@ -729,7 +733,7 @@ function RecipeEditor({ id, reload }) {
         <div className="stack">
           <div className="card fd-form fd-pad">
             <label className="field"><span>Zutaten – eine pro Zeile, „Für die Soße:“ beginnt eine Gruppe</span>
-              <textarea rows={10} className="fd-mono" value={ingText} onChange={(e) => setIngText(e.target.value)} placeholder={'500 g Spaghetti\n2 Zwiebeln\n1 Dose gehackte Tomaten\n2 EL Olivenöl\nSalz'} />
+              <textarea rows={10} className="fd-mono" value={ingText} onChange={(e) => { setTyped(true); setIngText(e.target.value); }} placeholder={'500 g Spaghetti\n2 Zwiebeln\n1 Dose gehackte Tomaten\n2 EL Olivenöl\nSalz'} />
             </label>
             {parsed.length > 0 && (
               <div className="fd-parsed">

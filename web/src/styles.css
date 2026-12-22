@@ -4517,6 +4517,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .lt-ocr.open { max-height: none; -webkit-mask-image: none; mask-image: none; }
 
 /* scanner */
+.lt-scan-bg { position: fixed; inset: 0; z-index: 120; background: rgba(5, 10, 20, .55); }
 .lt-scan { position: fixed; inset: 0; z-index: 120; background: var(--bg, var(--surface)); display: flex; flex-direction: column; padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0); }
 @media (min-width: 900px) { .lt-scan { inset: 24px max(24px, calc(50vw - 520px)); border-radius: calc(14px * var(--round)); border: 1px solid var(--border); box-shadow: var(--shadow-lg); overflow: hidden; background: var(--surface); } }
 .lt-scan-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }

@@ -174,7 +174,7 @@ function Detail({ id, preview, platforms, onClose, onChanged }) {
   );
 
   return (
-    <Modal title={item.title} onClose={onClose} wide className="mv-modal gm-modal"
+    <Modal title={item.title} onClose={onClose} wide asks={false} className="mv-modal gm-modal"
       footer={own ? (
         <>
           <button className="btn ghost danger" onClick={remove} disabled={busy}><Trash2 size={15} /> Entfernen</button>

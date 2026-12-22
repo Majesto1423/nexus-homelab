@@ -332,7 +332,7 @@ function Detail({ id, preview, onClose, onChanged }) {
   const showState = { 'Returning Series': 'läuft noch', Ended: 'abgeschlossen', Canceled: 'abgesetzt', 'In Production': 'in Produktion', Planned: 'angekündigt' }[item.show_status];
 
   return (
-    <Modal title={item.title} onClose={onClose} wide className="mv-modal"
+    <Modal title={item.title} onClose={onClose} wide asks={false} className="mv-modal"
       footer={own ? (
         <>
           <button className="btn ghost danger" onClick={remove} disabled={busy}><Trash2 size={15} /> Entfernen</button>

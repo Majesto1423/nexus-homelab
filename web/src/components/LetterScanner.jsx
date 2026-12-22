@@ -3,6 +3,7 @@ import {
   Camera, ImagePlus, X, RotateCcw, RotateCw, Sparkles, Maximize2, Trash2, Check, ChevronLeft, ChevronRight, FileText, ArrowRight, Plus,
 } from 'lucide-react';
 import { uploadWithProgress } from '../api.js';
+import { dismiss, useLayer } from '../leave.js';
 import { toast } from './ui.jsx';
 import { loadSource, detectCorners, rotateCanvas, rotateCorners, renderPage, FILTERS, FULL } from '../scan.js';
 import { todayIso } from '../planner.js';
@@ -33,6 +34,7 @@ function CornerEditor({ page, onDone, onCancel, onDelete }) {
   const wrap = useRef();
   const loupe = useRef();
   const [box, setBox] = useState({ w: 0, h: 0 });
+  useLayer(onCancel);
 
   // the photo drawn small enough for the screen; handles work in fractions of it
   useEffect(() => {
@@ -160,6 +162,7 @@ function CornerEditor({ page, onDone, onCancel, onDelete }) {
 // existing letter (add, remove, reorder, retake) and upload them as its new PDF.
 export default function LetterScanner({ mode = 'new', letter, letters = [], categories = [], onClose, onSaved }) {
   const [pages, setPages] = useState([]);
+  const [had, setHad] = useState(0); // pages of the stored letter
   const [pdf, setPdf] = useState(null);
   const [editing, setEditing] = useState(null);
   const [step, setStep] = useState('pages');
@@ -185,7 +188,7 @@ export default function LetterScanner({ mode = 'new', letter, letters = [], cate
           const src = await loadSource(blob);
           out.push({ id: ++seq, src, corners: FULL, filter: 'original', blob, thumb: src.toDataURL('image/jpeg', 0.6), kept: true });
         }
-        if (alive) setPages(out);
+        if (alive) { setPages(out); setHad(out.length); }
       } catch (e) {
         toast(`Seiten konnten nicht geladen werden: ${e.message}`, true);
       } finally {
@@ -195,15 +198,10 @@ export default function LetterScanner({ mode = 'new', letter, letters = [], cate
     return () => { alive = false; };
   }, [mode, letter]);
 
-  // Android's back button / Escape closes the editor first, then the scanner
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key !== 'Escape') return;
-      if (editing) setEditing(null); else onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [editing, onClose]);
+  // Back and Escape lead from the corners and from the details to the pages, and only from there out of the scanner
+  const changed = pdf || pages.length !== had || pages.some((p, i) => !p.kept || p.id < pages[i - 1]?.id);
+  const layer = useLayer(onClose, changed && !loading ? 'Der Brief ist noch nicht gespeichert. Seiten verwerfen?' : '');
+  useLayer(() => setStep('pages'), '', step === 'details');
 
   const addFiles = async (files, edit) => {
     const list = [...files];
@@ -288,7 +286,8 @@ export default function LetterScanner({ mode = 'new', letter, letters = [], cate
   const current = pages.find((p) => p.id === editing);
   const ready = pdf || (pages.length > 0 && pages.every((p) => p.blob));
 
-  return (
+  return (<>
+    <div className="lt-scan-bg" onMouseDown={() => dismiss(layer)} />
     <div className="lt-scan" role="dialog" aria-modal="true" aria-label="Brief scannen">
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files, true); e.target.value = ''; }} />
       <input ref={picker} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { addFiles(e.target.files, false); e.target.value = ''; }} />
@@ -300,7 +299,7 @@ export default function LetterScanner({ mode = 'new', letter, letters = [], cate
           <div className="lt-scan-head">
             {step === 'details'
               ? <button className="btn icon ghost" onClick={() => setStep('pages')} aria-label="Zurück zu den Seiten"><ChevronLeft size={20} /></button>
-              : <button className="btn icon ghost" onClick={onClose} aria-label="Schließen"><X size={20} /></button>}
+              : <button className="btn icon ghost" onClick={() => dismiss(layer)} aria-label="Schließen"><X size={20} /></button>}
             <div>
               <strong>{mode === 'replace' ? 'Seiten bearbeiten' : step === 'details' ? 'Angaben zum Brief' : 'Brief scannen'}</strong>
               <small>{pdf ? `PDF: ${pdf.name}` : `${pages.length} ${pages.length === 1 ? 'Seite' : 'Seiten'}`}</small>
@@ -382,5 +381,5 @@ export default function LetterScanner({ mode = 'new', letter, letters = [], cate
         </>
       )}
     </div>
-  );
+  </>);
 }

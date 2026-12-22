@@ -451,7 +451,7 @@ function HaPicker({ selected, onClose, onSaved }) {
   };
 
   return (
-    <Modal wide title="Home Assistant: Entitäten wählen" onClose={onClose}
+    <Modal wide title="Home Assistant: Entitäten wählen" onClose={onClose} asks={false}
       footer={(
         <>
           <span className="faint" style={{ fontSize: 13 }}>{chosen.length} ausgewählt</span>

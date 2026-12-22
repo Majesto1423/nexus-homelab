@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { TYPE_META } from './Related.jsx';
 import { moduleOn, urlOn } from '../modules.js';
 import { isAdmin } from '../access.js';
+import { mayLeave, useLayer } from '../leave.js';
 import { useDialogExit } from './ui.jsx';
 
 const PAGES = [
@@ -33,6 +34,7 @@ export default function CommandPalette({ onClose }) {
   const listRef = useRef();
   const bgRef = useRef(null);
   useDialogExit(bgRef, '.cmdk');
+  useLayer(onClose);
 
   useEffect(() => {
     const term = q.trim();
@@ -67,7 +69,7 @@ export default function CommandPalette({ onClose }) {
   }, [items]);
 
   const go = (it) => {
-    if (!it) return;
+    if (!it || !mayLeave()) return;
     onClose();
     navigate(it.url);
   };
@@ -76,7 +78,6 @@ export default function CommandPalette({ onClose }) {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(items.length - 1, a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
     else if (e.key === 'Enter') { e.preventDefault(); go(items[active]); }
-    else if (e.key === 'Escape') onClose();
   };
 
   useEffect(() => {

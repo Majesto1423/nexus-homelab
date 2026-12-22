@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { amountInput } from '../format.js';
+import { dismiss, UNSAVED, useLayer } from '../leave.js';
 import { EASE_IN, useExit } from '../motion.jsx';
 
 // dialogs and the command palette fade and shrink a little when they close
@@ -11,24 +12,25 @@ export function useDialogExit(ref, panel) {
   });
 }
 
-// Without `onClose` it can only be closed by its own buttons: no ✕, no Escape, no click beside it.
-export function Modal({ title, onClose, children, footer, wide, className = '' }) {
+const stay = () => {};
+
+// Without `onClose` it can only be closed by its own buttons: no ✕, no Escape, no Back, no click beside it.
+// What was typed asks before one of these throws it away. asks={false} where nothing gets lost: because it is saved at
+// once, or because it was only a choice. Searching and ticking boxes do not count as typing.
+export function Modal({ title, onClose, children, footer, wide, className = '', asks = true }) {
   const ref = useRef(null);
+  const [typed, setTyped] = useState(false);
+  const layer = useLayer(onClose || stay, typed && asks && onClose ? UNSAVED : '');
   useDialogExit(ref, '.modal');
-  useEffect(() => {
-    if (!onClose) return undefined;
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const onInput = ({ target }) => { if (!/^(checkbox|radio)$/.test(target.type) && !target.closest('[class*="search"]')) setTyped(true); };
   return (
-    <div ref={ref} className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+    <div ref={ref} className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose && dismiss(layer)}>
       <div className={`modal ${wide ? 'wide' : ''} ${className}`} role="dialog" aria-modal="true">
         <div className="modal-head">
           <h2>{title}</h2>
-          {onClose && <button className="btn icon ghost" onClick={onClose} aria-label="Schließen"><X size={18} /></button>}
+          {onClose && <button className="btn icon ghost" onClick={() => dismiss(layer)} aria-label="Schließen"><X size={18} /></button>}
         </div>
-        <div className="modal-body">{children}</div>
+        <div className="modal-body" onInput={onInput}>{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
       </div>
     </div>
