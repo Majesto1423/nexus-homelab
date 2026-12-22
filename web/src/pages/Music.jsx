@@ -76,7 +76,7 @@ function NowPlaying() {
     <section className={`mu-now ${t ? '' : 'idle'} ${player?.playing ? 'playing' : ''}`} ref={ref}>
       {t?.album?.image && <div className="mu-now-bg" style={{ backgroundImage: `url("${t.album.image}")` }} aria-hidden="true" />}
       <div className="mu-now-inner">
-        <Link to={t?.album?.id ? `/music/album/${t.album.id}` : '#'} className="mu-now-cover" onClick={(e) => !t?.album?.id && e.preventDefault()}>
+        <Link to={t?.album?.id ? `/music/album/${t.album.id}` : '#'} className="mu-now-cover" aria-label={t?.album?.name || 'Album'} onClick={(e) => !t?.album?.id && e.preventDefault()}>
           <Cover src={t?.album?.image} icon={Music} size={56} />
         </Link>
         <div className="mu-now-body">

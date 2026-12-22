@@ -130,6 +130,7 @@ function TripMap({ points, lines, fitKey, center, selected, onSelect, fitTo, ext
       const mk = L.marker([p.lat, p.lng], { icon, zIndexOffset: selected === p.id ? 1000 : p.stay ? -100 : 0 })
         .bindTooltip(`<strong>${esc(p.title)}</strong>${p.sub ? `<br><span>${esc(p.sub)}</span>` : ''}`, { direction: 'top', offset: [0, -14] })
         .addTo(g);
+      mk.getElement()?.setAttribute('aria-label', p.title);
       if (onSelect) mk.on('click', () => onSelect(p.id));
       markers.current.set(p.id, mk);
     }
@@ -149,6 +150,7 @@ function TripMap({ points, lines, fitKey, center, selected, onSelect, fitTo, ext
       const mk = L.marker([p.lat, p.lng], { icon, zIndexOffset: on ? 900 : p.famous ? -200 : -400 })
         .bindTooltip(`<strong>${esc(p.title)}</strong>${p.sub ? `<br><span>${esc(p.sub)}</span>` : ''}`, { direction: 'top', offset: [0, -13] })
         .addTo(g);
+      mk.getElement()?.setAttribute('aria-label', p.title);
       if (onExtra) mk.on('click', () => onExtra(p.id)); // markers do not pass clicks on to the map
     }
   }, [extra, extraSel, onExtra]);

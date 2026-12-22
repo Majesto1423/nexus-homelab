@@ -672,16 +672,25 @@ export function Controls({ player, progress, size = 'lg' }) {
 }
 
 export function Seek({ progress, duration }) {
-  const seek = (e) => {
+  const seek = (to) => {
     if (!duration) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const ms = Math.round(((e.clientX - r.left) / r.width) * duration);
+    const ms = Math.round(Math.max(0, Math.min(duration, to)));
     control('seek', ms, { progress_ms: ms });
+  };
+  const onClick = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    seek(((e.clientX - r.left) / r.width) * duration);
+  };
+  const onKeyDown = (e) => {
+    const step = { ArrowLeft: -10000, ArrowRight: 10000 }[e.key];
+    if (!step || e.repeat) return;
+    e.preventDefault();
+    seek(progress + step);
   };
   return (
     <div className="mu-seek-row">
       <span>{mmss(progress)}</span>
-      <div className="mu-seek" onClick={seek} role="slider" aria-label="Position" aria-valuemin={0} aria-valuemax={duration} aria-valuenow={Math.round(progress)}>
+      <div className="mu-seek" onClick={onClick} onKeyDown={onKeyDown} tabIndex={0} role="slider" aria-label="Position" aria-valuemin={0} aria-valuemax={duration} aria-valuenow={Math.round(progress)} aria-valuetext={mmss(progress)}>
         <i style={{ width: duration ? `${(progress / duration) * 100}%` : 0 }} />
       </div>
       <span>{mmss(duration)}</span>
