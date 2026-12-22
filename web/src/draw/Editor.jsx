@@ -5,7 +5,8 @@ import {
   ImagePlus, Layers, Loader2, Shapes, Grid3x3, Lasso, Scissors, Lock, Maximize, Merge, Minus, Move, PaintBucket, Pipette, Plus, Redo2, RotateCcw, Trash2, Undo2, Unlock, Wand2, X,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, PageSkeleton, toast } from '../components/ui.jsx';
+import { useAutosave } from '../autosave.js';
+import { Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import { BLENDS, DrawEngine, emptyMesh, hasMesh, imageCorners, loadImage, warpPoint } from './engine.js';
 
@@ -35,6 +36,26 @@ const HANDLE = 9; // px, half size of a handle hit area
 const ZOOM_MIN = 0.05;
 const ZOOM_MAX = 32;
 
+async function loadDrawing(id) {
+  const d = await api.get(`/api/drawings/${id}`);
+  const eng = new DrawEngine({ width: d.width, height: d.height, background: d.doc.background });
+  eng.title = d.title;
+  await eng.load(d.doc, (m, ext) => `/api/drawings/${id}/layers/${m.id}.${ext}?v=${m.rev}`);
+  return eng;
+}
+
+// one save: title, layer list and the layers the server does not have like this yet
+async function sendDrawing(url, { eng }) {
+  const { doc, files, sent } = await eng.savePayload();
+  const fd = new FormData();
+  fd.append('doc', JSON.stringify(doc));
+  fd.append('title', eng.title);
+  for (const [name, blob, filename] of files) fd.append(name, blob, filename);
+  fd.append('thumb', await eng.renderTo(480), 'thumb.png');
+  await api.put(url, fd);
+  eng.markSaved(sent, doc);
+}
+
 const isTyping = (el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName) || el?.isContentEditable;
 
 export default function Editor({ id }) {
@@ -48,17 +69,11 @@ export default function Editor({ id }) {
   const pointersRef = useRef(new Map());
   const hoverRef = useRef(null);
   const spaceRef = useRef(false);
-  const savingRef = useRef(null);
-  const savedVersionRef = useRef(0);
-  const titleRef = useRef('');
 
-  const [meta, setMeta] = useState(null);
-  const [title, setTitle] = useState('');
   const [prefs, setPrefsState] = useState(loadPrefs);
   const prefsRef = useRef(prefs);
   const [, setTick] = useState(0);
   const [zoom, setZoom] = useState(1);
-  const [saveState, setSaveState] = useState('saved'); // saved | pending | saving | error
   const [panel, setPanel] = useState(() => window.innerWidth > 900);
   const [picking, setPicking] = useState(false);
   const [lockRatio, setLockRatio] = useState(true);
@@ -291,38 +306,25 @@ export default function Editor({ id }) {
     requestRender();
   }, [requestRender]);
 
-  // ---------------- loading ----------------
+  // ---------------- loading and saving ----------------
 
-  useEffect(() => {
-    let alive = true;
-    api.get(`/api/drawings/${id}`).then(async (d) => {
-      const eng = new DrawEngine({
-        width: d.width,
-        height: d.height,
-        background: d.doc.background,
-        onChange: (structural) => {
-          requestRender();
-          if (structural) setTick((t) => t + 1);
-          if (eng.version !== savedVersionRef.current) setSaveState((s) => (s === 'saving' ? s : 'pending'));
-        },
-      });
-      await eng.load(d.doc, (m, ext) => `/api/drawings/${id}/layers/${m.id}.${ext}?v=${m.rev}`);
-      if (!alive) return;
-      eng.version = 0;
-      savedVersionRef.current = 0;
-      engRef.current = eng;
-      titleRef.current = d.title;
-      setTitle(d.title);
-      setMeta(d);
-      setSaveState('saved');
-    }, (e) => { if (alive) setMeta({ error: e.message }); });
-    return () => { alive = false; };
-  }, [id, requestRender]);
+  const saving = useAutosave(`/api/drawings/${id}`, { name: `„${engRef.current?.title || 'Zeichnung'}“`, delay: 1500, send: sendDrawing });
+  const { data: eng, error, reload } = useLoad(id, () => saving.inTurn(async () => {
+    // closed before its last changes were saved: go on with those instead of the older state on the server
+    const next = saving.resume({}).eng || await loadDrawing(id);
+    next.onChange = (structural) => {
+      requestRender();
+      if (structural) setTick((t) => t + 1);
+      saving.change({ eng: next });
+    };
+    return next;
+  }));
+  engRef.current = eng;
 
   // canvas follows its box
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
-    if (!wrap || !meta || meta.error) return undefined;
+    if (!wrap || !eng) return undefined;
     let first = true;
     const ro = new ResizeObserver(() => {
       const r = wrap.getBoundingClientRect();
@@ -337,60 +339,7 @@ export default function Editor({ id }) {
     });
     ro.observe(wrap);
     return () => ro.disconnect();
-  }, [meta, fitView, requestRender]);
-
-  // ---------------- saving ----------------
-
-  const save = useCallback(async () => {
-    const eng = engRef.current;
-    if (!eng) return;
-    if (savingRef.current) { await savingRef.current; if (eng.version === savedVersionRef.current) return; }
-    const version = eng.version;
-    const job = (async () => {
-      setSaveState('saving');
-      const { doc, files, sent } = await eng.savePayload();
-      const fd = new FormData();
-      fd.append('doc', JSON.stringify(doc));
-      fd.append('title', titleRef.current);
-      for (const [name, blob, filename] of files) fd.append(name, blob, filename);
-      fd.append('thumb', await eng.renderTo(480), 'thumb.png');
-      await api.put(`/api/drawings/${id}`, fd);
-      eng.markSaved(sent, doc);
-      savedVersionRef.current = version;
-      setSaveState(eng.version === version ? 'saved' : 'pending');
-    })().catch((e) => {
-      setSaveState('error');
-      toast(`Speichern fehlgeschlagen: ${e.message}`, true);
-    }).finally(() => { savingRef.current = null; });
-    savingRef.current = job;
-    await job;
-  }, [id]);
-
-  // autosave 1.5 s after the last change, and when leaving
-  useEffect(() => {
-    if (saveState !== 'pending') return undefined;
-    const t = setTimeout(save, 1500);
-    return () => clearTimeout(t);
-  }, [saveState, save]);
-  useEffect(() => {
-    const warn = (e) => {
-      const eng = engRef.current;
-      if (eng && eng.version !== savedVersionRef.current) { e.preventDefault(); e.returnValue = ''; }
-    };
-    // switching apps on the phone or hiding the tab: save right away
-    const hide = () => {
-      const eng = engRef.current;
-      if (document.visibilityState === 'hidden' && eng && eng.version !== savedVersionRef.current) save();
-    };
-    window.addEventListener('beforeunload', warn);
-    document.addEventListener('visibilitychange', hide);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-      document.removeEventListener('visibilitychange', hide);
-      const eng = engRef.current;
-      if (eng && eng.version !== savedVersionRef.current) save();
-    };
-  }, [save]);
+  }, [eng, fitView, requestRender]);
 
   // ---------------- pictures ----------------
 
@@ -712,7 +661,7 @@ export default function Editor({ id }) {
     if (!c) return undefined;
     c.addEventListener('wheel', onWheel, { passive: false });
     return () => c.removeEventListener('wheel', onWheel);
-  }, [onWheel, meta]);
+  }, [onWheel, eng]);
 
   // ---------------- keyboard ----------------
 
@@ -724,7 +673,7 @@ export default function Editor({ id }) {
       const k = e.key.toLowerCase();
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) eng.redo(); else eng.undo(); return; }
       if (mod && k === 'y') { e.preventDefault(); eng.redo(); return; }
-      if (mod && k === 's') { e.preventDefault(); save(); return; }
+      if (mod && k === 's') { e.preventDefault(); saving.flush(); return; }
       if (mod) return;
       if (e.key === 'Escape' && previewRef.current) { setPreview(false); return; }
       if (previewRef.current) return;
@@ -744,7 +693,7 @@ export default function Editor({ id }) {
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onUp);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); };
-  }, [save, setPrefs, fitView, zoomAt, requestRender, picking]);
+  }, [setPrefs, fitView, zoomAt, requestRender, picking]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { requestRender(); }, [prefs.tool, requestRender]);
 
@@ -823,7 +772,7 @@ export default function Editor({ id }) {
     const blob = await eng.renderTo(Math.max(eng.width, eng.height), { background });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `${(titleRef.current || 'Zeichnung').replace(/[\\/:*?"<>|]+/g, '_')}.png`;
+    a.download = `${(eng.title || 'Zeichnung').replace(/[\\/:*?"<>|]+/g, '_')}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -832,17 +781,8 @@ export default function Editor({ id }) {
 
   // ---------------- UI ----------------
 
-  if (!meta) return <PageSkeleton />;
-  if (meta.error) {
-    return (
-      <div className="card empty" style={{ margin: 24 }}>
-        <div>{meta.error}</div>
-        <Link className="btn" style={{ marginTop: 12 }} to="/draw"><ArrowLeft size={15} /> Zurück</Link>
-      </div>
-    );
-  }
+  if (!eng) return <PageSkeleton error={error} onRetry={reload}><Link className="btn sm" to="/draw">Zu den Zeichnungen</Link></PageSkeleton>;
 
-  const eng = engRef.current;
   const active = eng.active;
   const tool = prefs.tool;
   const sizeKey = tool === 'eraser' ? 'eraserSize' : 'size';
@@ -856,12 +796,12 @@ export default function Editor({ id }) {
         if (file) { e.preventDefault(); uploadPicture(file); }
       }}>
       <div className="dr-top">
-        <Link to="/draw" className="btn icon ghost" title="Zur Übersicht" onClick={() => save()}><ArrowLeft size={18} /></Link>
-        <input className="dr-title" value={title} aria-label="Titel"
-          onChange={(e) => { setTitle(e.target.value); titleRef.current = e.target.value; eng.changed(false); }}
+        <Link to="/draw" className="btn icon ghost" title="Zur Übersicht"><ArrowLeft size={18} /></Link>
+        <input className="dr-title" value={eng.title} aria-label="Titel"
+          onChange={(e) => { eng.title = e.target.value; eng.changed(); }}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-        <span className={`dr-save ${saveState}`}>
-          {saveState === 'saving' ? <><Loader2 size={13} className="spin" /> Speichert</> : saveState === 'pending' ? 'Ungespeichert' : saveState === 'error' ? 'Nicht gespeichert' : <><Check size={13} /> Gespeichert</>}
+        <span className={`dr-save ${saving.state}`} role="status">
+          {saving.state === 'saving' ? <><Loader2 size={13} className="spin" /> Speichert</> : saving.state === 'dirty' ? 'Ungespeichert' : saving.state === 'error' ? 'Nicht gespeichert' : <><Check size={13} /> Gespeichert</>}
         </span>
         <span className="spacer" />
         <button className="btn icon ghost" onClick={act(() => eng.undo())} disabled={!eng.undoStack.length} title="Rückgängig (Strg+Z)"><Undo2 size={18} /></button>

@@ -5016,7 +5016,7 @@ a.kpi:hover { background: var(--surface-2); }
   .dr-panel-close { display: grid; z-index: 1; }
   .dr-title { width: 130px; }
   .dr-hide-sm { display: none; }
-  .dr-save { display: none; }
+  .dr-save:not(.error) { display: none; }
 }
 @media (max-width: 600px) {
   .dr-body { flex-direction: column-reverse; }

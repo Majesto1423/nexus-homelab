@@ -6,6 +6,7 @@ import { toast } from './components/ui.jsx';
 // Saving while you type. Every change belongs to the address it was typed for (/api/docs/5) and goes nowhere else.
 // What could not be saved stays in this tab and is tried again, also when the page was left in the meantime.
 const AGAIN_AFTER = 8000;
+const LONGEST = 10000; // somebody types or draws without a pause: save in between
 
 const queues = new Map(); // address → its requests one after the other, so an older save can't overtake a newer one
 const open = new Set(); // pages that are open right now: { url, user, pending, … }
@@ -23,9 +24,9 @@ function inTurn(url, job) {
   return run.finally(() => { if (queues.get(url) === run) queues.delete(url); });
 }
 
-async function put(url, changes) {
+async function put({ url, send = api.put }, changes) {
   running += 1;
-  try { return await api.put(url, changes); } finally { running -= 1; }
+  try { return await send(url, changes); } finally { running -= 1; }
 }
 
 function flush(box) {
@@ -35,10 +36,11 @@ function flush(box) {
     if (box.user !== userId()) return box.open ? undefined : keep(box); // never into the account of somebody else
     const changes = box.pending;
     box.pending = {};
+    box.since = null;
     box.show('saving');
     let saved;
     try {
-      saved = await put(box.url, changes);
+      saved = await put(box, changes);
     } catch (e) {
       box.pending = { ...changes, ...box.pending };
       if (box.open) failed(box, e); else keep(box, e);
@@ -63,12 +65,12 @@ function failed(box, e) {
 }
 
 // the page is closed and its last changes are not saved; without an error there is nobody to tell: they signed out
-function keep({ url, user, name, pending }, e) {
+function keep({ url, user, name, send, pending }, e) {
   if (e?.status === 404) return toast(`${name} gibt es nicht mehr, die letzte Änderung ließ sich nicht speichern`, true);
   const key = `${user} ${url}`;
-  left.set(key, { key, url, user, name, changes: { ...left.get(key)?.changes, ...pending }, refused: Boolean(e) && isRefused(e) });
+  left.set(key, { key, url, user, name, send, changes: { ...left.get(key)?.changes, ...pending }, refused: Boolean(e) && isRefused(e) });
   if (e) toast(isRefused(e)
-    ? `${name} wurde nicht gespeichert: ${e.message}. Beim nächsten Öffnen ist dein Text noch da.`
+    ? `${name} wurde nicht gespeichert: ${e.message}. Beim nächsten Öffnen ist deine Änderung noch da.`
     : `${name} ist noch nicht gespeichert: ${e.message}. Nexus versucht es weiter, bitte diesen Tab offen lassen.`, true);
   sendLeftSoon();
 }
@@ -84,7 +86,7 @@ async function sendLeft() {
     await inTurn(l.url, async () => {
       if (left.get(l.key) !== l) return; // the page was opened again and took them over
       try {
-        await put(l.url, l.changes);
+        await put(l, l.changes);
         left.delete(l.key);
         toast(`${l.name} ist jetzt gespeichert`);
       } catch (e) {
@@ -99,6 +101,8 @@ async function sendLeft() {
 const retry = () => { open.forEach((box) => box.failed && flush(box)); sendLeft(); };
 onUser(() => { if (currentUser()) retry(); }); // signed in again
 window.addEventListener('online', retry);
+// switching apps on the phone or hiding the tab: the window may never come back
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') open.forEach(flush); });
 window.addEventListener('beforeunload', (e) => {
   if (!running && !left.size && ![...open].some((box) => some(box.pending))) return;
   e.preventDefault();
@@ -111,13 +115,14 @@ export const saveNow = () => Promise.all([...open].map(flush));
 /**
  * state: saved, dirty, saving or error. name appears in messages („Titel“), onSaved gets the answer and what was typed.
  * delay: null for values that must not be saved half-typed; they go out with flush() or when the window closes.
+ * send(url, changes): when the changes have to become something else than a PUT of themselves
  */
-export function useAutosave(url, { name, delay = 1200, onSaved }) {
+export function useAutosave(url, { name, delay = 1200, send, onSaved }) {
   const [state, setState] = useState('saved');
   const ref = useRef(null);
   if (ref.current?.url !== url) ref.current = { url, user: userId(), pending: {}, timer: null, failed: false, open: true };
   const box = ref.current;
-  Object.assign(box, { name, onSaved, show: (s) => box.open && setState(s) });
+  Object.assign(box, { name, send, onSaved, show: (s) => box.open && setState(s) });
 
   useEffect(() => {
     box.open = true;
@@ -132,7 +137,9 @@ export function useAutosave(url, { name, delay = 1200, onSaved }) {
 
   const later = (wait) => {
     clearTimeout(box.timer);
-    if (wait != null) box.timer = setTimeout(() => flush(box), wait);
+    if (wait == null) return;
+    box.since ??= Date.now();
+    box.timer = setTimeout(() => flush(box), Math.min(wait, box.since + LONGEST - Date.now()));
   };
   // an entry plus what is typed but not saved yet, also what was left over when its window was closed
   const resume = (entry) => {
@@ -160,6 +167,7 @@ export function useAutosave(url, { name, delay = 1200, onSaved }) {
       box.pending = rest;
       if (some(rest)) return;
       clearTimeout(box.timer);
+      box.since = null;
       setState((s) => (s === 'saving' ? s : 'saved'));
     },
     flush: () => flush(box),

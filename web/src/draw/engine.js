@@ -29,6 +29,23 @@ export function loadImage(src) {
   });
 }
 
+// A file of a layer, null when there is none. Only a 404 means that: a file that did not arrive must not pass for an
+// empty layer, because the next save would then write the empty layer over it.
+async function layerFile(url, read) {
+  let r;
+  try {
+    r = await fetch(url, { credentials: 'same-origin' });
+    if (r.ok) return await read(r);
+  } catch { /* no connection, or broken off */ }
+  if (r?.status === 404) return null;
+  throw new Error('Eine Ebene ist nicht angekommen');
+}
+const readJson = (r) => r.json();
+async function readImage(r) {
+  const src = URL.createObjectURL(await r.blob());
+  try { return await loadImage(src); } finally { URL.revokeObjectURL(src); }
+}
+
 function hexToRgb(hex) {
   const n = parseInt(String(hex).slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
@@ -432,7 +449,6 @@ export class DrawEngine {
     this.onChange = onChange || (() => {});
     this.undoStack = [];
     this.redoStack = [];
-    this.version = 0; // bumps on every change, for autosave
     this.strokeCanvas = canvasOf(width, height);
     this.snapCanvas = canvasOf(width, height);
     this.scratch = canvasOf(width, height);
@@ -444,10 +460,7 @@ export class DrawEngine {
 
   get active() { return this.layers.find((l) => l.id === this.activeId) || null; }
 
-  changed(structural = true) {
-    this.version++;
-    this.onChange(structural);
-  }
+  changed(structural = true) { this.onChange(structural); }
 
   // ---------- paint layer state ----------
 
@@ -491,8 +504,7 @@ export class DrawEngine {
     const layers = await Promise.all(doc.layers.map(async (m) => {
       const l = { ...m, savedRev: m.rev };
       if (m.type === 'image') {
-        l.img = await loadImage(m.src).catch(() => null);
-        if (!l.img) l.img = canvasOf(m.w, m.h); // missing picture: keep the layer, draw nothing
+        l.img = await layerFile(m.src, readImage) || canvasOf(m.w, m.h); // deleted picture: keep the layer, draw nothing
         return l;
       }
       l.base = canvasOf(this.width, this.height);
@@ -501,8 +513,8 @@ export class DrawEngine {
       l.savedBaseRev = m.rev ? 0 : -1; // no file on the server yet: send the base with the first save
       // rev 0: never painted, so there is no file yet
       const [img, ops] = await Promise.all([
-        m.rev ? loadImage(fileUrl(m, 'png')).catch(() => null) : null,
-        m.ops ? fetch(fileUrl(m, 'json'), { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : [])).catch(() => []) : [],
+        m.rev ? layerFile(fileUrl(m, 'png'), readImage) : null,
+        m.ops ? layerFile(fileUrl(m, 'json'), readJson) : [],
       ]);
       if (img) l.base.getContext('2d').drawImage(img, 0, 0);
       l.ops = await this.readOps(ops);
