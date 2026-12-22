@@ -2280,6 +2280,10 @@ a.set-tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px;
 .mv-next.add:hover { filter: brightness(1.1); background: var(--accent); }
 .mv-next:disabled { opacity: .6; cursor: wait; }
 @media (hover: none) { .mv-next { opacity: 1; } }
+/* a badge in the lower left corner makes room as soon as the button beside it shows */
+.mv-flag, .mv-on { transition: bottom .15s; }
+.mv-card:is(:hover, :focus-within) .mv-poster:has(> .mv-next) > :is(.mv-flag, .mv-on) { bottom: 42px; }
+@media (hover: none) { .mv-poster:has(> .mv-next) > :is(.mv-flag, .mv-on) { bottom: 42px; } }
 .mv-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(0, 0, 0, .45); }
 .mv-progress > div { height: 100%; background: var(--accent); }
 .mv-meta { display: flex; flex-direction: column; min-width: 0; padding: 0 2px; }
