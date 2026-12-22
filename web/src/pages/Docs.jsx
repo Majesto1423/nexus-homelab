@@ -5,6 +5,7 @@ import {
   AlertOctagon, ListTree, Home, X,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { useAutosave } from '../autosave.js';
 import { canEdit } from '../access.js';
 import Editor from '../components/Editor.jsx';
 import { Skeleton, toast } from '../components/ui.jsx';
@@ -59,48 +60,15 @@ const countWords = (html) => {
 
 function DocEditor({ id, folders, onSaved, onDeleted }) {
   const [doc, setDoc] = useState(null);
-  const [state, setState] = useState('saved');
   const [exporting, setExporting] = useState(false);
-  const pending = useRef({});
-  const timer = useRef();
+  const { state, change: save, flush, load, remove: del } = useAutosave(`/api/docs/${id}`, { name: `„${doc?.title || 'Dokument'}“`, onSaved });
   const body = useRef();
 
-  useEffect(() => {
-    setDoc(null);
-    api.get(`/api/docs/${id}`).then(setDoc).catch((e) => toast(e.message, true));
-  }, [id]);
-
-  const flush = async () => {
-    clearTimeout(timer.current);
-    const changes = pending.current;
-    if (!Object.keys(changes).length) return;
-    pending.current = {};
-    setState('saving');
-    try {
-      const saved = await api.put(`/api/docs/${id}`, changes);
-      setState(Object.keys(pending.current).length ? 'dirty' : 'saved');
-      onSaved(saved);
-    } catch (e) {
-      pending.current = { ...changes, ...pending.current };
-      setState('error');
-      toast(`Speichern fehlgeschlagen: ${e.message}`, true);
-    }
-  };
-
-  // save pending edits when switching documents or leaving the page
-  useEffect(() => () => { flush(); }, [id]);
-  useEffect(() => {
-    const warn = (e) => { if (Object.keys(pending.current).length) { e.preventDefault(); e.returnValue = ''; } };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, []);
+  useEffect(() => { load().then(setDoc).catch((e) => toast(e.message, true)); }, []);
 
   const change = (patch) => {
-    pending.current = { ...pending.current, ...patch };
     setDoc((d) => ({ ...d, ...patch }));
-    setState('dirty');
-    clearTimeout(timer.current);
-    timer.current = setTimeout(flush, 1200);
+    save(patch);
   };
 
   const exportPdf = async () => {
@@ -117,9 +85,10 @@ function DocEditor({ id, folders, onSaved, onDeleted }) {
 
   const remove = async () => {
     if (!window.confirm(`Dokument "${doc.title}" löschen?`)) return;
-    pending.current = {};
-    await api.del(`/api/docs/${id}`);
-    onDeleted();
+    try {
+      await del();
+      onDeleted();
+    } catch (e) { toast(e.message, true); }
   };
 
   const toc = useMemo(() => headingsOf(doc?.content), [doc?.content]);
@@ -352,7 +321,7 @@ export default function Docs() {
         </div>
         <div style={{ minWidth: 0 }}>
           {id ? (
-            <DocEditor id={id} folders={folders} onSaved={onSaved} onDeleted={() => { load(); navigate('/docs'); }} />
+            <DocEditor key={id} id={id} folders={folders} onSaved={onSaved} onDeleted={() => { load(); navigate('/docs'); }} />
           ) : docs && (
             <DocsHome docs={all} onCreate={create} />
           )}

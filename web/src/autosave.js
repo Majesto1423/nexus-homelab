@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState } from 'react';
+import { api } from './api.js';
+import { currentUser, onUser } from './access.js';
+import { toast } from './components/ui.jsx';
+
+// Saving while you type. Every change belongs to the address it was typed for (/api/docs/5) and goes nowhere else.
+// What could not be saved stays in this tab and is tried again, also when the page was left in the meantime.
+const AGAIN_AFTER = 8000;
+
+const queues = new Map(); // address → its requests one after the other, so an older save can't overtake a newer one
+const open = new Set(); // pages that are open right now: { url, user, pending, … }
+const left = new Map(); // user + address → changes of pages that were closed before saving worked
+let running = 0; // saves on their way
+
+const some = (changes) => Object.keys(changes).length > 0;
+const userId = () => currentUser()?.id ?? null;
+// the server looked at it and said no, the same request again won't help
+const isRefused = (e) => e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
+
+function inTurn(url, job) {
+  const run = (queues.get(url) || Promise.resolve()).then(() => job(), () => job());
+  queues.set(url, run);
+  return run.finally(() => { if (queues.get(url) === run) queues.delete(url); });
+}
+
+async function put(url, changes) {
+  running += 1;
+  try { return await api.put(url, changes); } finally { running -= 1; }
+}
+
+function flush(box) {
+  clearTimeout(box.timer);
+  return inTurn(box.url, async () => {
+    if (!some(box.pending)) return;
+    const changes = box.pending;
+    box.pending = {};
+    box.show('saving');
+    let saved;
+    try {
+      saved = await put(box.url, changes);
+    } catch (e) {
+      box.pending = { ...changes, ...box.pending };
+      if (box.open) failed(box, e); else keep(box, e);
+      return;
+    }
+    box.failed = false;
+    box.show(some(box.pending) ? 'dirty' : 'saved');
+    // what was typed wins over the answer: the server trims texts, and a space at the end would vanish while typing
+    box.onSaved?.(saved, { ...changes, ...box.pending });
+  });
+}
+
+function failed(box, e) {
+  box.show('error');
+  if (!box.failed) toast(`Speichern fehlgeschlagen: ${e.message}`, true);
+  box.failed = true;
+  if (isRefused(e)) return;
+  clearTimeout(box.timer);
+  box.timer = setTimeout(() => flush(box), AGAIN_AFTER);
+}
+
+// the page is closed and its last changes are not saved
+function keep({ url, user, name, pending }, e) {
+  if (e.status === 404) return toast(`${name} gibt es nicht mehr, die letzte Änderung ließ sich nicht speichern`, true);
+  const key = `${user} ${url}`;
+  left.set(key, { key, url, user, name, changes: { ...left.get(key)?.changes, ...pending }, refused: isRefused(e) });
+  toast(isRefused(e)
+    ? `${name} wurde nicht gespeichert: ${e.message}. Beim nächsten Öffnen ist dein Text noch da.`
+    : `${name} ist noch nicht gespeichert: ${e.message}. Nexus versucht es weiter, bitte diesen Tab offen lassen.`, true);
+  sendLeftSoon();
+}
+
+let leftTimer;
+function sendLeftSoon() {
+  clearTimeout(leftTimer);
+  if ([...left.values()].some((l) => !l.refused && l.user === userId())) leftTimer = setTimeout(sendLeft, AGAIN_AFTER);
+}
+async function sendLeft() {
+  for (const l of [...left.values()]) {
+    if (l.refused || l.user !== userId()) continue;
+    await inTurn(l.url, async () => {
+      if (left.get(l.key) !== l) return; // the page was opened again and took them over
+      try {
+        await put(l.url, l.changes);
+        left.delete(l.key);
+        toast(`${l.name} ist jetzt gespeichert`);
+      } catch (e) {
+        l.refused = isRefused(e);
+        if (e.status === 404) left.delete(l.key);
+      }
+    });
+  }
+  sendLeftSoon();
+}
+
+onUser(() => { if (left.size) sendLeft(); }); // signed in again
+window.addEventListener('online', () => { open.forEach((box) => box.failed && flush(box)); sendLeft(); });
+window.addEventListener('beforeunload', (e) => {
+  if (!running && !left.size && ![...open].some((box) => some(box.pending))) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
+
+/**
+ * state: saved, dirty, saving or error. name appears in messages („Titel“), onSaved gets the answer and what is newer than it.
+ */
+export function useAutosave(url, { name, delay = 1200, onSaved }) {
+  const [state, setState] = useState('saved');
+  const ref = useRef(null);
+  if (ref.current?.url !== url) ref.current = { url, user: userId(), pending: {}, timer: null, failed: false, open: true };
+  const box = ref.current;
+  Object.assign(box, { name, onSaved, show: (s) => box.open && setState(s) });
+
+  useEffect(() => {
+    box.open = true;
+    open.add(box);
+    setState('saved');
+    return () => {
+      box.open = false;
+      open.delete(box);
+      if (some(box.pending)) flush(box); else clearTimeout(box.timer);
+    };
+  }, [box]);
+
+  const later = (wait) => {
+    clearTimeout(box.timer);
+    box.timer = setTimeout(() => flush(box), wait);
+  };
+
+  return {
+    state,
+    change: (patch, wait = delay) => {
+      box.pending = { ...box.pending, ...patch };
+      setState('dirty');
+      later(wait);
+    },
+    flush: () => flush(box),
+    // the entry as the server has it, plus what is typed but not saved yet
+    load: () => inTurn(url, async () => {
+      const entry = await api.get(url);
+      const key = `${box.user} ${url}`;
+      const kept = left.get(key);
+      if (kept && box.open) {
+        left.delete(key);
+        box.pending = { ...kept.changes, ...box.pending };
+        setState('dirty');
+        later(0);
+      }
+      return { ...entry, ...box.pending };
+    }),
+    // nothing may be saved after deleting, or the entry would come back; if deleting fails, the text is still there
+    remove: () => {
+      clearTimeout(box.timer);
+      return inTurn(url, async () => {
+        const held = box.pending;
+        box.pending = {};
+        try {
+          await api.del(url);
+          clearTimeout(box.timer);
+          box.pending = {};
+          setState('saved');
+        } catch (e) {
+          box.pending = { ...held, ...box.pending };
+          if (some(box.pending)) later(delay);
+          throw e;
+        }
+      });
+    },
+  };
+}

@@ -5,6 +5,7 @@ import {
   AlertTriangle, CheckCircle2, Circle, Home, Link2, RefreshCw, FileText,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { useAutosave } from '../autosave.js';
 import { copyText, PageSkeleton, Skeleton, toast } from '../components/ui.jsx';
 import { relative, daysUntil } from '../format.js';
 import LetterScanner, { REMIND } from '../components/LetterScanner.jsx';
@@ -55,54 +56,36 @@ function LetterCard({ l }) {
 
 function LetterDetail({ id, letters, categories, onChanged, onDeleted }) {
   const [l, setL] = useState(null);
-  const [state, setState] = useState('saved');
   const [rescan, setRescan] = useState(false);
   const [showText, setShowText] = useState(false);
-  const pending = useRef({});
-  const timer = useRef();
+  const { state, change: save, flush, load, remove: del } = useAutosave(`/api/letters/${id}`, {
+    name: `Der Brief „${l?.title}“`,
+    delay: 900,
+    onSaved: (saved, typed) => {
+      setL((cur) => ({ ...saved, ...typed, ocr_text: saved.ocr_text ?? cur?.ocr_text }));
+      onChanged(saved);
+    },
+  });
 
-  const load = () => api.get(`/api/letters/${id}`).then(setL).catch((e) => toast(e.message, true));
-  useEffect(() => { setL(null); setShowText(false); load(); }, [id]);
+  useEffect(() => { load().then(setL).catch((e) => toast(e.message, true)); }, []);
 
   // the OCR runs in the background; check back until it is through
   useEffect(() => {
-    if (!l || !['pending', 'running'].includes(l.ocr_state)) return undefined;
-    const t = setTimeout(() => api.get(`/api/letters/${id}`).then((n) => setL({ ...n, ...pending.current })).catch(() => {}), 4000);
-    return () => clearTimeout(t);
-  }, [l, id]);
-
-  const flush = async () => {
-    clearTimeout(timer.current);
-    const changes = pending.current;
-    if (!Object.keys(changes).length) return;
-    pending.current = {};
-    setState('saving');
-    try {
-      const saved = await api.put(`/api/letters/${id}`, changes);
-      setL((cur) => ({ ...saved, ...pending.current, ocr_text: saved.ocr_text ?? cur?.ocr_text }));
-      setState(Object.keys(pending.current).length ? 'dirty' : 'saved');
-      onChanged(saved);
-    } catch (e) {
-      pending.current = { ...changes, ...pending.current };
-      setState('error');
-      toast(`Speichern fehlgeschlagen: ${e.message}`, true);
-    }
-  };
-  useEffect(() => () => { flush(); }, [id]);
+    if (!['pending', 'running'].includes(l?.ocr_state)) return undefined;
+    const t = setInterval(() => api.get(`/api/letters/${id}`)
+      .then(({ ocr_state, ocr_text, ocr_error, date_guess }) => setL((cur) => ({ ...cur, ocr_state, ocr_text, ocr_error, date_guess }))).catch(() => {}), 4000);
+    return () => clearInterval(t);
+  }, [l?.ocr_state, id]);
 
   const change = (patch, now = false) => {
-    pending.current = { ...pending.current, ...patch };
     setL((cur) => ({ ...cur, ...patch }));
-    setState('dirty');
-    clearTimeout(timer.current);
-    timer.current = setTimeout(flush, now ? 0 : 900);
+    save(patch, now ? 0 : undefined);
   };
 
   const remove = async () => {
     if (!window.confirm(`Brief „${l.title}“ löschen? Das PDF unter Dateien wird ebenfalls gelöscht${l.task_id ? ', eine offene Planer-Aufgabe dazu auch' : ''}.`)) return;
-    pending.current = {};
     try {
-      await api.del(`/api/letters/${id}`);
+      await del();
       onDeleted();
     } catch (e) { toast(e.message, true); }
   };
@@ -300,7 +283,7 @@ export default function Letters() {
       </div>
 
       {id ? (
-        <LetterDetail id={id} letters={all} categories={categories} onChanged={onChanged} onDeleted={() => { load(); navigate('/docs/briefe'); }} />
+        <LetterDetail key={id} id={id} letters={all} categories={categories} onChanged={onChanged} onDeleted={() => { load(); navigate('/docs/briefe'); }} />
       ) : !data ? (
         <PageSkeleton />
       ) : !all.length ? (
