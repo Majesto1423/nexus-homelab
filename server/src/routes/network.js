@@ -36,6 +36,11 @@ const LIMITS = { cpu: 100, mem: 100, temp: 120, toner: 100 };
 const FRESH = { status: 'unknown', latency: null, last_error: null, last_change: null, alert_state: null };
 const PHYSICAL = new Set([6, 62, 117, 71]);
 
+// Where SNMP asks a device. Its own community goes to this address only, unless an admin wants it: whoever may edit the
+// network must not be able to have a stored password sent to a computer of their own.
+const addressOf = (d) => String(d.ip || d.hostname || '').trim().toLowerCase();
+const ASK_COMMUNITY = 'Für die neue Adresse bitte die Community noch einmal eingeben';
+
 // the network plan set by hand; empty = found out by the plan
 function checkPlan(value) {
   if (value === null || value === undefined || value === '') return null;
@@ -64,6 +69,13 @@ function validate(v, id) {
   }
   // the stored community is never sent to the browser, so an empty field means "keep it"
   if (current && 'snmp_community' in v && !v.snmp_community) delete v.snmp_community;
+  if (current?.snmp_community && !v.snmp_community && !isAdmin()) {
+    const next = { ...current, ...v };
+    if (addressOf(next) !== addressOf(current)) {
+      if (next.monitor === 'snmp' && !next.snmp_profile) throw new HttpError(400, ASK_COMMUNITY);
+      v.snmp_community = null;
+    }
+  }
   if ('maintenance' in v) v.maintenance = normalizeWindows(v.maintenance);
   if ('limits' in v) {
     const own = typeof v.limits === 'string' ? parseJson(v.limits, {}) : v.limits || {};
@@ -252,9 +264,11 @@ networkRouter.post('/snmp-test', ah(async (req, res) => {
   const b = req.body || {};
   const host = String(b.ip || b.hostname || '').trim();
   if (!/^[\w.\-:]+$/.test(host)) throw new HttpError(400, 'Bitte zuerst eine IP-Adresse oder einen Hostnamen eintragen');
-  const stored = b.id ? db.prepare('SELECT snmp_community FROM net_devices WHERE id = ?').get(Number(b.id)) : null;
+  const stored = b.id ? db.prepare('SELECT ip, hostname, snmp_community FROM net_devices WHERE id = ?').get(Number(b.id)) : null;
+  const elsewhere = stored?.snmp_community && !isAdmin() && host.toLowerCase() !== addressOf(stored);
+  if (elsewhere && !b.profile && !b.snmp_profile && !b.snmp_community) throw new HttpError(400, ASK_COMMUNITY);
   const access = b.profile ? mergeProfile(b.profile) : accessOf({
-    snmp_profile: Number(b.snmp_profile) || null, snmp_version: b.snmp_version, snmp_community: b.snmp_community || stored?.snmp_community,
+    snmp_profile: Number(b.snmp_profile) || null, snmp_version: b.snmp_version, snmp_community: b.snmp_community || (elsewhere ? null : stored?.snmp_community),
   });
   try {
     const r = await pollSnmp(host, access);
