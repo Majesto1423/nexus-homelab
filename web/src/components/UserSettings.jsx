@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronRight, KeyRound, Trash2, UserPlus } from 'lucide-react';
 import { api } from '../api.js';
 import { currentUser, setUser } from '../access.js';
@@ -170,9 +171,15 @@ export default function UserSettings({ SetCard }) {
           <div className="set-row"><span className="set-row-text"><strong>Dateien</strong><small>Jeder hat eigene Dateien. Der Ordner „Gemeinsam“ ist für alle da, die Dateien nutzen dürfen.</small></span></div>
         </div>
       </SetCard>
-      {dialog?.kind === 'edit' && <UserDialog user={dialog.user} onDone={done} onClose={close} />}
-      {dialog?.kind === 'reset' && <ResetDialog user={dialog.user} onDone={done} onClose={close} />}
-      {dialog?.kind === 'delete' && <DeleteDialog user={dialog.user} onDone={done} onClose={close} />}
+      {/* outside the settings column: it is a size container, and older browsers lay a dialog inside one over the column only */}
+      {createPortal(
+        <>
+          {dialog?.kind === 'edit' && <UserDialog user={dialog.user} onDone={done} onClose={close} />}
+          {dialog?.kind === 'reset' && <ResetDialog user={dialog.user} onDone={done} onClose={close} />}
+          {dialog?.kind === 'delete' && <DeleteDialog user={dialog.user} onDone={done} onClose={close} />}
+        </>,
+        document.body,
+      )}
     </>
   );
 }

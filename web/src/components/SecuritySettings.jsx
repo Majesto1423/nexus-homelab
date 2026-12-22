@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ShieldCheck, MonitorSmartphone, Copy, Download, LogOut, CheckCircle2, XCircle } from 'lucide-react';
 import { api, downloadBlob } from '../api.js';
 import { copyText, Field, Modal, Skeleton, toast, useLoad } from './ui.jsx';
@@ -71,7 +72,8 @@ export function TwoFactorSection({ Section }) {
         </>
       )}
 
-      {step && (
+      {/* outside the settings column, see UserSettings */}
+      {step && createPortal(
         <Modal title={step.kind === 'disable' ? 'Zwei-Faktor-Anmeldung ausschalten' : step.kind === 'regenerate' ? 'Neue Wiederherstellungscodes' : 'Zwei-Faktor-Anmeldung einrichten'}
           onClose={step.kind === 'codes' ? null : close} asks={false}
           footer={step.kind === 'codes' ? <><div className="spacer" /><button className="btn primary" onClick={close}>Ich habe die Codes gesichert</button></> : (
@@ -123,7 +125,8 @@ export function TwoFactorSection({ Section }) {
             <button type="submit" hidden />
           </form>
           {error && <div className="error-box" style={{ marginTop: 12 }}>{error}</div>}
-        </Modal>
+        </Modal>,
+        document.body,
       )}
     </Section>
   );
