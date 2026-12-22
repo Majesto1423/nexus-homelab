@@ -10,6 +10,7 @@ import { canEdit } from '../access.js';
 import Editor from '../components/Editor.jsx';
 import { Conflict, LoadError, Skeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 import { relative, dateTime } from '../format.js';
+import { todayIso } from '../planner.js';
 import Related from '../components/Related.jsx';
 import DocsTabs from '../components/DocsTabs.jsx';
 import { Count, Unfold } from '../motion.jsx';
@@ -274,7 +275,7 @@ export default function Docs() {
     try {
       const full = await api.get('/api/docs?full=1');
       if (!full.length) return toast('Keine Dokumente vorhanden', true);
-      await (await import('../pdf.js')).exportDocsPdf(full, `Nexus-Dokumentation ${new Date().toISOString().slice(0, 10)}`);
+      await (await import('../pdf.js')).exportDocsPdf(full, `Nexus-Dokumentation ${todayIso()}`);
     } catch (e) {
       toast(`PDF-Export fehlgeschlagen: ${e.message}`, true);
     } finally {

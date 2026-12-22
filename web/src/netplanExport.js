@@ -1,4 +1,5 @@
 import { downloadBlob } from './api.js';
+import { todayIso } from './planner.js';
 
 // The network plan as a picture for the documentation: the SVG on screen with its colours written into every
 // element (the page's CSS variables mean nothing outside of it), the font built in, and as PNG drawn from that.
@@ -87,7 +88,7 @@ export async function planSvg(svg, box, background) {
 
 export async function downloadPlan(svg, box, format, background) {
   const text = await planSvg(svg, box, background);
-  const name = `netzplan-${new Date().toISOString().slice(0, 10)}`;
+  const name = `netzplan-${todayIso()}`;
   if (format === 'svg') {
     downloadBlob(new Blob([text], { type: 'image/svg+xml' }), `${name}.svg`);
     return;

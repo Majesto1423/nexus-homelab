@@ -6,6 +6,7 @@ import {
 import { api } from '../api.js';
 import { Modal, PageSkeleton, opens, toast, useLoad } from '../components/ui.jsx';
 import { img, epLabel } from '../media.js';
+import { todayIso } from '../planner.js';
 import { stars } from '../components/RatingPicker.jsx';
 import {
   BarList, DetailPending, PosterCard, RatingNotes, RatingsCard, ResultCard, SearchBar, SearchResults, StatsModal, StatusField, StatusTabs,
@@ -14,7 +15,7 @@ import {
 
 const one = (v) => (v == null ? '–' : Number(v).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
 const votes = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mio.` : n >= 1000 ? `${Math.round(n / 1000).toLocaleString('de-DE')} Tsd.` : String(n));
-const aired = (d) => Boolean(d) && d <= new Date().toISOString().slice(0, 10);
+const aired = (d) => Boolean(d) && d <= todayIso();
 
 const STATUS = {
   watching: { label: 'Schaue ich', short: 'Schaue ich', tone: 'accent' },

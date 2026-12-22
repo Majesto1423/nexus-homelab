@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { money } from '../format.js';
+import { diffDays, todayIso } from '../planner.js';
 import { PageSkeleton, Skeleton, toast, usePolled } from './ui.jsx';
 import { CardHead, weatherInfo } from './DashWidgets.jsx';
 
@@ -14,6 +15,7 @@ import { CardHead, weatherInfo } from './DashWidgets.jsx';
 const pad = (n) => String(n).padStart(2, '0');
 const utc = (iso) => new Date(`${iso}T00:00:00Z`);
 const addDays = (iso, n) => new Date(utc(iso).getTime() + n * 86400000).toISOString().slice(0, 10);
+const inDays = (n) => (n === 1 ? 'morgen' : `in ${n} Tagen`);
 const weekday = (iso) => utc(iso).toLocaleDateString('de-DE', { timeZone: 'UTC', weekday: 'long' });
 const MOVE_ICON = { flight: Plane, train: TrainFront, bus: Bus, ferry: Ship, other: Ticket };
 const fileUrl = (rel) => `/api/files/raw?path=${encodeURIComponent(rel)}`;
@@ -201,7 +203,7 @@ export default function TravelTodayWidget() {
         <div className="card-body"><Panel d={d} setD={setD} /></div>
       ) : (
         <div className="empty">
-          {next ? <>Nächste Reise: <Link to={`/travel/${next.id}`}>{next.title}</Link> in {Math.round((utc(next.start_date) - utc(new Date().toISOString().slice(0, 10))) / 86400000)} Tagen</> : next === false ? <>Keine Reise geplant. <Link to="/travel">Reise planen</Link></> : null}
+          {next ? <>Nächste Reise: <Link to={`/travel/${next.id}`}>{next.title}</Link> {inDays(diffDays(todayIso(), next.start_date))}</> : next === false ? <>Keine Reise geplant. <Link to="/travel">Reise planen</Link></> : null}
         </div>
       )}
     </div>

@@ -9,7 +9,7 @@ import { isConfigured, overview } from './proxmox.js';
 import { startNetMonitor } from './netmon.js';
 import { startHealthMonitor } from './pvehealth.js';
 import { netHousekeeping } from './nethistory.js';
-import { HttpError, logLine, networkError } from './util.js';
+import { HttpError, isoDay, logLine, networkError } from './util.js';
 import { sessionsEnded } from './access.js';
 import { inMaintenance } from './maintenance.js';
 import { nodeInMaintenance, serviceNodeWindow } from './pvemaint.js';
@@ -436,12 +436,12 @@ async function watchPublicIp() {
 
 function checkWarranty() {
   const days = Number(alertSettings().warrantyDays) || 30;
-  const limit = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  const limit = isoDay(new Date(Date.now() + days * 86400000));
   const items = db.prepare(
     "SELECT * FROM inventory WHERE warranty_until IS NOT NULL AND warranty_until != '' AND warranty_until <= ? AND warranty_notified = 0"
   ).all(limit);
   for (const item of items) {
-    const expired = item.warranty_until < new Date().toISOString().slice(0, 10);
+    const expired = item.warranty_until < isoDay();
     const date = new Date(item.warranty_until).toLocaleDateString('de-DE');
     alert('warning', 'Inventar', expired
       ? `Garantie von "${item.name}" ist am ${date} abgelaufen`

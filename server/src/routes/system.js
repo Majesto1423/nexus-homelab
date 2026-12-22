@@ -6,7 +6,7 @@ import express from 'express';
 import { spawn } from 'node:child_process';
 import { databaseFiles, db, DATA_DIR, getSetting, setSetting, ALERT_DEFAULTS } from '../db.js';
 import { adminOnly, isAdmin } from '../access.js';
-import { ah, HttpError, trimSlashes } from '../util.js';
+import { ah, HttpError, isoDay, trimSlashes } from '../util.js';
 import { VERSION } from '../updates.js';
 import { overview, rrd, guestConfig, guestAction, testConnection, guestInterfaces, nodeHardware, diskSmart, nodeNetwork, resolveNode, nodeName } from '../proxmox.js';
 import { backupReport, checkHealth, forgetDisk, healthSummary, ignoreBackup, withDiskHealth } from '../pvehealth.js';
@@ -695,8 +695,7 @@ systemRouter.get('/backup', adminOnly, ah(async (req, res) => {
     clean();
     throw e;
   }
-  const stamp = new Date().toISOString().slice(0, 10);
-  res.download(path.join(dir, 'backup.tar.gz'), `nexus-backup-${stamp}.tar.gz`, clean);
+  res.download(path.join(dir, 'backup.tar.gz'), `nexus-backup-${isoDay()}.tar.gz`, clean);
 }));
 
 systemRouter.get('/system', (req, res) => {

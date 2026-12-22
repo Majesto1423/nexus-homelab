@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import zlib from 'node:zlib';
 import Database from 'better-sqlite3';
 import { db, getSetting, personalAlert, personalSchema, DATA_DIR, ALERT_DEFAULTS } from './db.js';
-import { HttpError, networkError } from './util.js';
+import { HttpError, isoDay, networkError } from './util.js';
 import { sendMail } from './mailer.js';
 import { sendNtfy } from './ntfy.js';
 import { moduleJob } from './modules.js';
@@ -714,7 +714,7 @@ export function unhideAll(kind) {
 async function refreshStale() {
   if (!isConfigured()) return;
   const now = Date.now();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoDay();
   const rows = db.prepare(`SELECT id FROM media WHERE
     (kind = 'tv' AND status IN ('watching', 'planned', 'paused', 'done') AND COALESCE(show_status, '') NOT IN ('Ended', 'Canceled')
       AND (refreshed_at IS NULL OR refreshed_at < ? OR (json_extract(next_air, '$.date') <= ? AND refreshed_at < ?)))

@@ -1,6 +1,6 @@
 import express from 'express';
 import { allUsers, db, runAs } from '../db.js';
-import { HttpError, ownKey, toDb } from '../util.js';
+import { HttpError, isoDay, ownKey, toDb } from '../util.js';
 import { amount, changed, check, day, flag, host, int, inventoryId, ips, link, notes, oneOf, splitIps, string } from '../fields.js';
 import { decodeEntities, dropElements, stripTags } from '../html.js';
 import { checkService, hourlyBuckets } from '../monitor.js';
@@ -547,7 +547,7 @@ dataRouter.delete('/alerts', (req, res) => {
 });
 
 dataRouter.get('/dashboard', (req, res) => {
-  const soon = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+  const soon = isoDay(new Date(Date.now() + 60 * 86400000));
   const off = new Set(modulesOff());
   res.json({
     services: off.has('services') ? [] : db.prepare('SELECT id, name, url, icon, status, latency, embed, paused, maintenance, check_type, check_target FROM services ORDER BY sort, name COLLATE NOCASE').all()
