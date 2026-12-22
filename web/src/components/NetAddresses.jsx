@@ -86,9 +86,11 @@ export default function SubnetAddresses({ subnets, onAdd, version }) {
   const current = valid.find((s) => s.id === id) || valid[0];
 
   useEffect(() => {
-    if (!current) return;
+    if (!current) return undefined;
+    const stop = new AbortController();
     setError('');
-    api.get(`/api/subnets/${current.id}/addresses`).then(setData).catch((e) => { setData(null); setError(e.message); });
+    api.get(`/api/subnets/${current.id}/addresses`, stop.signal).then(setData).catch((e) => { setData(null); setError(e.message); });
+    return () => stop.abort();
   }, [current?.id, current?.cidr, current?.dhcp_range, current?.gateway, current?.dns, version]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setPicked(null); }, [current?.id]);
 
@@ -197,11 +199,12 @@ export function IpInput({ value, onChange, deviceId, mac, onPick }) {
   useEffect(() => {
     const ip = String(value || '').trim();
     if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) { setCheck(null); return undefined; }
+    const stop = new AbortController();
     const t = setTimeout(() => {
       const q = new URLSearchParams({ ip, ...(deviceId ? { id: deviceId } : {}), ...(mac ? { mac } : {}) });
-      api.get(`/api/subnets/check-ip?${q}`).then(setCheck).catch(() => setCheck(null));
+      api.get(`/api/subnets/check-ip?${q}`, stop.signal).then(setCheck).catch(() => setCheck(null));
     }, 350);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); stop.abort(); };
   }, [value, deviceId, mac]);
   useEffect(() => {
     if (!free) return undefined;

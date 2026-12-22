@@ -45,8 +45,8 @@ function Ports({ d, range, onWatched }) {
   const index = picked ?? busiest;
   const port = ports.find((p) => p.index === index);
 
-  usePoll(() => {
-    if (index !== undefined) api.get(`/api/net-devices/${d.id}/ports/${index}/traffic?range=${range}`).then(setTraffic).catch(() => {});
+  usePoll((signal) => {
+    if (index !== undefined) api.get(`/api/net-devices/${d.id}/ports/${index}/traffic?range=${range}`, signal).then(setTraffic).catch(() => {});
   }, 60000, [d.id, index, range]);
 
   const watch = async (p) => {
@@ -122,8 +122,8 @@ export default function NetworkDevice() {
   const [busy, setBusy] = useState(false);
   const [waking, setWaking] = useState(null); // seconds since the wake-up packet, null when not waiting
 
-  const load = () => api.get(`/api/net-devices/${id}`).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message));
-  const loadStats = () => api.get(`/api/net-devices/${id}/stats?range=${range}`).then(setStats).catch(() => {});
+  const load = (signal) => api.get(`/api/net-devices/${id}`, signal).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message));
+  const loadStats = (signal) => api.get(`/api/net-devices/${id}/stats?range=${range}`, signal).then(setStats).catch(() => {});
   useEffect(() => { setD(null); setStats(null); }, [id]);
   usePoll(load, 30000, [id]);
   usePoll(loadStats, 60000, [id, range]);

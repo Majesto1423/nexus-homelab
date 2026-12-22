@@ -5,7 +5,7 @@ import {
   Settings, Trash2, X, Clock, Eraser, Pencil,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, PageSkeleton, Skeleton, toast } from '../components/ui.jsx';
+import { LoadError, Modal, PageSkeleton, Skeleton, toast, useLoad } from '../components/ui.jsx';
 import {
   PRIORITIES, REMIND_OPTIONS, WD_LONG, WD_SHORT, addDays, addMonthsIso, diffDays, fmtDay, isoWeek, monthStart, parseIso, parseQuick,
   relDay, remindLabel, repeatLabel, todayIso, weekStart, weekdayOf,
@@ -715,6 +715,8 @@ function ListsView({ tasks, lists, sel, setSel, actions, reload, onEditList, mob
 
 // ---------- page ----------
 
+const NOTHING = [[], [], [], { overdue: [] }]; // until lists, tasks, agenda and overview are loaded
+
 export default function Planner() {
   const { tab: rawTab } = useParams();
   const tab = rawTab === 'month' ? 'month' : rawTab === 'tasks' ? 'tasks' : 'week';
@@ -722,11 +724,6 @@ export default function Planner() {
   const navigate = useNavigate();
   const mobile = useMobile();
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : todayIso();
-  const [lists, setLists] = useState([]);
-  const [tasks, setTasks] = useState([]);
-  const [items, setItems] = useState([]);
-  const [overdue, setOverdue] = useState([]);
-  const [loaded, setLoaded] = useState(false);
   const [sel, setSel] = useState(() => { try { const v = localStorage.getItem('pl-list'); return v && /^\d+$/.test(v) ? Number(v) : v || 'open'; } catch { return 'open'; } });
   const [listEdit, setListEdit] = useState(null);
   const [newEvent, setNewEvent] = useState(null);
@@ -743,15 +740,11 @@ export default function Planner() {
     return [s, addDays(s, 6)];
   }, [tab, anchor]);
 
-  const reload = useCallback(async () => {
-    try {
-      const [l, t, a, o] = await Promise.all([
-        api.get('/api/planner/lists'), api.get('/api/planner/tasks'), api.get(`/api/planner/agenda?from=${range[0]}&to=${range[1]}`), api.get('/api/planner/overview?days=1'),
-      ]);
-      setLists(l); setTasks(t); setItems(a); setOverdue(o.overdue); setLoaded(true);
-    } catch (e) { toast(e.message, true); }
-  }, [range]);
-  useEffect(() => { reload(); }, [reload]);
+  const { data, error, reload } = useLoad(range.join(), (signal) => Promise.all([
+    api.get('/api/planner/lists', signal), api.get('/api/planner/tasks', signal), api.get(`/api/planner/agenda?from=${range[0]}&to=${range[1]}`, signal), api.get('/api/planner/overview?days=1', signal),
+  ]), [tab]);
+  const loaded = Boolean(data);
+  const [lists, tasks, items, { overdue }] = data || NOTHING;
   // refresh when coming back to the tab (e.g. after ticking something off on the phone)
   useEffect(() => {
     const on = () => document.visibilityState === 'visible' && reload();
@@ -830,7 +823,7 @@ export default function Planner() {
 
       {tab !== 'tasks' && <QuickAdd lists={lists} onCreated={reload} inputRef={quickRef} placeholder={mobile ? 'Neu: „Arzt Di 9 Uhr“, „Müll jeden Do“ …' : undefined} />}
 
-      {!loaded ? <PageSkeleton compact /> : tab === 'week' ? (
+      {error ? <LoadError error={error} onRetry={reload} /> : !loaded ? <PageSkeleton compact /> : tab === 'week' ? (
         <WeekBoard anchor={anchor} items={items} tasks={tasks} lists={lists} overdue={overdue} mobile={mobile} actions={actions} reload={reload} />
       ) : tab === 'month' ? (
         <MonthGrid anchor={anchor} items={items} actions={actions} onPick={(d) => go('week', d)} />

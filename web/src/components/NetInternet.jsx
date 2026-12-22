@@ -146,7 +146,7 @@ export default function NetInternet() {
   const [range, setRange] = useState('day');
   const [checking, setChecking] = useState(false);
   const load = () => api.get('/api/wan').then(setData).catch((e) => toast(e.message, true));
-  const loadSeries = () => api.get(`/api/wan/series?range=${range}`).then(setSeries).catch(() => {});
+  const loadSeries = (signal) => api.get(`/api/wan/series?range=${range}`, signal).then(setSeries).catch(() => {});
   usePoll(load, 60000, []);
   usePoll(loadSeries, 60000, [range]);
 

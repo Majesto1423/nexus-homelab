@@ -4,7 +4,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { ChevronLeft, ChevronRight, Download, LayoutDashboard, ListOrdered, Plus, Receipt, Search, Trash2 } from 'lucide-react';
 import { api, downloadBlob } from '../api.js';
 import { date, money } from '../format.js';
-import { Field, Modal, PageSkeleton, toast } from '../components/ui.jsx';
+import { Field, LoadError, Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
 import { todayIso } from '../planner.js';
 import { Count, MotionList } from '../motion.jsx';
 
@@ -152,52 +152,51 @@ function TxList({ list, onOpen }) {
 }
 
 function Overview({ month, setMonth, reloadKey, onAdd, openTx }) {
-  const [summary, setSummary] = useState(null);
-  const [recent, setRecent] = useState([]);
-  useEffect(() => {
-    api.get(`/api/finance/summary?month=${month}`).then(setSummary).catch((e) => toast(e.message, true));
-    api.get(`/api/finance/transactions?from=${month}-01&to=${monthEnd(month)}`).then((l) => setRecent(l.slice(0, 8))).catch(() => {});
-  }, [month, reloadKey]);
+  const { data, stale, error, reload } = useLoad(month, (signal) => Promise.all([
+    api.get(`/api/finance/summary?month=${month}`, signal), api.get(`/api/finance/transactions?from=${month}-01&to=${monthEnd(month)}`, signal),
+  ]), [reloadKey]);
   const navigate = useNavigate();
+  const toolbar = <div className="fin-toolbar"><MonthNav month={month} setMonth={setMonth} /></div>;
+  if (!data) return <>{toolbar}{error ? <LoadError error={error} onRetry={reload} /> : <PageSkeleton compact />}</>;
 
-  const cur = summary?.months.at(-1) || { expense: 0, count: 0 };
-  const prev = summary?.months.at(-2);
-  const earlier = summary ? summary.months.slice(0, -1).filter((m) => m.expense) : [];
+  const [summary, all] = data;
+  const recent = all.slice(0, 8);
+  const cur = summary.months.at(-1) || { expense: 0, count: 0 };
+  const prev = summary.months.at(-2);
+  const earlier = summary.months.slice(0, -1).filter((m) => m.expense);
   const avg = earlier.length ? earlier.reduce((s, m) => s + m.expense, 0) / earlier.length : 0;
-  const cats = summary?.categories || [];
+  const cats = summary.categories;
   const maxCat = Math.max(1, ...cats.map((c) => c.total));
 
   return (
     <>
-      <div className="fin-toolbar"><MonthNav month={month} setMonth={setMonth} /></div>
-      <div className="inv-stats fin-stats-3">
+      {toolbar}
+      <div className={`inv-stats fin-stats-3 ${stale ? 'stale' : ''}`}>
         <Stat label="Ausgaben" value={money(cur.expense)} sub={`${cur.count} ${cur.count === 1 ? 'Eintrag' : 'Einträge'}`} />
         <Stat label="Vormonat" value={prev ? money(prev.expense) : '–'}
           sub={prev?.expense ? `${cur.expense >= prev.expense ? '+' : '−'}${money(Math.abs(cur.expense - prev.expense))} zum Vormonat` : ' '} />
         <Stat label="Monatsschnitt" value={avg ? money(avg) : '–'} sub={earlier.length ? `aus ${earlier.length} ${earlier.length === 1 ? 'Monat' : 'Monaten'} davor` : 'noch keine Vormonate'} />
       </div>
 
-      <div className="fin-grid">
+      <div className={`fin-grid ${stale ? 'stale' : ''}`}>
         <div className="card fin-span">
           <div className="card-head"><h2>Ausgaben pro Monat</h2></div>
           <div className="card-body chart-box">
-            {summary && (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={summary.months} margin={{ top: 6, right: 6, bottom: 0, left: 0 }}
-                  onClick={(e) => e?.activeLabel && setMonth(e.activeLabel)}>
-                  <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="month" tickFormatter={(m) => monthLabel(m, true)} stroke="var(--text-3)" fontSize={11} tickLine={false} axisLine={false} />
-                  <YAxis tickFormatter={compact} stroke="var(--text-3)" fontSize={11} tickLine={false} axisLine={false} width={56} />
-                  <Tooltip cursor={{ fill: 'var(--surface-2)' }} content={({ active, payload, label }) => (active && payload?.length ? (
-                    <div className="chart-tip">
-                      <div className="t">{monthLabel(label)}</div>
-                      <div className="r">Ausgaben: <strong>{money(payload[0].payload.expense)}</strong></div>
-                    </div>
-                  ) : null)} />
-                  <Bar dataKey="expense" fill="var(--accent)" radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={false} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={summary.months} margin={{ top: 6, right: 6, bottom: 0, left: 0 }}
+                onClick={(e) => e?.activeLabel && setMonth(e.activeLabel)}>
+                <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="month" tickFormatter={(m) => monthLabel(m, true)} stroke="var(--text-3)" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis tickFormatter={compact} stroke="var(--text-3)" fontSize={11} tickLine={false} axisLine={false} width={56} />
+                <Tooltip cursor={{ fill: 'var(--surface-2)' }} content={({ active, payload, label }) => (active && payload?.length ? (
+                  <div className="chart-tip">
+                    <div className="t">{monthLabel(label)}</div>
+                    <div className="r">Ausgaben: <strong>{money(payload[0].payload.expense)}</strong></div>
+                  </div>
+                ) : null)} />
+                <Bar dataKey="expense" fill="var(--accent)" radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
         </div>
 
@@ -233,7 +232,6 @@ function Transactions({ reloadKey, openTx }) {
   const [month, setMonth] = useState(params.get('month') || thisMonth());
   const [category, setCategory] = useState(params.get('category') || '');
   const [query, setQuery] = useState('');
-  const [list, setList] = useState(null);
   // links from the overview and the dashboard carry filters in the URL; apply them and clean up
   useEffect(() => {
     if (!params.get('month') && !params.has('category')) return;
@@ -246,10 +244,8 @@ function Transactions({ reloadKey, openTx }) {
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const year = month.slice(0, 4);
-  useEffect(() => {
-    const range = mode === 'month' ? `from=${month}-01&to=${monthEnd(month)}` : mode === 'year' ? `from=${year}-01-01&to=${year}-12-31` : '';
-    api.get(`/api/finance/transactions?${range}`).then(setList).catch((e) => toast(e.message, true));
-  }, [mode, month, year, reloadKey]);
+  const range = mode === 'month' ? `from=${month}-01&to=${monthEnd(month)}` : mode === 'year' ? `from=${year}-01-01&to=${year}-12-31` : '';
+  const { data: list, stale, error, reload } = useLoad(range, (signal) => api.get(`/api/finance/transactions?${range}`, signal), [reloadKey]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -275,7 +271,7 @@ function Transactions({ reloadKey, openTx }) {
           </div>
         )}
         <div className="spacer" />
-        <button className="btn" disabled={!visible.length} onClick={() => exportCsv(visible)}><Download size={15} /> Export</button>
+        <button className="btn" disabled={!visible.length || stale} onClick={() => exportCsv(visible)}><Download size={15} /> Export</button>
       </div>
       <div className="inv-toolbar">
         <div className="search">
@@ -287,17 +283,19 @@ function Transactions({ reloadKey, openTx }) {
           {[...new Set([...usedCats, ...(category ? [category] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </div>
-      <div className="fin-sums">
-        <span>{visible.length} {visible.length === 1 ? 'Ausgabe' : 'Ausgaben'}</span>
-        <span>Summe <strong>{money(sum)}</strong></span>
-      </div>
-      {!list ? <PageSkeleton compact /> : visible.length === 0 ? (
+      {list && (
+        <div className={`fin-sums ${stale ? 'stale' : ''}`}>
+          <span>{visible.length} {visible.length === 1 ? 'Ausgabe' : 'Ausgaben'}</span>
+          <span>Summe <strong>{money(sum)}</strong></span>
+        </div>
+      )}
+      {error ? <LoadError error={error} onRetry={reload} /> : !list ? <PageSkeleton compact /> : visible.length === 0 ? (
         <div className="card empty">
           <Receipt size={30} />
           <div>{list.length ? 'Keine Treffer für diese Filter.' : 'Keine Ausgaben in diesem Zeitraum.'}</div>
           {!list.length && <button className="btn primary" style={{ marginTop: 12 }} onClick={() => openTx({})}><Plus size={16} /> Ausgabe erfassen</button>}
         </div>
-      ) : <TxList list={visible} onOpen={openTx} />}
+      ) : <div className={stale ? 'stale' : ''}><TxList list={visible} onOpen={openTx} /></div>}
     </>
   );
 }

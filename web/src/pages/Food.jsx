@@ -5,7 +5,7 @@ import {
   Search, ShoppingCart, Trash2, Users, UtensilsCrossed, X, CalendarPlus, Eraser, Package,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, PageSkeleton, Skeleton, toast } from '../components/ui.jsx';
+import { LoadError, Modal, PageSkeleton, Skeleton, toast, useLoad, usePoll } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import RatingPicker from '../components/RatingPicker.jsx';
 import { amountInput, parseAmount } from '../format.js';
@@ -199,7 +199,16 @@ function PlanView({ anchor, recipes, meta, reloadMeta, mobile }) {
   const end = addDays(start, 6);
   const today = todayIso();
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  const [plan, setPlan] = useState(null);
+  const { data, error, reload: load } = useLoad(start, async (signal) => {
+    const from = start < today ? today : start;
+    const [planned, ingredients] = await Promise.all([
+      api.get(`/api/food/plan?from=${start}&to=${end}`, signal),
+      from <= end ? api.get(`/api/food/plan/ingredients?from=${from}&to=${end}`, signal) : null, // null: the week is over
+    ]);
+    return { planned, ingredients };
+  });
+  const plan = data?.planned;
+  const need = data?.ingredients;
   const [suggest, setSuggest] = useState([]);
   const [tag, setTag] = useState('');
   const [q, setQ] = useState('');
@@ -208,14 +217,7 @@ function PlanView({ anchor, recipes, meta, reloadMeta, mobile }) {
   const [preview, setPreview] = useState(false);
   const [drag, setDrag] = useState(null);
   const [over, setOver] = useState(null);
-  const [need, setNeed] = useState(null);
 
-  const load = useCallback(() => {
-    api.get(`/api/food/plan?from=${start}&to=${end}`).then(setPlan).catch((e) => toast(e.message, true));
-    const from = start < today ? today : start;
-    if (from <= end) api.get(`/api/food/plan/ingredients?from=${from}&to=${end}`).then(setNeed).catch(() => setNeed(null)); else setNeed(null);
-  }, [start, end, today]);
-  useEffect(() => { load(); }, [load]);
   useEffect(() => { api.get(`/api/food/suggest${tag ? `?tag=${encodeURIComponent(tag)}` : ''}`).then(setSuggest).catch(() => {}); }, [tag, plan]);
 
   const found = q.trim() ? recipes.filter((r) => `${r.title} ${r.tags.join(' ')}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8) : null;
@@ -296,13 +298,13 @@ function PlanView({ anchor, recipes, meta, reloadMeta, mobile }) {
   return (
     <div className="fd-plan">
       <div>
-        {!plan ? <Skeleton /> : grid}
+        {error ? <LoadError error={error} onRetry={load} /> : !plan ? <Skeleton /> : grid}
         {!mobile && <p className="hint" style={{ marginTop: 10 }}>Rezepte von rechts in ein Feld ziehen, Einträge zwischen Feldern verschieben · Klick auf ein Feld: Rezept wählen oder frei eintragen</p>}
       </div>
       <aside className="fd-side">
         <div className="card fd-side-card">
           <h3><ShoppingCart size={15} /> Für diese Woche einkaufen</h3>
-          {need === null ? <p className="hint">Die Woche ist vorbei.</p> : (
+          {!data ? !error && <Skeleton /> : need === null ? <p className="hint">Die Woche ist vorbei.</p> : (
             <>
               <div className="fd-need"><span>Zutaten aus geplanten Rezepten</span><b>{need.length}</b></div>
               <div className="fd-need"><span>schon auf der Liste</span><b>{need.filter((i) => i.on_list).length}</b></div>
@@ -443,13 +445,12 @@ function ImportModal({ onClose }) {
 function RecipeDetail({ id, reload, lists }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [r, setR] = useState(null);
+  const { data: r, error, reload: load, setData: setR } = useLoad(id, (signal) => api.get(`/api/food/recipes/${id}`, signal));
   const [servings, setServings] = useState(() => Number(params.get('servings')) || 1);
   const [done, setDone] = useState({});
   const [cook, setCook] = useState(null); // index of the step the cooking mode starts at
   const [plan, setPlan] = useState(false);
-  const load = useCallback(() => api.get(`/api/food/recipes/${id}`).then(setR).catch((e) => { toast(e.message, true); navigate('/food/recipes'); }), [id, navigate]);
-  useEffect(() => { load(); }, [load]);
+  if (error) return <LoadError error={error} onRetry={load}><Link className="btn sm" to="/food/recipes">Zu den Rezepten</Link></LoadError>;
   if (!r) return <PageSkeleton />;
   const factor = servings / (r.servings || 1);
   const scaled = (i) => (i.amount == null ? null : i.amount * factor);
@@ -855,17 +856,13 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
   const [trips, setTrips] = useState(false);
   const busyRef = useRef(false);
 
-  const load = useCallback(() => {
-    if (!list || busyRef.current) return;
-    api.get(`/api/food/lists/${list.id}/items`).then((r) => { if (!busyRef.current) setItems(r.items); }).catch(() => {});
-  }, [list?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadFrequent = useCallback(() => { if (list) api.get(`/api/food/lists/${list.id}/frequent`).then(setFrequent).catch(() => {}); }, [list?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setItems(null); load(); loadFrequent(); }, [load, loadFrequent]);
+  useEffect(() => { setItems(null); loadFrequent(); }, [loadFrequent]);
   // live: what is typed on the PC shows up on the phone while the list is open
-  useEffect(() => {
-    const t = setInterval(() => document.visibilityState === 'visible' && load(), 5000);
-    return () => clearInterval(t);
-  }, [load]);
+  usePoll((signal) => {
+    if (!list || busyRef.current) return;
+    api.get(`/api/food/lists/${list.id}/items`, signal).then((r) => { if (!busyRef.current) setItems(r.items); }).catch(() => {});
+  }, 5000, [list?.id]);
   useEffect(() => { if (list) pref.set('list', String(list.id)); }, [list]);
 
   if (!list) return <div className="empty">Keine Einkaufsliste vorhanden.</div>;
@@ -971,8 +968,9 @@ export default function Food() {
 
   // recipe pages have their own header
   if (tab === 'recipes' && id) {
-    if (id === 'new' || action === 'edit') return <div className="fd"><RecipeEditor id={id === 'new' ? null : Number(id)} reload={reload} /></div>;
-    return <div className="fd"><RecipeDetail id={Number(id)} reload={reload} lists={meta.lists} /></div>;
+    // key: another recipe starts empty instead of taking over what belongs to the one before
+    if (id === 'new' || action === 'edit') return <div className="fd"><RecipeEditor key={id} id={id === 'new' ? null : Number(id)} reload={reload} /></div>;
+    return <div className="fd"><RecipeDetail key={id} id={Number(id)} reload={reload} lists={meta.lists} /></div>;
   }
 
   const s = weekStart(anchor);

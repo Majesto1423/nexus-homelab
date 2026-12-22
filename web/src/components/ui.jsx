@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { amountInput } from '../format.js';
 import { EASE_IN, useExit } from '../motion.jsx';
@@ -172,15 +172,50 @@ export function PageSkeleton({ compact = false }) {
   );
 }
 
+// Runs `fn` now and every `ms`. It gets a signal for api.get(): when something else is chosen (`deps`) or the page is
+// left, answers to the old question are dropped.
 export function usePoll(fn, ms, deps = []) {
   useEffect(() => {
-    let alive = true;
-    const run = () => alive && document.visibilityState !== 'hidden' && fn();
-    fn();
-    const id = setInterval(run, ms);
-    return () => { alive = false; clearInterval(id); };
+    const stop = new AbortController();
+    fn(stop.signal);
+    const id = setInterval(() => document.visibilityState !== 'hidden' && fn(stop.signal), ms);
+    return () => { stop.abort(); clearInterval(id); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+}
+
+// Loads what belongs to `key` (a month, a folder …): `load` gets a signal for api.get(). Whatever arrives after another
+// key was chosen is dropped. Until the new data is there `data` keeps the old one, `stale` is true and `shown` is the key
+// it belongs to. A failure ends up in `error` when there is nothing to show, otherwise in a message.
+export function useLoad(key, load, again = []) {
+  const [state, setState] = useState({ key, data: null, error: null });
+  const now = useRef({ asked: 0, answered: 0 }).current;
+  Object.assign(now, { key, load, state });
+  const reload = useCallback(async () => {
+    const { key: mine, stop } = now;
+    const n = ++now.asked;
+    const outdated = () => stop.signal.aborted || n < now.answered;
+    if (now.state.error) setState({ key: mine, data: null, error: null });
+    try {
+      const data = await now.load(stop.signal);
+      if (outdated()) return;
+      now.answered = n;
+      setState({ key: mine, data, error: null });
+    } catch (error) {
+      if (outdated()) return;
+      if (now.state.key === mine && now.state.data != null) toast(error.message, true);
+      else setState({ key: mine, data: null, error });
+    }
+  }, [now]);
+  useEffect(() => {
+    now.stop = new AbortController();
+    reload();
+    return () => now.stop.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, ...again]);
+  const setData = useCallback((next) => setState((s) => ({ ...s, data: typeof next === 'function' ? next(s.data) : next })), []);
+  const stale = state.key !== key;
+  return { data: state.data, shown: state.key, stale, error: stale ? null : state.error, reload, setData };
 }
 
 export function StatusBadge({ status }) {

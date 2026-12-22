@@ -239,8 +239,9 @@ export default function Letters() {
 
   useEffect(() => {
     if (!query.trim()) return setHits(null);
-    const t = setTimeout(() => api.get(`/api/letters?q=${encodeURIComponent(query)}`).then((r) => setHits(r.letters)).catch(() => {}), 250);
-    return () => clearTimeout(t);
+    const stop = new AbortController();
+    const t = setTimeout(() => api.get(`/api/letters?q=${encodeURIComponent(query)}`, stop.signal).then((r) => setHits(r.letters)).catch(() => {}), 250);
+    return () => { clearTimeout(t); stop.abort(); };
   }, [query]);
 
   const all = data?.letters || [];

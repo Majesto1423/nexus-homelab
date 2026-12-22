@@ -34,12 +34,12 @@ export default function ServiceDetail() {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const load = () => api.get('/api/services').then((list) => {
+  const load = (signal) => api.get('/api/services', signal).then((list) => {
     const s = list.find((x) => String(x.id) === id);
     setCategories([...new Set(list.map((x) => x.category).filter(Boolean))]);
     if (s) { setService(s); setError(''); } else setError('Dienst nicht gefunden');
   }).catch((e) => setError(e.message));
-  const loadStats = () => api.get(`/api/services/${id}/stats?range=${tf}`).then(setStats).catch(() => {});
+  const loadStats = (signal) => api.get(`/api/services/${id}/stats?range=${tf}`, signal).then(setStats).catch(() => {});
 
   usePoll(load, 20000, [id]);
   usePoll(loadStats, 60000, [id, tf]);

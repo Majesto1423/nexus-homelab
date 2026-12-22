@@ -184,7 +184,7 @@ export function TrafficWidget() {
   const [hours, setHours] = useState(() => Number(pref.get('traffic.hours', 6)));
   const [data, setData] = useState(null);
 
-  const load = () => api.get(`/api/widgets/traffic?${new URLSearchParams({ device, port, hours })}`).then(setData).catch(() => {});
+  const load = (signal) => api.get(`/api/widgets/traffic?${new URLSearchParams({ device, port, hours })}`, signal).then(setData).catch(() => {});
   usePoll(load, 60000, [device, port, hours]);
 
   const choose = (k, v) => {

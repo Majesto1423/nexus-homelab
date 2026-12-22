@@ -1,14 +1,21 @@
-async function request(method, url, body) {
+// an answer nobody waits for any more (`signal` was aborted) never arrives: neither then() nor catch() runs
+async function request(method, url, body, signal) {
   const headers = { 'X-HL': '1' };
   let payload = body;
   if (body !== undefined && !(body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  const res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin' });
+  let res;
+  let data;
+  try {
+    res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', signal });
+    data = (res.headers.get('content-type') || '').includes('application/json') ? await res.json() : await res.text();
+  } catch (e) {
+    if (signal?.aborted) return new Promise(() => {});
+    throw e;
+  }
   if (res.status === 401 && !url.startsWith('/api/auth')) window.dispatchEvent(new Event('hl:unauthorized'));
-  const type = res.headers.get('content-type') || '';
-  const data = type.includes('application/json') ? await res.json() : await res.text();
   if (!res.ok) {
     const err = new Error(data?.error || `Fehler ${res.status}`);
     err.code = data?.code;
@@ -19,7 +26,7 @@ async function request(method, url, body) {
 }
 
 export const api = {
-  get: (url) => request('GET', url),
+  get: (url, signal) => request('GET', url, undefined, signal),
   post: (url, body = {}) => request('POST', url, body),
   put: (url, body = {}) => request('PUT', url, body),
   patch: (url, body = {}) => request('PATCH', url, body),

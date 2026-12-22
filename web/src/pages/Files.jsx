@@ -5,7 +5,7 @@ import {
   Download, Pencil, Trash2, ChevronRight, Users, Lock, HardDrive, Home, Search, LayoutGrid, List, X, CheckSquare, Eye, ExternalLink, RefreshCw,
 } from 'lucide-react';
 import { api, uploadWithProgress } from '../api.js';
-import { Modal, Skeleton, toast } from '../components/ui.jsx';
+import { LoadError, Modal, Skeleton, toast, useLoad } from '../components/ui.jsx';
 import { canEdit } from '../access.js';
 import { bytes, dateTime, relative, pct } from '../format.js';
 import { MotionList } from '../motion.jsx';
@@ -106,7 +106,7 @@ export default function Files() {
   const location = useLocation();
   const navigate = useNavigate();
   const path = decodeURIComponent(location.pathname.replace(/^\/files\/?/, ''));
-  const [entries, setEntries] = useState(null);
+  const { data: entries, shown: folder, stale, error, reload } = useLoad(path, (signal) => api.get(`/api/files?path=${encodeURIComponent(path)}`, signal));
   const [uploads, setUploads] = useState([]);
   const [over, setOver] = useState(false);
   const [disk, setDisk] = useState(null);
@@ -122,14 +122,15 @@ export default function Files() {
   const setSort = (v) => { setSortState(v); pref.set('sort', v); };
   const setView = (v) => { setViewState(v); pref.set('view', v); };
 
-  const load = () => {
-    api.get(`/api/files?path=${encodeURIComponent(path)}`).then(setEntries).catch((e) => { toast(e.message, true); setEntries([]); });
+  const loadUsage = () => {
     api.get('/api/system').then((s) => setDisk(s.disk)).catch(() => {});
     api.get('/api/files/stats').then(setStats).catch(() => {});
   };
-  useEffect(() => { setSelected(new Set()); setQuery(''); load(); }, [path]);
+  const load = () => { reload(); loadUsage(); };
+  useEffect(() => { setSelected(new Set()); setQuery(''); loadUsage(); }, [path]);
 
-  const join = (name) => (path ? `${path}/${name}` : name);
+  // the entries belong to `folder`; while the next folder loads that is not yet the one in the address
+  const join = (name) => (folder ? `${folder}/${name}` : name);
   const go = (p) => navigate(`/files${p ? '/' + p.split('/').map(encodeURIComponent).join('/') : ''}`);
   const rawUrl = (name) => `/api/files/raw?path=${encodeURIComponent(join(name))}`;
   const downloadUrl = (name) => `/api/files/download?path=${encodeURIComponent(join(name))}`;
@@ -149,12 +150,12 @@ export default function Files() {
   // the global search links to a file with ?open=name
   useEffect(() => {
     const name = params.get('open');
-    if (!name || !entries) return;
+    if (!name || !entries || stale) return;
     const e = entries.find((x) => x.name === name);
     if (e && !e.dir && previewable(e)) setPreview(name);
     else if (e) setQuery(name);
     setParams({}, { replace: true });
-  }, [entries, params]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries, stale, params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // failed ones stay in the list with the reason; only what is on the server counts as uploaded
   const send = async (batch) => {
@@ -372,7 +373,9 @@ export default function Files() {
           </div>
         )}
 
-        {!entries ? (
+        {error ? (
+          <LoadError error={error} onRetry={reload}>{path && <button className="btn sm" onClick={() => go('')}><Home size={14} /> Zum Hauptordner</button>}</LoadError>
+        ) : !entries ? (
           <Skeleton className="pad" />
         ) : entries.length === 0 ? (
           <div className="empty files-empty">
@@ -387,7 +390,7 @@ export default function Files() {
         ) : !shown.length ? (
           <div className="empty">Nichts gefunden für „{query}“.</div>
         ) : view === 'grid' ? (
-          <MotionList className="files-grid">
+          <MotionList className={`files-grid ${stale ? 'stale' : ''}`}>
             {shown.map((e) => {
               const isImg = typeOf(e)?.[0] === 'image';
               return (
@@ -407,7 +410,7 @@ export default function Files() {
             })}
           </MotionList>
         ) : (
-          <div className="table-wrap">
+          <div className={`table-wrap ${stale ? 'stale' : ''}`}>
             <table className="table files-table">
               <thead>
                 <tr>

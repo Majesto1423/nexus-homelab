@@ -245,13 +245,15 @@ function PlannerSettings() {
   // street search, debounced
   useEffect(() => {
     if (!p || streetQ.trim().length < 2) { setStreets(null); return undefined; }
-    const t = setTimeout(() => api.get(`/api/planner/waste/streets?q=${encodeURIComponent(streetQ.trim())}`).then(setStreets).catch((e) => setRes({ ok: false, text: e.message })), 250);
-    return () => clearTimeout(t);
+    const stop = new AbortController();
+    const t = setTimeout(() => api.get(`/api/planner/waste/streets?q=${encodeURIComponent(streetQ.trim())}`, stop.signal).then(setStreets).catch((e) => setRes({ ok: false, text: e.message })), 250);
+    return () => { clearTimeout(t); stop.abort(); };
   }, [streetQ, p?.waste.city_id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (cityQ.trim().length < 2) { setCities(null); return undefined; }
-    const t = setTimeout(() => api.get(`/api/planner/waste/cities?q=${encodeURIComponent(cityQ.trim())}`).then(setCities).catch((e) => setRes({ ok: false, text: e.message })), 250);
-    return () => clearTimeout(t);
+    const stop = new AbortController();
+    const t = setTimeout(() => api.get(`/api/planner/waste/cities?q=${encodeURIComponent(cityQ.trim())}`, stop.signal).then(setCities).catch((e) => setRes({ ok: false, text: e.message })), 250);
+    return () => { clearTimeout(t); stop.abort(); };
   }, [cityQ]);
 
   if (!p) return <PageSkeleton />;

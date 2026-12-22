@@ -2093,11 +2093,12 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
   useEffect(() => {
     setAuto(null);
     setRateErr('');
-    if (cur === 'EUR' || !/^[A-Z]{3}$/.test(cur)) return;
+    if (cur === 'EUR' || !/^[A-Z]{3}$/.test(cur)) return undefined;
+    const stop = new AbortController(); // a late rate must not be used for the currency chosen since
     const t = setTimeout(() => {
-      api.get(`/api/travel/rates?cur=${cur}&date=${v.date || ''}`).then(setAuto).catch((e) => setRateErr(e.message));
+      api.get(`/api/travel/rates?cur=${cur}&date=${v.date || ''}`, stop.signal).then(setAuto).catch((e) => setRateErr(e.message));
     }, 250);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); stop.abort(); };
   }, [cur, v.date]);
 
   const amount = parseAmount(v.amount);
@@ -2639,5 +2640,6 @@ function TripDetail({ id, tab }) {
 export default function Travel() {
   const { id, tab } = useParams();
   if (id === 'today') return <TodayPage />;
-  return id ? <TripDetail id={id} tab={tab} /> : <TripList />;
+  // key: another trip starts empty, late answers for the one before are dropped with it
+  return id ? <TripDetail key={id} id={id} tab={tab} /> : <TripList />;
 }

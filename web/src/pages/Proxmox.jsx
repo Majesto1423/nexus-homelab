@@ -74,9 +74,9 @@ function NodePicker({ nodes, value, onChange }) {
 
 function useRrd(type, vmid, timeframe, enabled = true, node = '') {
   const [data, setData] = useState([]);
-  usePoll(() => {
+  usePoll((signal) => {
     if (!enabled) return;
-    api.get(`/api/proxmox/rrd/${type}${vmid ? `/${vmid}` : ''}?${new URLSearchParams({ timeframe, ...(node ? { node } : {}) })}`)
+    api.get(`/api/proxmox/rrd/${type}${vmid ? `/${vmid}` : ''}?${new URLSearchParams({ timeframe, ...(node ? { node } : {}) })}`, signal)
       .then((rows) => setData(rows.map((r) => ({
         ...r,
         cpuPct: r.cpu !== undefined ? r.cpu * 100 : null,
@@ -357,9 +357,11 @@ function HardwareTab({ ov, node }) {
   const q = `node=${encodeURIComponent(node)}`;
   useEffect(() => { api.get('/api/inventory').then(setInventory).catch(() => {}); }, []);
   useEffect(() => {
+    const stop = new AbortController();
     setHw(null);
-    api.get(`/api/proxmox/hardware?${q}`).then(setHw).catch((e) => setHw({ error: e.message }));
-    api.get(`/api/proxmox/meta?${q}`).then(setMeta).catch(() => {});
+    api.get(`/api/proxmox/hardware?${q}`, stop.signal).then(setHw).catch((e) => setHw({ error: e.message }));
+    api.get(`/api/proxmox/meta?${q}`, stop.signal).then(setMeta).catch(() => {});
+    return () => stop.abort();
   }, [q]);
   const linkInventory = async (id) => {
     try { setMeta(await api.put('/api/proxmox/meta', { node, inventory_id: id || null })); toast('Gespeichert'); } catch (e) { toast(e.message, true); }
@@ -507,8 +509,10 @@ function NetworkTab({ node }) {
   const [subnets, setSubnets] = useState([]);
   useEffect(() => { api.get('/api/subnets').then(setSubnets).catch(() => {}); }, []);
   useEffect(() => {
+    const stop = new AbortController();
     setNet(null);
-    api.get(`/api/proxmox/network?node=${encodeURIComponent(node)}`).then(setNet).catch((e) => setNet({ error: e.message }));
+    api.get(`/api/proxmox/network?node=${encodeURIComponent(node)}`, stop.signal).then(setNet).catch((e) => setNet({ error: e.message }));
+    return () => stop.abort();
   }, [node]);
   if (!net) return <div className="card card-pad"><Skeleton /></div>;
   if (net.error) return <div className="card card-pad"><div className="error-box">{net.error}</div></div>;

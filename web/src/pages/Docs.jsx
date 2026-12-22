@@ -232,8 +232,9 @@ export default function Docs() {
 
   useEffect(() => {
     if (!query.trim()) return setResults(null);
-    const t = setTimeout(() => api.get(`/api/docs?q=${encodeURIComponent(query)}`).then(setResults).catch(() => {}), 250);
-    return () => clearTimeout(t);
+    const stop = new AbortController();
+    const t = setTimeout(() => api.get(`/api/docs?q=${encodeURIComponent(query)}`, stop.signal).then(setResults).catch(() => {}), 250);
+    return () => { clearTimeout(t); stop.abort(); };
   }, [query]);
 
   const all = docs || [];
