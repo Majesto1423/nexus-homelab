@@ -224,8 +224,9 @@ export function occurrences(start, rule, from, to, limit = 800) {
   let d = start;
   // weekly series with chosen days: the start itself only counts when it is one of them
   if (rule.unit === 'week' && rule.days?.length && !rule.days.includes(weekday(d))) d = nextOccurrence(rule, d, start);
-  // jump close to `from` for long-running daily/weekly series
+  // jump close to `from` for long-running daily/weekly series; weekly ones a round early, so that no chosen day is missed
   if (rule.unit === 'day' && d < from) d = addDays(d, Math.floor(diffDays(d, from) / rule.every) * rule.every);
+  if (rule.unit === 'week' && d < from) d = addDays(d, Math.max(0, Math.floor(diffDays(d, from) / 7 / rule.every) - 1) * 7 * rule.every);
   for (let i = 0; d && d <= to && i < 5000; i++) {
     if (rule.until && d > rule.until) break;
     if (d >= from && !skip.has(d)) {
