@@ -4334,7 +4334,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 
 .fd-detail, .fd-editor { max-width: 1100px; margin: 0 auto; }
 .fd-detail-top { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
-.fd-detail-top h1 { font-size: calc(20px * var(--fs, 1)); min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.fd-detail-top h1 { font-size: calc(20px * var(--fs, 1)); min-width: 0; overflow-wrap: anywhere; }
 .fd-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 24px; margin-bottom: 22px; }
 .fd-hero-text { display: flex; flex-direction: column; gap: 10px; }
 .fd-hero-text h1 { font-size: calc(28px * var(--fs, 1)); line-height: 1.15; }

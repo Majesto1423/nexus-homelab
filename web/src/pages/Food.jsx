@@ -716,7 +716,7 @@ function RecipeEditor({ id, reload }) {
         <button className="btn icon ghost" onClick={back} aria-label="Zurück"><ArrowLeft size={18} /></button>
         <h1>{id ? 'Rezept bearbeiten' : params.get('draft') ? 'Importiertes Rezept prüfen' : 'Neues Rezept'}</h1>
         <div className="spacer" />
-        <button className="btn" onClick={back}>Abbrechen</button>
+        <button className="btn hide-sm" onClick={back}>Abbrechen</button>
         <button className="btn primary" onClick={save} disabled={busy || !r.title.trim()}>{busy ? 'Speichere…' : 'Speichern'}</button>
       </div>
       <div className="fd-editor-grid">
