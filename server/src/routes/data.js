@@ -2,7 +2,7 @@ import express from 'express';
 import { allUsers, db, runAs } from '../db.js';
 import { HttpError, isoDay, ownKey, toDb } from '../util.js';
 import { amount, changed, check, day, flag, host, int, inventoryId, ips, link, notes, oneOf, splitIps, string } from '../fields.js';
-import { decodeEntities, dropElements, stripTags } from '../html.js';
+import { plainText } from '../html.js';
 import { checkService, hourlyBuckets } from '../monitor.js';
 import { maintenanceInfo, normalizeWindows, inMaintenance } from '../maintenance.js';
 import { serviceNodeWindow } from '../pvemaint.js';
@@ -334,11 +334,6 @@ crud('/services', 'services', SERVICE_FIELDS, {
 
 // ---------- Docs ----------
 
-// plain text of a doc for previews and word counts
-function docText(html) {
-  return decodeEntities(stripTags(dropElements(dropElements(html, 'style'), 'script'), ' ')).replace(/\s+/g, ' ').trim();
-}
-
 dataRouter.get('/docs', (req, res) => {
   const full = req.query.full === '1';
   const q = String(req.query.q || '').trim();
@@ -351,7 +346,7 @@ dataRouter.get('/docs', (req, res) => {
   }
   if (full) return res.json(rows);
   res.json(rows.map(({ content, ...d }) => {
-    const text = docText(content);
+    const text = plainText(content);
     return { ...d, excerpt: text.slice(0, 220), words: text ? text.split(' ').length : 0, images: (String(content).match(/<img\b/gi) || []).length };
   }));
 });

@@ -13,7 +13,7 @@ after(() => fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true }));
 const { isPrivateIp, publicFetch, fetchPage } = await import('../src/webfetch.js');
 const { newer, parseChangelog, pending, releasedVersions, VERSION } = await import('../src/updates.js');
 const { ownKey, isDate, optDate, text, isoDay, trimSlashes, logLine, proxyList } = await import('../src/util.js');
-const { stripTags, attrs, metaOf, lower, decodeEntities } = await import('../src/html.js');
+const { stripTags, attrs, metaOf, lower, decodeEntities, plainText } = await import('../src/html.js');
 
 describe('addresses at home are recognised (webfetch.js)', () => {
   const home = [
@@ -163,6 +163,19 @@ describe('reading web pages (html.js)', () => {
     assert.equal(decodeEntities('&amp;lt;script&amp;gt;'), '&lt;script&gt;');
     assert.equal(decodeEntities('&#99999999; &#0; &valueOf; &unknown;'), '    &valueOf; &unknown;');
   });
+  test('a document becomes one line of text', () => {
+    assert.equal(plainText('<h1>Titel</h1><p>Eins</p><p>Zwei<br>drei</p>'), 'Titel Eins Zwei drei');
+    assert.equal(plainText('<p>Ne<b>xus</b>&nbsp;&amp; mehr</p>\n\t<p>  Ende </p>'), 'Nexus & mehr Ende');
+    assert.equal(plainText('<table><tr><th>IP</th><td>10.0.0.1</td></tr></table><pre><code>ls</code></pre><p>x</p>'), 'IP 10.0.0.1 ls x');
+    assert.equal(plainText('<style>p { color: red }</style><p>a</p><script>x()</script>'), 'a');
+    assert.equal(plainText('<p></p>'), '');
+    assert.equal(plainText(null), '');
+  });
+  test('lower case keeps every position', () => {
+    assert.equal(lower('<DIV>Äpfel'), '<div>äpfel');
+    const page = 'İstanbul <TITLE>x</TITLE>';
+    assert.equal(lower(page).indexOf('<title>'), page.indexOf('<TITLE>'));
+  });
   // a prepared page used to block the whole portal for minutes (quadratic regular expressions)
   test('hostile pages are read in linear time', () => {
     const hostile = ['<a'.repeat(200000), '<meta content='.repeat(50000), `<div${' x="1"'.repeat(100000)}`];
@@ -170,6 +183,7 @@ describe('reading web pages (html.js)', () => {
       const t = Date.now();
       stripTags(html);
       metaOf(html, lower(html));
+      plainText(html);
       assert.ok(Date.now() - t < 2000, `${html.slice(0, 20)}… took ${Date.now() - t} ms`);
     }
   });

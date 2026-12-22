@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { db, filesRoot, getSetting, SHARED_FILES_DIR, SHARED_FOLDER } from './db.js';
-import { stripTags } from './html.js';
+import { plainText } from './html.js';
 import { isConfigured, overview } from './proxmox.js';
 import { moduleOn, urlFilter } from './modules.js';
 
@@ -27,10 +27,6 @@ export function hostOf(url) {
 export const isIp = (h) => /^(?:\d{1,3}\.){3}\d{1,3}$/.test(h);
 // "jellyfin.lan" and "jellyfin" name the same machine
 export const shortName = (h) => String(h || '').toLowerCase().split('.')[0];
-
-function docText(html) {
-  return stripTags(html, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-}
 
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -110,7 +106,7 @@ export async function entities() {
   }
 
   for (const d of db.prepare('SELECT id, title, folder, content, updated_at FROM docs').all()) {
-    const text = docText(d.content);
+    const text = plainText(d.content);
     add({ type: 'doc', id: d.id, title: d.title, sub: d.folder || 'Ohne Ordner', url: `/docs/${d.id}`, body: text, text: `${d.title} ${d.folder || ''} ${text}` });
   }
 
@@ -137,9 +133,8 @@ export async function entities() {
     });
   }
   for (const j of rowsOf('SELECT date, title, content, work, work_content FROM journal_entries')) {
-    const strip = (h) => stripTags(h, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
     const day = dayName(j.date);
-    const body = [strip(j.content), j.work ? strip(j.work_content) : ''].filter(Boolean).join(' ');
+    const body = [plainText(j.content), j.work ? plainText(j.work_content) : ''].filter(Boolean).join(' ');
     add({
       type: 'journal', id: j.date, title: j.title || `Tagebuch ${day}`, sub: [day, j.work ? 'mit Arbeit' : null].filter(Boolean).join(' · '),
       url: `/journal/${j.date}`, text: [j.title, body].filter(Boolean).join(' '), body,

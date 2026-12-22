@@ -1,7 +1,7 @@
 import express from 'express';
 import { db, personalSchema } from '../db.js';
 import { HttpError, ah, isDate, optAmount, ownKey } from '../util.js';
-import { decodeEntities, stripTags } from '../html.js';
+import { plainText } from '../html.js';
 import { checkBase, savedBy } from '../versions.js';
 import { bookExpense } from './finance.js';
 
@@ -101,11 +101,9 @@ const dateOf = (v) => {
   return v;
 };
 
-const plain = (html) => decodeEntities(stripTags(String(html || '').replace(/<(?=(?:br|\/p|\/li|\/h\d|\/blockquote)\b)/gi, ' <')))
-  .replace(/\s+/g, ' ').trim();
-const words = (html) => { const t = plain(html); return t ? t.split(' ').length : 0; };
+const words = (html) => { const t = plainText(html); return t ? t.split(' ').length : 0; };
 // the editor leaves "<p></p>" behind when everything was deleted
-const emptyHtml = (html) => !plain(html) && !/<img\b/i.test(String(html || ''));
+const emptyHtml = (html) => !plainText(html) && !/<img\b/i.test(String(html || ''));
 
 export function workMinutes(e) {
   if (!e.work || !TIME_RE.test(e.work_start || '') || !TIME_RE.test(e.work_end || '')) return null;
@@ -127,7 +125,7 @@ function summary(row) {
   return {
     date: row.date, title: row.title || '', mood: row.mood, work: !!row.work,
     words: words(row.content), work_words: row.work ? words(row.work_content) : 0,
-    work_minutes: workMinutes(row), preview: plain(row.content).slice(0, 160), updated_at: row.updated_at,
+    work_minutes: workMinutes(row), preview: plainText(row.content).slice(0, 160), updated_at: row.updated_at,
   };
 }
 
@@ -138,7 +136,7 @@ journalRouter.get('/journal', ah(async (req, res) => {
     const terms = q.split(/\s+/);
     rows = rows.filter((r) => {
       const meals = db.prepare('SELECT title, place FROM journal_meals WHERE date = ?').all(r.date).map((m) => `${m.title || ''} ${m.place || ''}`).join(' ');
-      const hay = `${r.title || ''} ${plain(r.content)} ${r.work ? plain(r.work_content) : ''} ${meals}`.toLowerCase();
+      const hay = `${r.title || ''} ${plainText(r.content)} ${r.work ? plainText(r.work_content) : ''} ${meals}`.toLowerCase();
       return terms.every((t) => hay.includes(t));
     });
   }

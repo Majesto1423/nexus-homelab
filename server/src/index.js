@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { authRouter, requireAuth } from './auth.js';
@@ -66,6 +67,22 @@ app.use('/api/auth', express.json({ limit: '100kb' }), authRouter);
 app.use(icsRouter);
 // from here on everything runs as the person who is signed in (db.js), and only if they have the right to it (access.js)
 app.use('/api', requireAuth, express.json({ limit: '25mb' }), (req, res, next) => runAs(req.user, next), guard);
+// long lists shrink to a quarter or less, which counts on the phone and over VPN; short answers are not worth the work
+app.use('/api', (req, res, next) => {
+  if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return next();
+  const { send } = res;
+  res.vary('Accept-Encoding');
+  res.send = (body) => {
+    if (typeof body !== 'string' || body.length < 20_000 || !/json/.test(res.get('Content-Type'))) return send.call(res, body);
+    zlib.gzip(body, { level: 5 }, (err, packed) => {
+      if (res.headersSent) return; // the error handler was faster
+      if (!err) res.set('Content-Encoding', 'gzip');
+      send.call(res, err ? body : packed);
+    });
+    return res;
+  };
+  next();
+});
 app.use('/api', modulesRouter, usersRouter, updatesRouter, dataRouter, networkRouter, widgetsRouter, filesRouter, systemRouter, mediaRouter, gamesRouter, financeRouter, travelRouter, spotifyRouter, journalRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 

@@ -3,7 +3,10 @@
 // page of 100 KB could then block the whole portal for minutes.
 
 // lower case without changing the length ("İ".toLowerCase() has two characters), so positions fit the original
-export const lower = (s) => s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
+export const lower = (s) => {
+  const low = s.toLowerCase();
+  return low.length === s.length ? low : s.replace(/[A-Z]+/g, (m) => m.toLowerCase()); // ten times slower, only for that letter
+};
 
 /** the text without its tags; an unfinished tag at the end stays */
 export function stripTags(html, by = '') {
@@ -43,6 +46,13 @@ export function dropElements(html, name) {
     i = end + name.length + 3;
   }
 }
+
+// the end of a block becomes a space, so that two paragraphs do not grow together; „Nex<b>us</b>“ stays one word
+const BLOCK_END = /<(?=(?:br|\/(?:p|li|h\d|blockquote|pre|div|t[dh]))\b)/gi;
+/** what a document or a diary day says, in one line. Lists and the search do this with every entry, so it has to be fast. */
+export const plainText = (html) => decodeEntities(stripTags(dropElements(dropElements(html, 'style'), 'script').replace(BLOCK_END, ' <')))
+  // nearly every space is a single one; replacing those as well would take longer than everything else
+  .replace(/\s{2,}|[^\S ]/g, ' ').trim();
 
 const SPACE = new Set([' ', '\t', '\n', '\r', '\f']);
 
