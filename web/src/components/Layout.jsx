@@ -24,6 +24,7 @@ const NAV = [
 ];
 const isActive = (item, path) => (item.end ? path === item.to : path === item.to || path.startsWith(`${item.to}/`));
 
+// Keeps a crash to the part it happens in: a page says so, a `silent` extra is left out
 class PageBoundary extends Component {
   state = { error: null };
 
@@ -37,6 +38,7 @@ class PageBoundary extends Component {
 
   render() {
     if (!this.state.error) return this.props.children;
+    if (this.props.silent) return null;
     return (
       <div className="card empty">
         <div>Diese Seite konnte nicht angezeigt werden.</div>
@@ -199,7 +201,7 @@ export default function Layout({ user, onLogout }) {
               : <Suspense fallback={<PageSkeleton />}><Outlet context={{ user }} /></Suspense>}
           </PageBoundary>
         </main>
-        {!fullBleed && !off.has('music') && <Suspense fallback={null}><MiniPlayer /></Suspense>}
+        {!fullBleed && !off.has('music') && <PageBoundary path={location.pathname} silent><Suspense fallback={null}><MiniPlayer /></Suspense></PageBoundary>}
       </div>
       <ToastHost />
       {searching && <CommandPalette onClose={() => setSearching(false)} />}
