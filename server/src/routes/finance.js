@@ -2,7 +2,7 @@ import express from 'express';
 import { db, getSetting, setSetting, ALERT_DEFAULTS, personalAlert, personalSchema } from '../db.js';
 import { mayWrite } from '../access.js';
 import { sendNtfy } from '../ntfy.js';
-import { sendMail } from '../mailer.js';
+import { sendMail, testMessage } from '../mailer.js';
 import { HttpError, DATE_RE, isoDay, optAmount, text } from '../util.js';
 import { moduleJob } from '../modules.js';
 
@@ -163,13 +163,13 @@ export function reminderText(now = new Date()) {
   return lines.join('\n');
 }
 
-export async function sendReminder() {
+export async function sendReminder(failed = []) {
   const settings = getSetting('alerts', ALERT_DEFAULTS);
   const message = reminderText();
   personalAlert('Finanzen', message.split('\n')[0]);
   const jobs = [];
-  if (settings.ntfy) jobs.push(sendNtfy('ok', 'Ausgaben eintragen', message, undefined, { tags: ['moneybag'], click: 'homelab://open/finance/transactions?add=1' }).catch((e) => console.error('ntfy fehlgeschlagen:', e.message)));
-  if (settings.email) jobs.push(sendMail('[Nexus] Erinnerung: Ausgaben eintragen', `${message}\n\nNexus → Finanzen`).catch((e) => console.error('E-Mail fehlgeschlagen:', e.message)));
+  if (settings.ntfy) jobs.push(sendNtfy('ok', 'Ausgaben eintragen', message, undefined, { tags: ['moneybag'], click: 'homelab://open/finance/transactions?add=1' }).catch((e) => { failed.push(e); console.error('ntfy fehlgeschlagen:', e.message); }));
+  if (settings.email) jobs.push(sendMail('[Nexus] Erinnerung: Ausgaben eintragen', `${message}\n\nNexus → Finanzen`).catch((e) => { failed.push(e); console.error('E-Mail fehlgeschlagen:', e.message); }));
   await Promise.all(jobs);
   console.log('Finanzen: Wochen-Erinnerung verschickt');
 }
@@ -185,7 +185,7 @@ function checkReminder(now = new Date()) {
 }
 
 financeRouter.post('/finance/reminder/test', async (req, res, next) => {
-  try { await sendReminder(); res.json({ ok: true }); } catch (e) { next(e); }
+  try { await testMessage(sendReminder); res.json({ ok: true }); } catch (e) { next(e); }
 });
 
 export function startFinance() {

@@ -7,7 +7,7 @@ import { can } from '../access.js';
 import { HttpError, ah, isDate, isoDay, optAmount, ownKey, text, optDate } from '../util.js';
 import { decodeEntities, stripTags } from '../html.js';
 import { sendNtfy } from '../ntfy.js';
-import { sendMail } from '../mailer.js';
+import { sendMail, testMessage } from '../mailer.js';
 import * as immich from '../immich.js';
 import * as airtrail from '../airtrail.js';
 import * as openverse from '../openverse.js';
@@ -1109,13 +1109,13 @@ export function tripReminder(trip, tomorrow) {
   return lines;
 }
 
-async function sendTripReminder(trip, lines) {
+async function sendTripReminder(trip, lines, failed = []) {
   const settings = getSetting('alerts', ALERT_DEFAULTS);
   const message = lines.join('\n');
   personalAlert('Reisen', `${trip.title}: ${lines[0]}`);
   const jobs = [];
-  if (settings.ntfy) jobs.push(sendNtfy('ok', trip.title, message, undefined, { tags: ['airplane'], click: `homelab://open/travel/${trip.id}` }).catch((e) => console.error('ntfy fehlgeschlagen:', e.message)));
-  if (settings.email) jobs.push(sendMail(`[Nexus] Reise: ${trip.title}`, `${message}\n\nNexus → Reisen`).catch((e) => console.error('E-Mail fehlgeschlagen:', e.message)));
+  if (settings.ntfy) jobs.push(sendNtfy('ok', trip.title, message, undefined, { tags: ['airplane'], click: `homelab://open/travel/${trip.id}` }).catch((e) => { failed.push(e); console.error('ntfy fehlgeschlagen:', e.message); }));
+  if (settings.email) jobs.push(sendMail(`[Nexus] Reise: ${trip.title}`, `${message}\n\nNexus → Reisen`).catch((e) => { failed.push(e); console.error('E-Mail fehlgeschlagen:', e.message); }));
   await Promise.all(jobs);
 }
 
@@ -1142,7 +1142,7 @@ travelRouter.post('/travel/reminder/test', ah(async (req, res) => {
   const trip = db.prepare('SELECT * FROM trips WHERE end_date >= ? ORDER BY start_date LIMIT 1').get(isoDay(new Date()));
   if (!trip) throw new HttpError(400, 'Keine anstehende Reise für einen Test');
   const lines = tripReminder(trip, trip.start_date);
-  await sendTripReminder(trip, lines.length ? lines : ['Test: Erinnerungen für Reisen kommen an.']);
+  await testMessage((failed) => sendTripReminder(trip, lines.length ? lines : ['Test: Erinnerungen für Reisen kommen an.'], failed));
   res.json({ ok: true });
 }));
 

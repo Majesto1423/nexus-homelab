@@ -13,7 +13,7 @@ import { backupReport, checkHealth, forgetDisk, healthSummary, ignoreBackup, wit
 import { setNodeWindows, nodeMaintenance } from '../pvemaint.js';
 import { openConsole } from '../console.js';
 import { markIntentional } from '../monitor.js';
-import { sendMail, SMTP_DEFAULTS } from '../mailer.js';
+import { sendMail, SMTP_DEFAULTS, testMessage } from '../mailer.js';
 import { sendNtfy, NTFY_DEFAULTS } from '../ntfy.js';
 import * as immich from '../immich.js';
 import * as airtrail from '../airtrail.js';
@@ -395,7 +395,11 @@ function mergeProxmox(body) {
 
 function mergeSmtp(body) {
   const old = getSetting('smtp', SMTP_DEFAULTS);
-  if (!isAdmin()) return { ...old, to: String(body.to || '').trim() };
+  if (!isAdmin()) {
+    const to = String(body.to || '').trim();
+    if (to && !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>".]+$/.test(to)) throw new HttpError(400, 'Das ist keine gültige E-Mail-Adresse');
+    return { ...old, to };
+  }
   return {
     host: String(body.host || '').trim(),
     port: Number(body.port) || 587,
@@ -424,7 +428,9 @@ systemRouter.put('/settings/smtp', (req, res) => {
 });
 
 systemRouter.post('/settings/smtp/test', ah(async (req, res) => {
-  await sendMail('[Nexus] Test-E-Mail', 'Die E-Mail-Benachrichtigungen von Nexus funktionieren.', mergeSmtp(req.body || {}));
+  const smtp = mergeSmtp(req.body || {});
+  if (!isAdmin() && smtp.to !== getSetting('smtp', SMTP_DEFAULTS).to) throw new HttpError(400, 'Speichere die Adresse zuerst, dann kannst du sie testen');
+  await testMessage(() => sendMail('[Nexus] Test-E-Mail', 'Die E-Mail-Benachrichtigungen von Nexus funktionieren.', smtp));
   res.json({ ok: true });
 }));
 

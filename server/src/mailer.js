@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { getSetting } from './db.js';
+import { currentUser, getSetting } from './db.js';
 import { HttpError, networkError } from './util.js';
 
 export const SMTP_DEFAULTS = { host: '', port: 587, secure: false, user: '', pass: '', from: '', to: '' };
@@ -33,4 +33,17 @@ function failure(e) {
   // the code of the system is only left in the text
   const code = /\bE[A-Z_]{4,}\b/.exec(e.message)?.[0];
   return `Der Mailserver ist nicht erreichbar: ${networkError({ code, message: e.message })}${said}`;
+}
+
+// Behind the „Test“ buttons. `send` gets a list for what went wrong, so that nobody reads "sent" when it was not. An
+// account without admin rights gets one a minute, otherwise it could flood strangers through this mail server.
+const tested = new Map();
+export async function testMessage(send) {
+  const { id, admin } = currentUser();
+  const wait = admin ? 0 : Math.ceil(((tested.get(id) || 0) + 60000 - Date.now()) / 1000);
+  if (wait > 0) throw new HttpError(429, `Nur eine Testnachricht pro Minute. Die nächste geht in ${wait} ${wait === 1 ? 'Sekunde' : 'Sekunden'}.`);
+  tested.set(id, Date.now());
+  const failed = [];
+  try { await send(failed); } catch (e) { tested.delete(id); throw e; } // nothing went out, so it may be tried again
+  if (failed.length) throw new HttpError(502, failed.map((e) => e.message).join(' · '));
 }

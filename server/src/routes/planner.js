@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { db, getSetting, setSetting, ALERT_DEFAULTS, addColumn, allUsers, currentUser, runAs } from '../db.js';
 import { sendNtfy } from '../ntfy.js';
-import { sendMail } from '../mailer.js';
+import { sendMail, testMessage } from '../mailer.js';
 import { parseWindows } from '../maintenance.js';
 import { allNodeWindows } from '../pvemaint.js';
 import { HttpError, ah, isDate, isoDay, ownKey, text, optDate } from '../util.js';
@@ -905,7 +905,7 @@ plannerRouter.post('/planner/ics/token', (req, res) => {
 // summary preview, as text, without sending anything
 plannerRouter.get('/planner/summary/preview', (req, res) => res.json({ text: summaryText() }));
 plannerRouter.post('/planner/summary/test', ah(async (req, res) => {
-  await push('Nexus · Heute', summaryText() || 'Heute steht nichts an.', { tags: ['spiral_calendar_pad'], click: 'homelab://open/planner' });
+  await testMessage((failed) => push('Nexus · Heute', summaryText() || 'Heute steht nichts an.', { tags: ['spiral_calendar_pad'], click: 'homelab://open/planner' }, failed));
   res.json({ ok: true });
 }));
 
@@ -979,11 +979,11 @@ icsRouter.get('/ics/:token.ics', (req, res) => {
 
 // ---------- reminders ----------
 
-async function push(title, message, extra) {
+async function push(title, message, extra, failed = []) {
   const alerts = getSetting('alerts', ALERT_DEFAULTS);
   const jobs = [];
-  if (alerts.ntfy) jobs.push(sendNtfy('ok', title, message, undefined, extra).catch((e) => console.error('ntfy fehlgeschlagen:', e.message)));
-  if (alerts.email) jobs.push(sendMail(`[Nexus] ${title}`, `${message}\n\nNexus → Planer`).catch((e) => console.error('E-Mail fehlgeschlagen:', e.message)));
+  if (alerts.ntfy) jobs.push(sendNtfy('ok', title, message, undefined, extra).catch((e) => { failed.push(e); console.error('ntfy fehlgeschlagen:', e.message); }));
+  if (alerts.email) jobs.push(sendMail(`[Nexus] ${title}`, `${message}\n\nNexus → Planer`).catch((e) => { failed.push(e); console.error('E-Mail fehlgeschlagen:', e.message); }));
   if (!jobs.length) throw new HttpError(400, 'Weder ntfy noch E-Mail sind unter Meldungen eingeschaltet');
   await Promise.all(jobs);
 }
