@@ -2,6 +2,12 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 1.9.1 – 22.12.2026
+
+- Netzwerk: Neue Überwachungsart „Status aus UniFi“. Nexus fragt dann nicht das Gerät selbst, sondern den UniFi-Controller, ob es verbunden ist: UniFi-Geräte nach ihrem Status, alle anderen nach der Liste der verbundenen Clients. Gedacht für Geräte hinter einer Firewall, die Ping und SNMP sperrt. Das Gerät braucht dafür eine MAC-Adresse; Antwortzeit und Messwerte gibt es so nicht.
+- Netzwerk: Wählbar im Geräte-Formular, in der Mehrfachauswahl und bei „Aus UniFi“. Dort gibt es die Wahl „Für alle der Status aus UniFi“, und die Automatik nimmt UniFi, wenn ein Gerät weder auf SNMP noch auf Ping antwortet.
+- Netzwerk: Die Geräteseite zeigt bei dieser Überwachung, worüber UniFi das Gerät sieht (Switch und Port oder Access Point, WLAN, Signal), dazu Modell und Firmware. Ist der Controller gerade nicht erreichbar, bleibt der letzte Status stehen und ein Hinweis sagt, von wann er ist; nur der Controller selbst gilt dann als ausgefallen.
+
 ## 1.9.0 – 21.12.2026
 
 - Dashboard: Mehrere Unter-Dashboards als Reiter, z. B. Übersicht, Alltag, Medien und Homelab. Reiter lassen sich im Bearbeiten-Modus anlegen, umbenennen, verschieben und löschen; jeder hat eigene Module.
