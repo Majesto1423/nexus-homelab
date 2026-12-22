@@ -155,8 +155,10 @@ function Card({ d, onChanged }) {
   };
   return (
     <div className="dr-card card">
-      <Link to={`/draw/${d.id}`} className="dr-thumb" style={{ aspectRatio: `${d.width} / ${d.height}` }}>
-        <img src={`/api/drawings/${d.id}/thumb.png?v=${d.updated_at}`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+      <Link to={`/draw/${d.id}`} className={`dr-thumb ${d.thumb ? '' : 'none'}`} style={{ aspectRatio: `${d.width} / ${d.height}` }} aria-label={`„${d.title}“ öffnen`}>
+        {d.thumb
+          ? <img src={`/api/drawings/${d.id}/thumb.png?v=${d.updated_at}`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+          : <><Brush size={26} /><span>Noch leer</span></>}
       </Link>
       <div className="dr-card-foot">
         <div className="dr-card-text" onClick={() => navigate(`/draw/${d.id}`)}>

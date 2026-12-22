@@ -98,7 +98,11 @@ const getRow = (id) => {
   if (!row) throw new HttpError(404, 'Zeichnung nicht gefunden');
   return row;
 };
-const summary = (r) => ({ id: r.id, title: r.title, width: r.width, height: r.height, created_at: r.created_at, updated_at: r.updated_at, layers: JSON.parse(r.doc).layers.length });
+// thumb: is there a preview? The first save writes it
+const summary = (r) => ({
+  id: r.id, title: r.title, width: r.width, height: r.height, created_at: r.created_at, updated_at: r.updated_at,
+  layers: JSON.parse(r.doc).layers.length, thumb: fs.existsSync(path.join(dirOf(r.id), 'thumb.png')),
+});
 
 function writeAtomic(file, buf) {
   const tmp = `${file}.tmp`;

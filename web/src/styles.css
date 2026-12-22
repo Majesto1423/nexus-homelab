@@ -4979,6 +4979,7 @@ a.kpi:hover { background: var(--surface-2); }
 .dr-thumb { display: block; max-height: 320px; width: 100%; overflow: hidden; border-radius: var(--radius) var(--radius) 0 0;
   background: repeating-conic-gradient(#e6e6e6 0 25%, #fff 0 50%) 0 0 / 16px 16px; border-bottom: 1px solid var(--border); }
 .dr-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.dr-thumb.none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: var(--surface-2); color: var(--text-3); font-size: calc(13px * var(--fs, 1)); text-decoration: none; }
 .dr-card-foot { display: flex; align-items: center; gap: 6px; padding: 10px 8px 10px 12px; }
 .dr-card-text { flex: 1; min-width: 0; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
 .dr-card-text b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
