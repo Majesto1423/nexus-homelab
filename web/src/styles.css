@@ -1377,6 +1377,8 @@ button.doc-folder:hover { color: var(--text-2); }
 
 .toast { position: fixed; bottom: calc(20px + var(--mini, 0px)); right: 20px; z-index: 200; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: calc(9px * var(--round)); box-shadow: var(--shadow-lg); font-weight: 500; max-width: calc(100vw - 40px); }
 .toast.err { background: var(--err); color: #fff; }
+/* on phones the buttons are at the bottom */
+@media (max-width: 560px) { .toast { top: calc(10px + env(safe-area-inset-top, 0px)); bottom: auto; left: 16px; right: 16px; max-width: none; } }
 
 /* ---------- Dashboard ---------- */
 
