@@ -21,7 +21,7 @@ import { toast } from './ui.jsx';
 async function insertImages(view, files, pos) {
   for (const file of files) {
     try {
-      const src = await uploadImage(file);
+      const src = await uploadImage(file, 2560); // a screenshot of a whole monitor stays readable
       const node = view.state.schema.nodes.image.create({ src, alt: file.name });
       const tr = pos === undefined ? view.state.tr.replaceSelectionWith(node) : view.state.tr.insert(pos, node);
       view.dispatch(tr);

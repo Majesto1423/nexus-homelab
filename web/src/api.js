@@ -60,9 +60,26 @@ export function uploadWithProgress(url, formData, onProgress) {
   });
 }
 
-export async function uploadImage(file) {
+// A photo from a phone is 4,000 px wide and has several megabytes. No page shows a picture that large, and lists load the
+// same file. Left as they are: small files, animations and drawings (SVG).
+async function smaller(file, side) {
+  if (file.size < 500_000 || !/^image\/(jpeg|png)$/.test(file.type)) return file;
+  try {
+    const { loadSource } = await import('./scan.js');
+    const canvas = await loadSource(file, side);
+    if (Math.max(canvas.width, canvas.height) < side) return file;
+    // WebP keeps transparent areas; a browser that cannot write it falls back to PNG
+    const blob = await new Promise((resolve) => { canvas.toBlob(resolve, file.type === 'image/png' ? 'image/webp' : file.type, 0.85); });
+    return blob?.size < file.size ? blob : file;
+  } catch {
+    return file; // what this browser cannot open goes to the server unchanged
+  }
+}
+
+/** side: the longest side in pixels that is worth keeping */
+export async function uploadImage(file, side = 1600) {
   const fd = new FormData();
-  fd.append('file', file);
+  fd.append('file', await smaller(file, side));
   const { url } = await api.post('/api/images', fd);
   return url;
 }
