@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, Check, ChefHat, ChevronLeft, ChevronRight, Clock, ExternalLink, Heart, Link2, ListChecks, Minus, MoreHorizontal, Pencil, Plus, Receipt,
-  Search, ShoppingCart, Trash2, Users, UtensilsCrossed, X, CalendarPlus, Eraser, Package,
+  Search, ShoppingCart, Trash2, Users, UtensilsCrossed, X, CalendarPlus, CloudOff, Eraser, Package,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { mayLeave, UNSAVED, useLayer } from '../leave.js';
+import { onTicked, sendTicks, tick, useTicks } from '../ticks.js';
 import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, toast, useBusy, useLoad, usePoll } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import RatingPicker from '../components/RatingPicker.jsx';
@@ -797,6 +798,8 @@ function ItemModal({ item, sections, onClose, onSaved }) {
   );
 }
 
+const NOT_SENT = 'Nexus ist gerade nicht erreichbar. Deine Haken werden nachgesendet, versuch es danach noch einmal.';
+
 function Checkout({ list, items, onClose, onDone }) {
   const checked = items.filter((i) => i.checked_at);
   const priced = checked.reduce((s, i) => s + (i.price || 0), 0);
@@ -810,6 +813,7 @@ function Checkout({ list, items, onClose, onDone }) {
   const [busy, once] = useBusy();
   const go = once(async () => {
     try {
+      if (!await sendTicks()) throw new Error(NOT_SENT); // what is ticked only here would stay on the list
       const r = await api.post(`/api/food/lists/${list.id}/checkout`, { store: v.store, amount: v.book ? amount : null, book: v.book, date: v.date, count });
       if (v.store) pref.set('store', v.store);
       if (moduleOn('finance')) pref.set('book', v.book ? '1' : '0');
@@ -888,36 +892,47 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
   const [menu, setMenu] = useState(false);
   const [staples, setStaples] = useState(false);
   const [trips, setTrips] = useState(false);
-  const busyRef = useRef(false);
+  const { ticks, waiting } = useTicks();
 
   const loadFrequent = useCallback(() => { if (list) api.get(`/api/food/lists/${list.id}/frequent`).then(setFrequent).catch(() => {}); }, [list?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setItems(null); loadFrequent(); }, [loadFrequent]);
   // live: what is typed on the PC shows up on the phone while the list is open
   const [error, setError] = useState(null);
+  const changes = useRef(0);
+  const changed = (xs) => { changes.current += 1; setItems(xs); };
   const load = (signal) => {
-    if (!list || busyRef.current) return;
-    api.get(`/api/food/lists/${list.id}/items`, signal).then((r) => { setError(null); if (!busyRef.current) setItems(r.items); }).catch(setError);
+    if (!list) return;
+    const before = changes.current;
+    api.get(`/api/food/lists/${list.id}/items`, signal).then((r) => {
+      setError(null);
+      if (before === changes.current) setItems(r.items); // otherwise this answer is older than what is on screen
+    }).catch(setError);
   };
   usePoll(load, 5000, [list?.id]);
+  useEffect(() => onTicked((xs, done) => {
+    if (xs[0]?.list_id === list?.id) changed(xs);
+    if (done) reloadMeta();
+  }), [list?.id, reloadMeta]);
   useEffect(() => { if (list) pref.set('list', String(list.id)); }, [list]);
 
   if (!list) return <div className="empty">Keine Einkaufsliste vorhanden.</div>;
   const add = async (t = text) => {
     if (!t.trim()) return;
     if (t === text) setText(''); // at once: a second Enter finds nothing to add again
-    try { const r = await api.post(`/api/food/lists/${list.id}/items`, { text: t }); setItems(r.items); reloadMeta(); loadFrequent(); } catch (e) { setText((now) => now || t); toast(e.message, true); }
+    try { const r = await api.post(`/api/food/lists/${list.id}/items`, { text: t }); changed(r.items); reloadMeta(); loadFrequent(); } catch (e) { setText((now) => now || t); toast(e.message, true); }
   };
-  const toggle = async (it) => {
-    busyRef.current = true;
-    setItems((xs) => xs.map((x) => (x.id === it.id ? { ...x, checked_at: x.checked_at ? null : Date.now() } : x)));
-    try { const r = await api.put(`/api/food/items/${it.id}`, { checked: !it.checked_at }); setItems(r.items); } catch (e) { toast(e.message, true); } finally { busyRef.current = false; }
-    reloadMeta();
-  };
+  const toggle = (it) => tick(it.id, !it.checked_at);
   // the ticked ones, or everything
-  const clear = async (all) => {
-    try { const r = await api.post(`/api/food/lists/${list.id}/clear`, all ? { all: true } : {}); setItems(r.items); reloadMeta(); } catch (e) { toast(e.message, true); }
+  const clear = async (everything) => {
+    try {
+      if (!everything && !await sendTicks()) throw new Error(NOT_SENT);
+      const r = await api.post(`/api/food/lists/${list.id}/clear`, everything ? { all: true } : {});
+      changed(r.items);
+      reloadMeta();
+    } catch (e) { toast(e.message, true); }
   };
-  const all = items || [];
+  const all = (items || []).map((i) => (ticks[i.id] ? { ...i, checked_at: ticks[i.id].on ? i.checked_at || Date.now() : null, unsent: waiting } : i));
+  const unsent = waiting && Object.keys(ticks).length > 0;
   const open = all.filter((i) => !i.checked_at);
   const checked = all.filter((i) => i.checked_at);
   const bySection = meta.sections.map((s) => [s, all.filter((i) => (i.section || 'Sonstiges') === s).sort((a, b) => (a.checked_at ? 1 : 0) - (b.checked_at ? 1 : 0) || a.sort - b.sort)]).filter(([, xs]) => xs.length);
@@ -953,6 +968,9 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
       {frequent.length > 0 && (
         <div className="fd-freq">{frequent.map((f) => <button key={f} onClick={() => add(f)}><Plus size={12} /> {f}</button>)}</div>
       )}
+      {unsent && (
+        <div className="info-box fd-unsent" role="status"><CloudOff size={17} /> Nexus ist gerade nicht erreichbar. Was du abhakst, bleibt auf diesem Gerät gemerkt und wird nachgesendet.</div>
+      )}
       {!items ? <Skeleton error={error} onRetry={() => { setError(null); load(); }} /> : !all.length ? (
         <div className="empty"><ShoppingCart size={30} /><div>Die Liste ist leer.</div><p className="hint" style={{ marginTop: 6 }}>Schreib oben etwas hinein oder übernimm die Zutaten aus dem Wochenplan.</p></div>
       ) : (
@@ -965,6 +983,7 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
                   <div key={it.id} className={`fd-item ${it.checked_at ? 'done' : ''}`} onClick={() => toggle(it)} role="checkbox" aria-checked={!!it.checked_at} tabIndex={0} onKeyDown={(e) => e.key === ' ' && (e.preventDefault(), toggle(it))}>
                     <span className="fd-box"><Check size={15} strokeWidth={3} /></span>
                     <span className="fd-item-name"><span><span className="strike">{it.name}</span></span>{(it.note || it.recipe_title) && <small>{[it.note, it.recipe_title && `für ${it.recipe_title}`].filter(Boolean).join(' · ')}</small>}</span>
+                    {it.unsent && <span className="fd-item-unsent" title="Noch nicht gesendet"><CloudOff size={15} aria-label="Noch nicht gesendet" /></span>}
                     <span className="fd-item-q">{qty(it.amount, it.unit)}{it.price ? <small>{money(it.price)}</small> : null}</span>
                     <button className="btn sm icon ghost fd-item-edit" onClick={(e) => { e.stopPropagation(); setEdit(it); }} aria-label="Bearbeiten"><Pencil size={14} /></button>
                   </div>
@@ -980,8 +999,8 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
           <button className="btn" onClick={() => setCheckout(true)}>Abschließen</button>
         </div>
       )}
-      {edit && <ItemModal item={edit} sections={meta.sections} onClose={() => setEdit(null)} onSaved={(xs) => { setItems(xs); reloadMeta(); }} />}
-      {checkout && <Checkout list={list} items={all} onClose={() => setCheckout(false)} onDone={(xs) => { setItems(xs); reloadMeta(); loadFrequent(); }} />}
+      {edit && <ItemModal item={edit} sections={meta.sections} onClose={() => setEdit(null)} onSaved={(xs) => { changed(xs); reloadMeta(); }} />}
+      {checkout && <Checkout list={list} items={all} onClose={() => setCheckout(false)} onDone={(xs) => { changed(xs); reloadMeta(); loadFrequent(); }} />}
       {staples && <StaplesModal staples={meta.staples} onClose={() => setStaples(false)} onSaved={reloadMeta} />}
       {trips && <TripsModal onClose={() => setTrips(false)} />}
     </div>

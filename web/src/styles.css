@@ -4359,6 +4359,9 @@ button.tr-tag:hover { filter: brightness(.95); }
 .fd-item-name small { font-size: calc(12px * var(--fs, 1)); color: var(--text-3); }
 .fd-item.done { opacity: .5; }
 .fd-item-q { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-2); white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; font-size: calc(14px * var(--fs, 1)); }
+.fd-item-unsent { display: grid; flex: none; color: var(--text-2); }
+.fd-unsent { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.fd-unsent svg { flex: none; }
 .fd-item-q small { font-size: calc(11.5px * var(--fs, 1)); color: var(--text-3); font-weight: 500; }
 .fd-item-edit { opacity: 0; }
 .fd-item:hover .fd-item-edit { opacity: 1; }

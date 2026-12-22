@@ -18,7 +18,7 @@ let running = 0; // saves on their way
 const some = (changes) => Object.keys(changes).length > 0;
 const userId = () => currentUser()?.id ?? null;
 // the server looked at it and said no, the same request again won't help
-const isRefused = (e) => e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
+export const isRefused = (e) => e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
 
 function inTurn(url, job) {
   const run = (queues.get(url) || Promise.resolve()).then(() => job(), () => job());

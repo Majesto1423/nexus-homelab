@@ -10,6 +10,7 @@ import CommandPalette from './CommandPalette.jsx';
 import NexusLogo from './NexusLogo.jsx';
 import { saveNow } from '../autosave.js';
 import { mayLeave, notePlace } from '../leave.js';
+import { sendTicks } from '../ticks.js';
 import { EXTRA_AREAS, MODULE, MODULES, loadModules, moduleOfUrl, useModulesOff } from '../modules.js';
 import { can, canEdit, isAdmin } from '../access.js';
 import { effectiveTheme, setMode, syncAppearance } from '../theme.js';
@@ -134,7 +135,7 @@ export default function Layout({ user, onLogout }) {
 
   const logout = async () => {
     if (!mayLeave()) return;
-    await saveNow();
+    await Promise.all([saveNow(), sendTicks()]);
     try {
       await api.post('/api/auth/logout');
     } catch (e) { toast(`Du bist noch angemeldet: ${e.message}`, true); return; }
