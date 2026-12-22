@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import multer from 'multer';
 import { db, keepUser, personalSchema, userDir } from '../db.js';
-import { HttpError, ah, text } from '../util.js';
+import { HttpError, ah, text, uploadLimit } from '../util.js';
 
 // Zeichnen: drawings made of layers. The layer list (names, order, opacity, blend mode, image transforms)
 // is JSON in the table. A paint layer is a base bitmap drawings/<id>/<layer>.png plus its strokes and
@@ -145,7 +145,7 @@ drawingsRouter.patch('/drawings/:id', (req, res) => {
 });
 
 // multipart: `doc` (JSON), optional `title`, files `layer_<id>` (PNG), `ops_<id>` (JSON list) and `thumb` (PNG)
-const saveUpload = keepUser(multer({ storage: multer.memoryStorage(), limits: { fileSize: 60 * 1024 * 1024, files: MAX_LAYERS * 2 + 1, fieldSize: 2 * 1024 * 1024 } }).any());
+const saveUpload = [uploadLimit(300), keepUser(multer({ storage: multer.memoryStorage(), limits: { fileSize: 60 * 1024 * 1024, files: MAX_LAYERS * 2 + 1, fieldSize: 2 * 1024 * 1024 } }).any())];
 
 drawingsRouter.put('/drawings/:id', saveUpload, (req, res) => {
   const row = getRow(req.params.id);

@@ -5,7 +5,7 @@ import path from 'node:path';
 import express from 'express';
 import multer from 'multer';
 import { allUsers, currentUser, db, filesRoot, keepUser, personalSchema, runAs, userDir } from '../db.js';
-import { HttpError, ah, isoDay, text, optDate } from '../util.js';
+import { HttpError, ah, isoDay, text, optDate, uploadLimit } from '../util.js';
 // planner.js creates its tables (tasks, task_lists) on import; ours refer to them
 import './planner.js';
 
@@ -393,7 +393,7 @@ lettersRouter.get('/letters', (req, res) => {
 lettersRouter.get('/letters/:id', (req, res) => res.json(shape(get(req.params.id), true)));
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 30 * 1024 * 1024, files: MAX_PAGES, fields: 30 } });
-const uploadFields = keepUser(upload.fields([{ name: 'pages', maxCount: MAX_PAGES }, { name: 'file', maxCount: 1 }]));
+const uploadFields = [uploadLimit(200), keepUser(upload.fields([{ name: 'pages', maxCount: MAX_PAGES }, { name: 'file', maxCount: 1 }]))];
 
 // the uploaded pages (JPEGs from the scanner) or a ready PDF → PDF buffer and page count
 async function pdfFromUpload(req, title) {

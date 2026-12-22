@@ -4,7 +4,7 @@ import express from 'express';
 import multer from 'multer';
 import { addColumn, db, filesRoot, getSetting, keepUser, personalAlert, personalSchema, setSetting, userDir, ALERT_DEFAULTS } from '../db.js';
 import { can } from '../access.js';
-import { HttpError, ah, isDate, isoDay, optAmount, ownKey, text, optDate } from '../util.js';
+import { HttpError, ah, isDate, isoDay, optAmount, ownKey, text, optDate, uploadLimit } from '../util.js';
 import { decodeEntities, stripTags } from '../html.js';
 import { sendNtfy } from '../ntfy.js';
 import { sendMail, testMessage } from '../mailer.js';
@@ -419,7 +419,7 @@ travelRouter.delete('/travel/bookings/:id/file', (req, res) => {
 });
 
 // several files per plan item, e.g. the confirmation and a QR code per person
-travelRouter.post('/travel/items/:id/files', keepUser(upload.array('files', 20)), (req, res) => {
+travelRouter.post('/travel/items/:id/files', uploadLimit(200), keepUser(upload.array('files', 20)), (req, res) => {
   const it = db.prepare('SELECT * FROM trip_items WHERE id = ?').get(Number(req.params.id));
   if (!it) throw new HttpError(404, 'Eintrag nicht gefunden');
   if (!req.files?.length) throw new HttpError(400, 'Keine Datei empfangen');

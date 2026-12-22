@@ -10,6 +10,12 @@ export class HttpError extends Error {
 // Express 4 does not forward rejected promises to the error handler on its own.
 export const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
+// For uploads that are read in memory instead of going to the disk: multer limits each file, this limits all of them together, so
+// that one upload cannot fill the memory of the server. Browsers send the size of an upload along.
+export const uploadLimit = (mb) => (req, res, next) => next(
+  Number(req.headers['content-length']) > mb * 1024 * 1024 ? new HttpError(413, `Zusammen sind die Dateien zu groß, höchstens ${mb} MB auf einmal`) : undefined,
+);
+
 export function toDb(value) {
   if (typeof value === 'boolean') return value ? 1 : 0;
   if (value === '' || value === undefined) return null;
