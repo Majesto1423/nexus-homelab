@@ -90,10 +90,12 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
   let s = ` ${input} `;
   const out = { title: '', date: null, time: null, endTime: null, repeat: null, priority: 0, listId: null, remind: null, location: null, chips: [] };
   const take = (re, fn) => {
-    const m = s.match(re);
-    if (!m || fn(m) === false) return false; // false: not meant that way, the words stay in the title
-    s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length);
-    return true;
+    for (const m of s.matchAll(new RegExp(re, `${re.flags}g`))) {
+      if (fn(m) === false) continue; // not meant that way, the words stay in the title
+      s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length);
+      return true;
+    }
+    return false;
   };
 
   take(/\s(?:erinner(?:e|n|ung)?|remind)\s+(?:mich\s+)?(\d+)\s*(min(?:uten?)?|m|h|std|stunden?|t|tage?n?)\b(?:\s+vorher)?/i, (m) => {
@@ -105,7 +107,7 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
   take(/\s@([^#!]+?)(?=\s#|\s!|\s*$)/, (m) => { out.location = m[1].trim(); });
   take(/\s#(\S+)/, (m) => {
     const key = norm(m[1]);
-    const hit = lists.find((l) => norm(l.name) === key) || lists.find((l) => norm(l.name).startsWith(key));
+    const hit = key && (lists.find((l) => norm(l.name) === key) || lists.find((l) => norm(l.name).startsWith(key)));
     if (!hit) return false;
     out.listId = hit.id;
   });
@@ -121,7 +123,9 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
   const DAYLIST = `((?:${WD_RE})(?:\\s*(?:,|und|&|\\+)\\s*(?:${WD_RE}))*)`;
   const daysOf = (list) => [...new Set(list.split(/\s*(?:,|und|&|\+)\s*/).map((w) => wdOf(w)).filter((d) => d !== undefined))];
   take(new RegExp(`\\salle\\s+(\\d+)\\s+(tage?n?|wochen?|monate?n?|jahre?n?)(?:\\s+(?:am\\s+|an\\s+)?${DAYLIST})?(?=[\\s.])`, 'i'), (m) => {
-    out.repeat = { every: Number(m[1]), unit: UNIT(m[2].toLowerCase()) };
+    const every = Number(m[1]);
+    if (every < 1 || every > 365) return false;
+    out.repeat = { every, unit: UNIT(m[2].toLowerCase()) };
     if (m[3] && out.repeat.unit === 'week') out.repeat.days = daysOf(m[3]);
   });
   take(new RegExp(`\\s(?:jeden|jede|immer)\\s+${DAYLIST}(?=[\\s.])`, 'i'), (m) => {
@@ -130,10 +134,11 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
   // "montags" alone also means every Monday
   if (!out.repeat) take(new RegExp(`\\s(montags|dienstags|mittwochs|donnerstags|freitags|samstags|sonntags)(?=\\s)`, 'i'), (m) => { out.repeat = { every: 1, unit: 'week', days: [wdOf(m[1])] }; });
 
-  // time: 9-10 Uhr, 9:30-10:15, 18 Uhr, 18:30, um 18, 18h
+  // time: 9-10 Uhr, 9:30-10:15, von 9 bis 10, 18 Uhr, 18:30, um 18, 18h; "Kapitel 3-5" is none
   const hm = (h, m) => `${pad(Math.min(23, Number(h)))}:${pad(Number(m || 0))}`;
-  take(/\s(?:von\s+|um\s+)?([01]?\d|2[0-3])(?::([0-5]\d))?\s*(?:-|–|bis)\s*([01]?\d|2[0-3])(?::([0-5]\d))?\s*(?:uhr|h)?(?=\s)/i, (m) => {
-    out.time = hm(m[1], m[2]); out.endTime = hm(m[3], m[4]);
+  take(/\s(von\s+|um\s+)?([01]?\d|2[0-3])(?::([0-5]\d))?\s*(?:-|–|bis)\s*([01]?\d|2[0-3])(?::([0-5]\d))?\s*(uhr|h)?(?=\s)/i, (m) => {
+    if (!m[1] && !m[3] && !m[5] && !m[6]) return false;
+    out.time = hm(m[2], m[3]); out.endTime = hm(m[4], m[5]);
   }) || take(/\s(?:um\s+)?([01]?\d|2[0-3]):([0-5]\d)\s*(?:uhr|h)?(?=\s)/i, (m) => { out.time = hm(m[1], m[2]); })
     || take(/\s(?:um\s+)?([01]?\d|2[0-3])\s*(?:uhr|h)(?=\s)/i, (m) => { out.time = hm(m[1]); })
     || take(/\sum\s+([01]?\d|2[0-3])(?=\s)/i, (m) => { out.time = hm(m[1]); });
@@ -153,23 +158,23 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
     || take(/\sin\s+(\d+|einem|einer|zwei|drei)\s+(tage?n?|wochen?|monate?n?)(?=\s)/i, (m) => {
       const n = { einem: 1, einer: 1, zwei: 2, drei: 3 }[m[1].toLowerCase()] || Number(m[1]);
       const u = UNIT(m[2].toLowerCase());
-      out.date = u === 'day' ? addDays(today, n) : u === 'week' ? addDays(today, 7 * n) : (() => { const d = parseIso(today); d.setMonth(d.getMonth() + n); return isoOf(d); })();
+      let day = addDays(today, u === 'week' ? 7 * n : n);
+      if (u === 'month') { // on January 31st "in 1 Monat" is the last day of February
+        const last = addDays(addMonthsIso(today, n + 1), -1);
+        day = `${last.slice(0, 8)}${today.slice(8)}`;
+        if (day > last) day = last;
+      }
+      if (!isDay(day)) return false;
+      out.date = day;
     })
     || take(/\s(nächste|kommende)\s+woche(?=\s)/i, () => { out.date = addDays(weekStart(today), 7); })
     || take(/\s(?:am\s+)?wochenende(?=\s)/i, () => { out.date = nextWeekday(6, today); })
-    || (() => {
-      // a bare "so" is mostly the word, not Sunday: only "am So", "So." or "Sonntag" count
-      const re = new RegExp(`\\s(am\\s+|nächsten\\s+|kommenden\\s+)?(${WD_RE})(\\.)?(?=\\s)`, 'gi');
-      for (const m of s.matchAll(re)) {
-        if (!m[1] && !m[3] && /^so$/i.test(m[2])) continue;
-        const wd = wdOf(m[2]);
-        if (wd === undefined) continue;
-        out.date = m[1] && /nächsten|kommenden/i.test(m[1]) && wd === weekdayOf(today) ? addDays(today, 7) : nextWeekday(wd, today);
-        s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length);
-        return true;
-      }
-      return false;
-    })();
+    || take(new RegExp(`\\s(am\\s+|nächsten\\s+|kommenden\\s+)?(${WD_RE})(\\.)?(?=\\s)`, 'i'), (m) => {
+      // a bare "so" is mostly the word, not Sunday: only "am So", "So." or "Sonntag" count. "To Do" is no Thursday either
+      if (!m[1] && !m[3] && (/^so$/i.test(m[2]) || (/^do$/i.test(m[2]) && /\sto$/i.test(s.slice(0, m.index))))) return false;
+      const wd = wdOf(m[2]);
+      out.date = m[1] && /nächsten|kommenden/i.test(m[1]) && wd === weekdayOf(today) ? addDays(today, 7) : nextWeekday(wd, today);
+    });
 
   // a weekly series without a date starts on its next chosen day; any other series starts today
   if (out.repeat && !out.date) {
