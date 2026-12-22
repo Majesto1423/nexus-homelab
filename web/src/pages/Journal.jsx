@@ -180,7 +180,7 @@ function EntriesDrawer({ entries, date, onClose }) {
         {!hits && (
           <div className="jr-facts">
             <div><b>{inMonth.length}</b><span title={`Einträge im ${parse(date).toLocaleDateString('de-DE', { month: 'long' })}`}>Einträge</span></div>
-            <div><b>{monthMinutes ? hoursText(monthMinutes).replace(' h', '') : inMonth.filter((e) => e.work).length}</b><span>{monthMinutes ? 'Arbeitsstunden' : 'Arbeitstage'}</span></div>
+            <div><b>{monthMinutes ? hoursText(monthMinutes).replace(' h', '') : inMonth.filter((e) => e.work).length}</b><span>{monthMinutes ? 'Arbeits\u00ADstunden' : 'Arbeits\u00ADtage'}</span></div>
             <div><b>{money(monthFood).replace(/\s?€/, '')}<small> €</small></b><span title="Ausgaben fürs Essen in diesem Monat">fürs Essen</span></div>
             <div><b><Flame size={15} /> {streak}</b><span>{streak === 1 ? 'Tag in Folge' : 'Tage in Folge'}</span></div>
           </div>
