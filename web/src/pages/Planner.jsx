@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Columns3, Inbox, LayoutGrid, Link2, ListChecks, MapPin, Plus, Repeat,
   Settings, Trash2, X, Clock, Eraser, Pencil,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { LoadError, Modal, PageSkeleton, Skeleton, toast, useLoad } from '../components/ui.jsx';
+import { useAutosave } from '../autosave.js';
+import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, toast, useLoad } from '../components/ui.jsx';
 import {
   PRIORITIES, REMIND_OPTIONS, WD_LONG, WD_SHORT, addDays, addMonthsIso, diffDays, fmtDay, isoWeek, monthStart, parseIso, parseQuick,
   relDay, remindLabel, repeatLabel, todayIso, weekStart, weekdayOf,
@@ -156,41 +157,40 @@ function RepeatEditor({ value, onChange, anchor }) {
 
 function TaskDrawer({ id, lists, onClose, onChanged }) {
   const [t, setT] = useState(null);
+  const [error, setError] = useState(null);
   const [sub, setSub] = useState('');
-  const timer = useRef();
-  const pending = useRef({});
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  const changedRef = useRef(onChanged);
-  changedRef.current = onChanged;
+  const savedTitle = useRef('');
+  const { state, change: save, forget, flush, load: get, remove: del } = useAutosave(`/api/planner/tasks/${id}`, {
+    name: t?.title ? `Die Aufgabe „${t.title}“` : 'Die Aufgabe',
+    onSaved: (saved, typed) => {
+      savedTitle.current = saved.title;
+      setT((x) => x && { ...x, ...saved, ...typed, title: x.title, notes: x.notes }); // the texts stay as they are typed
+      onChanged();
+    },
+  });
 
-  const load = useCallback(() => api.get(`/api/planner/tasks/${id}`).then(setT).catch((e) => { toast(e.message, true); closeRef.current(); }), [id]);
-  useEffect(() => { load(); }, [load]);
-
-  const flush = useCallback(async () => {
-    clearTimeout(timer.current);
-    const patch = pending.current;
-    pending.current = {};
-    if (!Object.keys(patch).length) return;
-    try {
-      const saved = await api.put(`/api/planner/tasks/${id}`, patch);
-      // keep what was typed since the request went out
-      setT((x) => (x ? { ...x, ...saved, ...pending.current, subtasks: x.subtasks, history: x.history } : x));
-      changedRef.current();
-    } catch (e) { toast(e.message, true); load(); }
-  }, [id, load]);
-  useEffect(() => () => { flush(); }, [flush]);
+  const load = () => get().then((x) => { savedTitle.current = x.title; setT(x); setError(null); }, (e) => (t ? toast(e.message, true) : setError(e)));
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // text fields save after a pause, everything else right away
-  const change = (patch, delay = 0) => {
+  const change = (patch, wait = 0) => {
     setT((x) => ({ ...x, ...patch }));
-    Object.assign(pending.current, patch);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(flush, delay);
+    save(patch, wait);
+  };
+  const typeTitle = (title) => {
+    if (title.trim()) return change({ title }, 600);
+    setT((x) => ({ ...x, title }));
+    forget('title');
+  };
+  const leaveTitle = () => {
+    if (t.title.trim()) return flush();
+    change({ title: savedTitle.current });
+    toast('Eine Aufgabe braucht einen Titel', true);
   };
 
   const toggle = async (task, done) => {
     try {
+      await flush();
       const res = await api.post(`/api/planner/tasks/${task.id}/done`, { done });
       if (task.id === id && done && t.repeat && res.due_date) toast(`Erledigt – wieder fällig ${relDay(res.due_date)}`);
       await load();
@@ -203,21 +203,23 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
   };
   const remove = async () => {
     if (!window.confirm(`„${t.title}“ löschen?`)) return;
-    await api.del(`/api/planner/tasks/${id}`).catch((e) => toast(e.message, true));
-    onChanged();
-    onClose();
+    try {
+      await del();
+      onChanged();
+      onClose();
+    } catch (e) { toast(e.message, true); }
   };
 
   return (
     <>
-      <div className="pl-scrim" onClick={() => { flush(); onClose(); }} />
+      <div className="pl-scrim" onClick={onClose} />
       <aside className="pl-drawer" role="dialog" aria-label="Aufgabe">
-        {!t ? <Skeleton lines={5} className="pad" /> : (
+        {error ? <LoadError error={error} onRetry={load}><button className="btn sm" onClick={onClose}>Schließen</button></LoadError> : !t ? <Skeleton lines={5} className="pad" /> : (
           <>
             <div className="pl-drawer-head">
-              <Check0 done={!!t.done_at} priority={t.priority} onClick={() => { flush().then(() => toggle(t, !t.done_at)); }} />
-              <textarea className="pl-title-input" rows={1} value={t.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') }, 600)} aria-label="Titel" />
-              <button className="btn icon ghost" onClick={() => { flush(); onClose(); }} aria-label="Schließen"><X size={18} /></button>
+              <Check0 done={!!t.done_at} priority={t.priority} onClick={() => toggle(t, !t.done_at)} />
+              <textarea className="pl-title-input" rows={1} value={t.title} onChange={(e) => typeTitle(e.target.value.replace(/\n/g, ' '))} onBlur={leaveTitle} aria-label="Titel" />
+              <button className="btn icon ghost" onClick={onClose} aria-label="Schließen"><X size={18} /></button>
             </div>
             <div className="pl-drawer-body">
               <div className="pl-form">
@@ -263,7 +265,7 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
                   </label>
                 )}
                 <label className="field"><span>Notizen</span>
-                  <textarea value={t.notes || ''} onChange={(e) => change({ notes: e.target.value }, 800)} placeholder="Details, Links, Nummern …" rows={4} />
+                  <textarea value={t.notes || ''} onChange={(e) => change({ notes: e.target.value }, 800)} onBlur={flush} placeholder="Details, Links, Nummern …" rows={4} />
                 </label>
               </div>
 
@@ -299,6 +301,7 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
             </div>
             <div className="pl-drawer-foot">
               <span className="faint">Angelegt {new Date(t.created_at).toLocaleDateString('de-DE')}</span>
+              <SaveState state={state} />
               <div className="spacer" />
               <button className="btn danger" onClick={remove}><Trash2 size={15} /> Löschen</button>
             </div>
