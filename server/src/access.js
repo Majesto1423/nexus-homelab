@@ -1,4 +1,4 @@
-import { currentUser, setSourceCheck } from './db.js';
+import { currentUser, db, setSourceCheck } from './db.js';
 
 // Who may do what. Every account has, for each area, no access, 'view' or 'edit'; an admin may do everything.
 // An area is a module (modules.js) or one of EXTRA_AREAS. This file decides for every address of the API which
@@ -89,12 +89,24 @@ export function adminOnly(req, res, next) {
 }
 
 // Connections that stay open (a VM console, live values) are only checked when they start, so they are closed as soon
-// as the account behind them changes; the page connects again if it still may
-const live = new Map(); // user id → Set of close functions
-export function whileAllowed(userId, close) {
-  if (!live.has(userId)) live.set(userId, new Set());
-  live.get(userId).add(close);
-  return () => live.get(userId)?.delete(close);
+// as the account behind them changes or their session ends; the page connects again if it still may
+const live = new Map(); // user id → Set of { session, close }
+export function whileAllowed(user, close) {
+  const connection = { session: user.session, close };
+  if (!live.has(user.id)) live.set(user.id, new Set());
+  live.get(user.id).add(connection);
+  return () => live.get(user.id)?.delete(connection);
+}
+/** after sessions were deleted (signed out, new password, run out): ends what is still open in them */
+export function sessionsEnded() {
+  const session = db.prepare('SELECT 1 FROM sessions WHERE rowid = ?');
+  for (const connections of live.values()) {
+    for (const c of [...connections]) {
+      if (session.get(c.session)) continue;
+      connections.delete(c);
+      try { c.close(); } catch {}
+    }
+  }
 }
 /** on shutdown: end every open console and live connection */
 export function closeAllLive() {
@@ -103,7 +115,7 @@ export function closeAllLive() {
 export function accountChanged(userId) {
   const list = [...(live.get(userId) || [])];
   live.delete(userId);
-  for (const close of list) try { close(); } catch {}
+  for (const { close } of list) try { close(); } catch {}
 }
 
 /** for handlers that also write to another area, e.g. a wish that goes into the inventory */

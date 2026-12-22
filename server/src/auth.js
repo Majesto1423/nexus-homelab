@@ -3,6 +3,7 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import QRCode from 'qrcode';
 import { db, parseUser, setSetting } from './db.js';
+import { sessionsEnded } from './access.js';
 import { HttpError, ah } from './util.js';
 import { alert, alertSettings } from './monitor.js';
 import { askForModules, modulesPending } from './modules.js';
@@ -58,6 +59,13 @@ function startSession(req, res, userId) {
   db.prepare('INSERT INTO sessions (token, user_id, expires, created_at, last_seen, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(token, userId, now + SESSION_TTL, now, now, req.ip, String(req.headers['user-agent'] || '').slice(0, 300));
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', maxAge: SESSION_TTL, path: '/', secure: req.secure });
+}
+
+/** signs out every other device of the person who asks; returns how many */
+function endOtherSessions(req) {
+  const { changes } = db.prepare('DELETE FROM sessions WHERE user_id = ? AND rowid != ?').run(req.user.id, req.user.session);
+  sessionsEnded();
+  return changes;
 }
 
 export function requireAuth(req, res, next) {
@@ -313,6 +321,7 @@ authRouter.post('/login/2fa', ah(async (req, res) => {
 authRouter.post('/logout', (req, res) => {
   const token = cookieValue(req.headers.cookie, COOKIE);
   if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  sessionsEnded();
   res.clearCookie(COOKIE, { path: '/' });
   res.json({ ok: true });
 });
@@ -324,7 +333,7 @@ authRouter.post('/password', requireAuth, ah(async (req, res) => {
   validateCredentials({ username: user.username, password: next });
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(next), user.id);
   // a new password signs out every other device
-  db.prepare('DELETE FROM sessions WHERE user_id = ? AND rowid != ?').run(user.id, req.user.session);
+  endOtherSessions(req);
   res.json({ ok: true });
 }));
 
@@ -369,7 +378,7 @@ authRouter.post('/2fa/enable', requireAuth, (req, res) => {
   db.prepare('UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_last = ?, recovery_codes = ? WHERE id = ?')
     .run(step, JSON.stringify(codes.map((c) => sha256(normalizeRecovery(c)))), user.id);
   // other devices have to sign in again with the second factor
-  db.prepare('DELETE FROM sessions WHERE user_id = ? AND rowid != ?').run(user.id, req.user.session);
+  endOtherSessions(req);
   alert('ok', 'Anmeldung', `Zwei-Faktor-Anmeldung für "${user.username}" eingeschaltet`);
   res.json({ ok: true, recovery: codes });
 });
@@ -394,10 +403,10 @@ authRouter.post('/2fa/recovery', requireAuth, ah(async (req, res) => {
 
 authRouter.delete('/sessions/:id', requireAuth, (req, res) => {
   db.prepare('DELETE FROM sessions WHERE rowid = ? AND user_id = ?').run(Number(req.params.id), req.user.id);
+  sessionsEnded();
   res.json({ ok: true });
 });
 
 authRouter.delete('/sessions', requireAuth, (req, res) => {
-  const r = db.prepare('DELETE FROM sessions WHERE user_id = ? AND rowid != ?').run(req.user.id, req.user.session);
-  res.json({ ok: true, removed: r.changes });
+  res.json({ ok: true, removed: endOtherSessions(req) });
 });

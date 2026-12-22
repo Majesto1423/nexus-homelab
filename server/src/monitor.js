@@ -10,6 +10,7 @@ import { startNetMonitor } from './netmon.js';
 import { startHealthMonitor } from './pvehealth.js';
 import { netHousekeeping } from './nethistory.js';
 import { HttpError, logLine } from './util.js';
+import { sessionsEnded } from './access.js';
 import { inMaintenance } from './maintenance.js';
 import { nodeInMaintenance, serviceNodeWindow } from './pvemaint.js';
 import { moduleJob } from './modules.js';
@@ -472,7 +473,7 @@ function housekeeping() {
   db.prepare('DELETE FROM service_checks WHERE ts < ?').run(now - 30 * 86400000);
   netHousekeeping(now);
   db.prepare('DELETE FROM alerts WHERE ts < ?').run(now - 90 * 86400000);
-  db.prepare('DELETE FROM sessions WHERE expires < ?').run(now);
+  if (db.prepare('DELETE FROM sessions WHERE expires < ?').run(now).changes) sessionsEnded();
   db.prepare('DELETE FROM login_attempts WHERE ts < ?').run(now - 90 * 86400000);
   // keeps SQLite's table statistics current so it picks the right index (all tables once after start, then as needed)
   optimize(!optimized);

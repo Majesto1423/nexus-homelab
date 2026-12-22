@@ -221,7 +221,7 @@ widgetsRouter.get('/widgets/ha/stream', (req, res) => {
   res.flushHeaders();
   const off = haSubscribe((data) => res.write(`data: ${JSON.stringify(data)}\n\n`));
   const keepAlive = setInterval(() => res.write(': ping\n\n'), 25000);
-  const release = whileAllowed(req.user.id, () => res.end());
+  const release = whileAllowed(req.user, () => res.end());
   res.on('close', () => { clearInterval(keepAlive); off(); release(); });
 });
 

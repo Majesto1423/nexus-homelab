@@ -38,7 +38,7 @@ export function attachConsole(server) {
         return undefined;
       }
       pending.delete(m[1]);
-      wss.handleUpgrade(req, socket, head, (client) => bridge(client, session));
+      wss.handleUpgrade(req, socket, head, (client) => bridge(client, session, user));
     } catch (e) {
       console.error('Konsole:', e.message);
       socket.destroy();
@@ -47,7 +47,7 @@ export function attachConsole(server) {
   });
 }
 
-function bridge(client, session) {
+function bridge(client, session, user) {
   const up = consoleUpstream(session, session.type, session.vmid);
   const upstream = new WebSocket(up.url, ['binary'], { headers: up.headers, rejectUnauthorized: up.verifyTls });
   const queue = [];
@@ -67,7 +67,7 @@ function bridge(client, session) {
   upstream.on('error', (e) => { console.error('Konsole:', e.message); close(1011, 'Proxmox-Verbindung fehlgeschlagen'); });
   upstream.on('unexpected-response', (req, res) => { console.error('Konsole: Proxmox antwortet mit', res.statusCode); close(1011, `Proxmox ${res.statusCode}`); });
   upstream.on('close', () => close(1000));
-  const release = whileAllowed(session.user, () => close(1000));
+  const release = whileAllowed(user, () => close(1000));
   client.on('close', () => { release(); close(1000); });
   client.on('error', () => close(1000));
 }
