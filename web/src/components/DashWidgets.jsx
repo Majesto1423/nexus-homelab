@@ -1,4 +1,5 @@
 import { Children, Suspense, createContext, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { Area, AreaChart, Bar as RBar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
@@ -576,7 +577,8 @@ export function HaWidget() {
           })}
         </div>
       )}
-      {picking && <HaPicker selected={data.entities.map((e) => e.entity_id)} onClose={() => setPicking(false)} onSaved={() => setPicking(false)} />}
+      {/* not inside the module: its cell is moved with a transform, so a dialog in it would only cover the cell */}
+      {picking && createPortal(<HaPicker selected={data.entities.map((e) => e.entity_id)} onClose={() => setPicking(false)} onSaved={() => setPicking(false)} />, document.body)}
     </div>
   );
 }
