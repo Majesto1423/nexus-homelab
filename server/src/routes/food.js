@@ -326,13 +326,13 @@ function stepValues(input) {
 function ingredientValues(input) {
   const out = [];
   let grp = null;
-  const rows = Array.isArray(input) ? input : String(input || '').split(/\r?\n/);
+  const rows = Array.isArray(input) ? input : String(input || '').slice(0, 200000).split(/\r?\n/);
   for (const row of rows.slice(0, 150)) {
     if (typeof row === 'string') {
-      const line = row.trim();
+      const line = row.slice(0, 500).trim();
       if (!line) continue;
-      const head = line.match(/^(?:#+\s*)?(.+?):$/);
-      if (head) { grp = head[1].slice(0, 60); continue; }
+      const head = line.endsWith(':') && line.slice(0, -1).replace(/^#+/, '').trim();
+      if (head) { grp = head.slice(0, 60); continue; }
       const p = parseIngredient(line);
       if (p) out.push({ ...p, grp });
     } else if (row && text(row.name, 120)) {

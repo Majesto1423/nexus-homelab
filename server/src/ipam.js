@@ -30,7 +30,7 @@ export function parseCidr(cidr) {
 
 // "192.168.1.100 – 192.168.1.200", "192.168.1.100-200", "… bis …"
 export function parseRange(text, c) {
-  const parts = String(text || '').split(/\s*(?:–|—|-|\bbis\b|\bto\b)\s*/i).filter(Boolean);
+  const parts = String(text || '').slice(0, 200).split(/–|—|-|\bbis\b|\bto\b/i).map((p) => p.trim()).filter(Boolean);
   if (parts.length !== 2) return null;
   const from = ipToInt(parts[0]);
   let to = ipToInt(parts[1]);
