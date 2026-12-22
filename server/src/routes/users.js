@@ -1,9 +1,9 @@
-import bcrypt from 'bcryptjs';
 import express from 'express';
 import { allUsers, db, dropPersonal, getSetting, setSetting } from '../db.js';
 import { EXTRA_AREAS, accountChanged, adminOnly } from '../access.js';
 import { validateCredentials } from '../auth.js';
 import { MODULES } from '../modules.js';
+import { hashPassword } from '../passwords.js';
 import { HttpError, ah } from '../util.js';
 
 // Accounts and their rights (Einstellungen → Benutzer). Only admins get here.
@@ -53,7 +53,7 @@ usersRouter.post('/users', ah(async (req, res) => {
   const b = req.body || {};
   checkName(b.username);
   validateCredentials({ username: String(b.username).trim(), password: b.password });
-  const hash = await bcrypt.hash(b.password, 12);
+  const hash = await hashPassword(b.password);
   // ids are never used twice: the id names the folder of the personal data
   db.transaction(() => {
     const username = checkName(b.username);
@@ -86,7 +86,7 @@ usersRouter.post('/users/:id(\\d+)/reset', ah(async (req, res) => {
   if (!password && !twofactor) throw new HttpError(400, 'Nichts ausgewählt');
   if (password) {
     validateCredentials({ username: user.username, password });
-    db.prepare('UPDATE shared.users SET password_hash = ? WHERE id = ?').run(await bcrypt.hash(password, 12), user.id);
+    db.prepare('UPDATE shared.users SET password_hash = ? WHERE id = ?').run(await hashPassword(password), user.id);
   }
   if (twofactor) db.prepare('UPDATE shared.users SET totp_secret = NULL, totp_pending = NULL, totp_last = NULL, recovery_codes = NULL WHERE id = ?').run(user.id);
   db.prepare('DELETE FROM shared.sessions WHERE user_id = ?').run(user.id);

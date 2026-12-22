@@ -6,6 +6,7 @@ import { db, parseUser, setSetting } from './db.js';
 import { HttpError, ah } from './util.js';
 import { alert, alertSettings } from './monitor.js';
 import { askForModules, modulesPending } from './modules.js';
+import { checkPassword, hashPassword } from './passwords.js';
 
 const COOKIE = 'hl_session';
 const SESSION_TTL = 30 * 24 * 3600 * 1000;
@@ -97,26 +98,33 @@ function failures(column, value) {
   return r;
 }
 
-function lockedFor(req, username) {
-  const ip = failures('ip', req.ip);
-  if (ip.n >= MAX_PER_IP) return ip.last + WINDOW - Date.now();
-  // the account lock skips addresses this account already signed in from, so strangers can't lock the owner out
-  const trusted = username && db.prepare('SELECT 1 FROM login_attempts WHERE ip = ? AND username = ? AND ok = 1 AND ts > ? LIMIT 1')
-    .get(req.ip, username, Date.now() - 90 * 86400000);
-  if (username && !trusted) {
-    const user = failures('username', username);
-    if (user.n >= MAX_PER_USER) return user.last + WINDOW - Date.now();
+// passwords that are being checked right now count like failures, or many at once would all get past the lock
+const checking = new Map(); // 'ip …' or 'username …' → how many
+async function whileChecking(req, username, job) {
+  const keys = [`ip ${req.ip}`, `username ${username}`];
+  for (const k of keys) checking.set(k, (checking.get(k) || 0) + 1);
+  try {
+    return await job();
+  } finally {
+    for (const k of keys) if (checking.get(k) > 1) checking.set(k, checking.get(k) - 1); else checking.delete(k);
   }
-  return 0;
 }
 
 function assertNotLocked(req, username) {
-  const ms = lockedFor(req, username);
-  if (ms > 0) {
-    const min = Math.ceil(ms / 60000);
-    const err = new HttpError(429, `Zu viele Fehlversuche. Anmeldung in ${min} ${min === 1 ? 'Minute' : 'Minuten'} wieder möglich.`);
-    err.code = 'locked';
-    throw err;
+  const limits = [['ip', req.ip, MAX_PER_IP]];
+  // the account lock skips addresses this account already signed in from, so strangers can't lock the owner out
+  const trusted = username && db.prepare('SELECT 1 FROM login_attempts WHERE ip = ? AND username = ? AND ok = 1 AND ts > ? LIMIT 1')
+    .get(req.ip, username, Date.now() - 90 * 86400000);
+  if (username && !trusted) limits.push(['username', username, MAX_PER_USER]);
+  for (const [column, value, max] of limits) {
+    const failed = failures(column, value);
+    if (failed.n >= max) {
+      const min = Math.ceil((failed.last + WINDOW - Date.now()) / 60000);
+      const err = new HttpError(429, `Zu viele Fehlversuche. Anmeldung in ${min} ${min === 1 ? 'Minute' : 'Minuten'} wieder möglich.`);
+      err.code = 'locked';
+      throw err;
+    }
+    if (failed.n + (checking.get(`${column} ${value}`) || 0) >= max) throw new HttpError(429, 'Es laufen schon mehrere Anmeldungen. Bitte kurz warten.');
   }
 }
 
@@ -229,9 +237,7 @@ function checkSecondFactor(user, code) {
   return null;
 }
 
-async function verifyPassword(user, password) {
-  return bcrypt.compare(String(password || ''), user.password_hash);
-}
+const verifyPassword = (user, password) => checkPassword(password, user.password_hash);
 
 // ---------- Routes ----------
 
@@ -245,7 +251,7 @@ authRouter.get('/status', (req, res) => {
 authRouter.post('/setup', ah(async (req, res) => {
   if (hasUsers()) throw new HttpError(403, 'Es existiert bereits ein Admin-Konto');
   validateCredentials(req.body);
-  const hash = await bcrypt.hash(req.body.password, 12);
+  const hash = await hashPassword(req.body.password);
   if (hasUsers()) throw new HttpError(403, 'Es existiert bereits ein Admin-Konto'); // a second request in the meantime
   const info = db.prepare('INSERT INTO users (username, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)').run(req.body.username.trim(), hash, Date.now());
   // the first account uses the folders directly below data/, see userDir() in db.js
@@ -261,11 +267,12 @@ authRouter.post('/login', ah(async (req, res) => {
   const username = String(req.body?.username || '').trim();
   assertNotLocked(req, username);
   const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
-  const ok = await bcrypt.compare(String(req.body?.password || ''), user?.password_hash || DUMMY_HASH);
-  if (!user || !ok) {
+  await whileChecking(req, username, async () => {
+    const ok = await checkPassword(req.body?.password, user?.password_hash || DUMMY_HASH);
+    if (user && ok) return;
     failLogin(req, username, 'password');
     throw new HttpError(401, 'Benutzername oder Passwort falsch');
-  }
+  });
   if (user.totp_secret) {
     const ticket = crypto.randomBytes(24).toString('hex');
     tickets.set(ticket, { userId: user.id, expires: Date.now() + 5 * 60 * 1000, tries: 0 });
@@ -315,7 +322,7 @@ authRouter.post('/password', requireAuth, ah(async (req, res) => {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   if (!(await verifyPassword(user, current))) throw new HttpError(400, 'Aktuelles Passwort ist falsch');
   validateCredentials({ username: user.username, password: next });
-  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await bcrypt.hash(next, 12), user.id);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(next), user.id);
   // a new password signs out every other device
   db.prepare('DELETE FROM sessions WHERE user_id = ? AND rowid != ?').run(user.id, req.user.session);
   res.json({ ok: true });
