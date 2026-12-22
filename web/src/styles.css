@@ -4624,7 +4624,7 @@ button.tr-tag:hover { filter: brightness(.95); }
   .wl-body { padding: 8px 10px; }
   .wl-price { font-size: calc(16px * var(--fs, 1)); }
   .wl-spark { display: none; }
-  .wl-search { width: auto; flex: 1; }
+  .wl-search { width: auto; flex: 1 1 180px; }
   .wl-stats .stat { padding: 12px; }
   .wl-stats .stat-value { font-size: calc(18px * var(--fs, 1)); }
 }
