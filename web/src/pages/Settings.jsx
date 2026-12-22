@@ -12,7 +12,7 @@ import { SOURCE_URL } from '../source.js';
 import { MODULES, isDisabled, moduleOn, saveModules, useModulesOff } from '../modules.js';
 import { copyText, Field, LoadError, PageSkeleton, Skeleton, toast, useLoad } from '../components/ui.jsx';
 import { TwoFactorSection, SessionsSection } from '../components/SecuritySettings.jsx';
-import { DESIGNS, getDesign, getMode, setMode, effectiveTheme, getCustom, setCustom, chooseDesign, isCustomized, isLocalOnly, setLocalOnly, SWATCHES, validHex, contrast, onColor, fitContrast } from '../theme.js';
+import { DESIGNS, getDesign, getMode, setMode, effectiveTheme, getCustom, setCustom, chooseDesign, isCustomized, isLocalOnly, setLocalOnly, SWATCHES, validHex, contrast, onColor, fitContrast, autoDark } from '../theme.js';
 
 // long random topic: on the public ntfy.sh server the topic name is the only protection
 function randomTopic() {
@@ -1461,7 +1461,7 @@ function Appearance() {
   const d = DESIGNS.find((x) => x.id === design) || DESIGNS[0];
   const lightSurface = d.light[1], darkSurface = d.dark[1];
   const [ownDark, setOwnDark] = useState(!!(c.primaryDark || c.secondaryDark));
-  const autoDark = (hex) => (validHex(hex) ? fitContrast(hex, darkSurface, 4.5) : null);
+  const darkOf = (hex) => (validHex(hex) ? autoDark(hex, darkSurface) : null);
   const customized = isCustomized(c);
   const modes = [
     { id: 'light', label: 'Hell', icon: Sun },
@@ -1505,17 +1505,17 @@ function Appearance() {
               options={[[false, 'Automatisch'], [true, 'Selbst wählen']]} />
             {!ownDark && (validHex(c.primary) || validHex(c.secondary)) && (
               <div className="ap-auto">
-                {validHex(c.primary) && <span><i style={{ background: autoDark(c.primary) }} /> Primär {autoDark(c.primary)}</span>}
-                {validHex(c.secondary) && <span><i style={{ background: autoDark(c.secondary) }} /> Sekundär {autoDark(c.secondary)}</span>}
+                {validHex(c.primary) && <span><i style={{ background: darkOf(c.primary) }} /> Primär {darkOf(c.primary)}</span>}
+                {validHex(c.secondary) && <span><i style={{ background: darkOf(c.secondary) }} /> Sekundär {darkOf(c.secondary)}</span>}
               </div>
             )}
             {ownDark && (
               <div className="ap-dark-colors">
                 <small>Primär dunkel</small>
-                <ColorField label="Primärfarbe dunkel" value={c.primaryDark} fallback={autoDark(c.primary) || d.dark[3]} onChange={(v) => set({ primaryDark: v })} />
+                <ColorField label="Primärfarbe dunkel" value={c.primaryDark} fallback={darkOf(c.primary) || d.dark[3]} onChange={(v) => set({ primaryDark: v })} />
                 <ContrastNote color={c.primaryDark} ground={darkSurface} where="dunklem" onFix={() => set({ primaryDark: fitContrast(c.primaryDark, darkSurface, 4.6) })} />
                 <small>Sekundär dunkel</small>
-                <ColorField label="Sekundärfarbe dunkel" value={c.secondaryDark} fallback={autoDark(c.secondary) || '#22a3c4'} onChange={(v) => set({ secondaryDark: v })} />
+                <ColorField label="Sekundärfarbe dunkel" value={c.secondaryDark} fallback={darkOf(c.secondary) || '#22a3c4'} onChange={(v) => set({ secondaryDark: v })} />
               </div>
             )}
           </ApRow>

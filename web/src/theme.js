@@ -103,6 +103,13 @@ export function fitContrast(hex, ground, target = 4.5) {
   }
   return out;
 }
+// the dark-mode version of a light colour. More than 4.5 on a card, because it also has to read on the lighter bars and lists in it
+export function autoDark(hex, surface) { return fitContrast(hex, surface, 5.1); }
+// tint of a colour as the ground for text in that colour: weaker until the text reads, but always visible on the card
+function softOf(hex, surface, share) {
+  const soft = mix(surface, hex, share), fit = contrast(hex, surface) < 4.5 ? soft : fitContrast(soft, hex, 4.5);
+  return contrast(fit, surface) >= 1.08 ? fit : mix(surface, hex, share / 2);
+}
 
 // ----- storage -----
 export function getCustom() {
@@ -134,7 +141,11 @@ function sidebarVars(kind, h, s, v) {
   if (kind === 'dark') return { sidebar: hsl(h, s * 0.5, 8), 'sidebar-text': '#c4c5c1', 'sidebar-active': hsl(h, s * 0.5, 15), 'sidebar-strong': '#ffffff', 'sidebar-dim': '#808280', 'sidebar-line': hsl(h, s * 0.5, 16.5), 'sidebar-field': hsl(h, s * 0.5, 21), 'sidebar-edge': 'none' };
   if (kind === 'primary') {
     const bg = v.accent, ink = onColor(bg);
-    return { sidebar: bg, 'sidebar-text': mix(bg, ink, 0.86), 'sidebar-active': mix(bg, ink, 0.16), 'sidebar-strong': ink, 'sidebar-dim': mix(bg, ink, 0.62), 'sidebar-line': mix(bg, ink, 0.2), 'sidebar-field': mix(bg, ink, 0.32), 'sidebar-edge': 'none' };
+    // headings stay fainter than the entries and the current entry stands out, both only as far as the text still reads
+    let dim = 0.62, on = 0.16;
+    while (dim < 1 && contrast(mix(bg, ink, dim), bg) < 4.5) dim += 0.02;
+    while (on > 0.06 && contrast(ink, mix(bg, ink, on)) < 4.5) on -= 0.02;
+    return { sidebar: bg, 'sidebar-text': mix(bg, ink, Math.max(0.86, dim)), 'sidebar-active': mix(bg, ink, on), 'sidebar-strong': ink, 'sidebar-dim': mix(bg, ink, Math.min(1, dim)), 'sidebar-line': mix(bg, ink, 0.2), 'sidebar-field': mix(bg, ink, 0.32), 'sidebar-edge': 'none' };
   }
   if (kind === 'bg') return { sidebar: 'var(--bg)', 'sidebar-active': 'var(--surface-3)', 'sidebar-line': 'var(--border)', 'sidebar-field': 'var(--border)', 'sidebar-edge': 'inset -1px 0 0 var(--border)' };
   return {};
@@ -152,11 +163,11 @@ function modeVars(c, design, dark) {
     surface = v.surface;
   }
   if (validHex(c.primary)) {
-    const p = dark ? (validHex(c.primaryDark) ? c.primaryDark : fitContrast(c.primary, surface, 4.5)) : c.primary;
-    Object.assign(v, { accent: p, 'accent-text': onColor(p), 'accent-soft': mix(surface, p, dark ? 0.2 : 0.14) });
+    const p = dark ? (validHex(c.primaryDark) ? c.primaryDark : autoDark(c.primary, surface)) : c.primary;
+    Object.assign(v, { accent: p, 'accent-text': onColor(p), 'accent-soft': softOf(p, surface, dark ? 0.2 : 0.14) });
   }
   if (validHex(c.secondary)) {
-    const q = dark ? (validHex(c.secondaryDark) ? c.secondaryDark : fitContrast(c.secondary, surface, 4.5)) : c.secondary;
+    const q = dark ? (validHex(c.secondaryDark) ? c.secondaryDark : autoDark(c.secondary, surface)) : c.secondary;
     const soft = mix(surface, q, dark ? 0.22 : 0.15);
     Object.assign(v, { 'accent-2': q, 'accent-2-text': onColor(q), 'accent-2-soft': soft, 'accent-2-ink': fitContrast(q, soft, 4.5) });
   }
@@ -205,6 +216,8 @@ export function buildCustomCss(c, designId = getDesign()) {
     css.push(
       `${R} .nav a.active{box-shadow:inset 3px 0 0 var(--accent-2)}`,
       `${R} .seg button.on, ${R} .tr-tabs button[role='tab'].on{background:var(--accent-2-soft);color:var(--accent-2-ink)}`,
+      `${R} .seg button.on :is(.seg-count, .faint), ${R} .tr-tabs button[role='tab'].on small{color:inherit}`,
+      `${R} .set-ix-item.active .set-ix-warn{color:color-mix(in srgb, var(--warn) 75%, var(--text))}`,
       `${R} .cat-chips button.on, ${R} .set-chips button.on, ${R} .rk-lib-cats button.on, ${R} .jr-chip.on{background:var(--accent-2);border-color:var(--accent-2);color:var(--accent-2-text)}`,
       `${R} .lt-chip.on, ${R} .toolbar button.on, ${R} .rk-racks button.on, ${R} .icon-pick button.on, ${R} .mv-toggle.on, ${R} .board-tab.on, ${R} .cmdk-item.on, ${R} .set-ix-item.active, ${R} .dr-rail button.on{background:var(--accent-2-soft);color:var(--accent-2-ink);border-color:var(--accent-2)}`,
       `${R} .cmdk-item.on{border-color:transparent}`,
