@@ -318,11 +318,11 @@ function TripModal({ trip, onClose, onSaved }) {
         <Field field={{ key: 'start_date', label: 'Anreise', type: 'date', required: true }} value={v.start_date} onChange={set} />
         <Field field={{ key: 'end_date', label: 'Abreise', type: 'date', required: true, hint: nights != null && nights >= 0 ? `${nights + 1} Tage, ${nightsLabel(nights)}` : undefined }} value={v.end_date} onChange={set} />
         <Field field={{ key: 'budget', label: 'Budget (€)', type: 'money', placeholder: 'optional' }} value={v.budget} onChange={set} />
-        <div className="field">
+        <div className="field full">
           <span>Farbe</span>
-          <div className="fin-colors">
+          <div className="tr-colors">
             {TRIP_COLORS.map((c) => (
-              <button type="button" key={c} className={v.color === c ? 'on' : ''} style={{ background: c }} onClick={() => set('color', c)} aria-label={c}>
+              <button type="button" key={c} className={v.color === c ? 'on' : ''} style={{ background: c }} onClick={() => set('color', c)} aria-label={c} aria-pressed={v.color === c}>
                 {v.color === c && <Check size={14} />}
               </button>
             ))}
