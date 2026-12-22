@@ -47,7 +47,13 @@ app.disable('x-powered-by');
 // reverse proxy in front of Caddy: without it every request through that proxy would seem to come from one device.
 app.set('trust proxy', ['loopback', ...proxyList(process.env.TRUST_PROXY), ...proxyList(process.env.TRUSTED_PROXIES)]);
 app.use((req, res, next) => {
-  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN' });
+  res.set({
+    'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN',
+    // Nexus needs none of these, so nothing that slipped in can ask for them either
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  });
+  // somebody who has used https here for half a year is not sent back to http by a typed address
+  if (req.secure) res.set('Strict-Transport-Security', 'max-age=15768000');
   next();
 });
 
