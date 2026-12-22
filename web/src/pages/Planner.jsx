@@ -111,6 +111,17 @@ function QuickAdd({ lists, defaults = {}, onCreated, autoFocus, placeholder = 'N
 
 // ---------- repetition editor ----------
 
+// may be empty while a new number is typed; leaving it like that brings back the last one
+function Interval({ value, onChange }) {
+  const [typed, setTyped] = useState(null);
+  const type = (text) => {
+    setTyped(text);
+    const n = Number(text);
+    if (Number.isInteger(n) && n >= 1 && n <= 365) onChange(n);
+  };
+  return <input type="number" min={1} max={365} value={typed ?? value} onChange={(e) => type(e.target.value)} onBlur={() => setTyped(null)} style={{ width: 70 }} aria-label="Intervall" />;
+}
+
 function RepeatEditor({ value, onChange, anchor }) {
   const r = value || null;
   const set = (patch) => onChange({ ...(r || { every: 1, unit: 'week' }), ...patch });
@@ -132,7 +143,7 @@ function RepeatEditor({ value, onChange, anchor }) {
         <>
           <div className="row wrap" style={{ gap: 8 }}>
             <span className="faint">alle</span>
-            <input type="number" min={1} max={365} value={r.every || 1} onChange={(e) => set({ every: Math.max(1, Number(e.target.value) || 1) })} style={{ width: 70 }} aria-label="Intervall" />
+            <Interval value={r.every || 1} onChange={(every) => set({ every })} />
             <span className="faint">{unitLabel[r.unit][(r.every || 1) === 1 ? 0 : 1]}</span>
           </div>
           {r.unit === 'week' && (
