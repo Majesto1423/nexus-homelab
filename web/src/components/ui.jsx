@@ -149,6 +149,33 @@ export function SaveState({ state }) {
 }
 
 // loading failed: says so and offers another try, instead of looking empty or loading forever
+/**
+ * The same text was changed on another device in the meantime (state "conflict" of useAutosave): nothing is saved until
+ * one of the two versions is chosen. children(other) shows the other one.
+ */
+export function Conflict({ saving, what, children }) {
+  const [other, setOther] = useState(null);
+  if (saving.state !== 'conflict') return null;
+  const look = () => saving.other().then(setOther, (e) => toast(e.message, true));
+  const take = () => saving.takeOther().then(() => setOther(null), (e) => toast(e.message, true));
+  const keep = <button type="button" className="btn sm" onClick={() => { setOther(null); saving.keepOwn(); }}>Meine Fassung behalten</button>;
+  return (
+    <>
+      <div className="two-versions" role="alert">
+        <span><strong>{what} wurde inzwischen woanders geändert.</strong> Was du hier zuletzt geschrieben hast, ist noch nicht gespeichert.</span>
+        <button type="button" className="btn sm" onClick={look}>Andere Fassung ansehen</button>
+        {keep}
+      </div>
+      {other && (
+        <Modal wide title="Die andere Fassung" onClose={() => setOther(null)}
+          footer={<><span className="hint">Die Fassung, die du nicht nimmst, geht verloren.</span><div className="spacer" />{keep}<button type="button" className="btn sm primary" onClick={take}>Diese Fassung übernehmen</button></>}>
+          {children(other)}
+        </Modal>
+      )}
+    </>
+  );
+}
+
 export function LoadError({ error, onRetry, children }) {
   const final = [403, 404].includes(error?.status); // no right to see it, or it is gone: trying again does not help
   return (

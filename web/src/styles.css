@@ -796,6 +796,9 @@ label.check { display: flex; align-items: center; gap: 8px; font-weight: 500; co
 .save-state { font-weight: 400; color: var(--text-3); }
 .save-state.error { color: var(--err); }
 .mv-label .save-state { display: block; }
+/* a text was changed on two devices; stays in view while the text is longer than the screen */
+.two-versions { position: sticky; bottom: calc(14px + var(--mini, 0px)); z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--warn); box-shadow: var(--shadow-lg); }
+.two-versions > span { flex: 1 1 260px; }
 
 /* ---------- Tables ---------- */
 .table-wrap { overflow-x: auto; }
@@ -1730,6 +1733,8 @@ a.dash-row:hover { background: var(--surface-2); }
 .notes-area { flex: 1; min-height: 200px; border: 0; border-radius: 0 0 var(--radius) var(--radius); padding: 14px 18px; resize: vertical; background: transparent; line-height: 1.55; font-size: calc(14px * var(--fs, 1)); }
 .notes-area:focus { outline: none; box-shadow: inset 0 0 0 2px var(--accent-soft); }
 .notes-state { display: inline-flex; align-items: center; gap: 4px; font-size: calc(12px * var(--fs, 1)); }
+.notes-card .two-versions { margin: 0 12px 12px; }
+.notes-other { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 
 .weather { display: flex; flex-direction: column; }
 .weather-now { display: flex; align-items: center; gap: 14px; padding: 16px 18px; flex-wrap: wrap; }
@@ -3732,9 +3737,10 @@ button.tr-tag:hover { filter: brightness(.95); }
 .jr-write .prose blockquote { font-style: italic; }
 
 .jr-paper-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--border); font-size: calc(12.5px * var(--fs, 1)); color: var(--text-3); }
+.jr > .two-versions { margin-top: 14px; }
 .jr-state { display: inline-flex; align-items: center; gap: 6px; }
 .jr-state i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
-.jr-state.dirty i, .jr-state.saving i { background: var(--warn); }
+.jr-state.dirty i, .jr-state.saving i, .jr-state.conflict i { background: var(--warn); }
 .jr-state.error { color: var(--err); }
 .jr-state.error i { background: var(--err); }
 .jr-state.new i { background: var(--text-3); }

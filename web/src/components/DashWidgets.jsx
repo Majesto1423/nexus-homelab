@@ -11,7 +11,7 @@ import {
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { canEdit } from '../access.js';
-import { copyText, LoadError, Modal, Skeleton, toast, usePolled } from './ui.jsx';
+import { Conflict, copyText, LoadError, Modal, Skeleton, toast, usePolled } from './ui.jsx';
 import { PingTool } from './NetDevices.jsx';
 import { bits } from './NetMonitor.jsx';
 import { bytes, date, money, pct, pctText, relative } from '../format.js';
@@ -256,9 +256,10 @@ export function TrafficWidget() {
 export function NotesWidget() {
   const [note, setNote] = useState(null);
   const [error, setError] = useState(null);
-  const { state, change, load } = useAutosave('/api/widgets/notes', {
-    name: 'Die Notiz auf dem Dashboard', delay: 800, onSaved: (n, typed) => setNote({ ...n, ...typed }),
+  const saving = useAutosave('/api/widgets/notes', {
+    name: 'Die Notiz auf dem Dashboard', delay: 800, onSaved: (n, typed) => setNote({ ...n, ...typed }), version: 'updated', onOther: setNote,
   });
+  const { state, change, load } = saving;
   // without the saved text there is no field: whatever is typed replaces everything that was in it
   const start = () => { setError(null); load().then(setNote, setError); };
   useEffect(start, []);
@@ -267,13 +268,14 @@ export function NotesWidget() {
     <div className="card notes-card">
       <CardHead icon={StickyNote} title="Notizen">
         <span className={`faint notes-state ${state === 'error' ? 'err-text' : ''}`}>
-          {state === 'error' ? 'nicht gespeichert' : state !== 'saved' ? 'Speichere…' : note?.updated ? <><Check size={13} /> gespeichert</> : null}
+          {['error', 'conflict'].includes(state) ? 'nicht gespeichert' : state !== 'saved' ? 'Speichere…' : note?.updated ? <><Check size={13} /> gespeichert</> : null}
         </span>
       </CardHead>
       {error ? <LoadError error={error} onRetry={start} /> : !note ? <Loading /> : (
         <textarea className="notes-area" value={note.text} onChange={(e) => { setNote({ ...note, text: e.target.value }); change({ text: e.target.value }); }}
           placeholder={'Schnelle Notizen, To-dos, IP-Adressen …\n\nWird automatisch gespeichert.'} spellCheck />
       )}
+      <Conflict saving={saving} what="Die Notiz">{(other) => <p className="notes-other">{other.text}</p>}</Conflict>
     </div>
   );
 }

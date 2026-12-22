@@ -8,6 +8,8 @@ import { toast } from './components/ui.jsx';
 const AGAIN_AFTER = 8000;
 const LONGEST = 10000; // somebody types or draws without a pause: save in between
 
+const TAB = Math.random().toString(36).slice(2); // see server/src/versions.js
+
 const queues = new Map(); // address → its requests one after the other, so an older save can't overtake a newer one
 const open = new Set(); // pages that are open right now: { url, user, pending, … }
 const left = new Map(); // user + address → changes of pages that were closed before saving worked
@@ -24,9 +26,9 @@ function inTurn(url, job) {
   return run.finally(() => { if (queues.get(url) === run) queues.delete(url); });
 }
 
-async function put({ url, send = api.put }, changes) {
+async function put({ url, send = api.put, version, base }, changes) {
   running += 1;
-  try { return await send(url, changes); } finally { running -= 1; }
+  try { return await send(url, version ? { ...changes, base, tab: TAB } : changes); } finally { running -= 1; }
 }
 
 function flush(box) {
@@ -34,6 +36,7 @@ function flush(box) {
   return inTurn(box.url, async () => {
     if (!some(box.pending)) return;
     if (box.user !== userId()) return box.open ? undefined : keep(box); // never into the account of somebody else
+    if (box.conflict) return box.open ? undefined : keep(box, box.conflict); // waits for a decision
     const changes = box.pending;
     box.pending = {};
     box.since = null;
@@ -43,15 +46,22 @@ function flush(box) {
       saved = await put(box, changes);
     } catch (e) {
       box.pending = { ...changes, ...box.pending };
-      if (box.open) failed(box, e); else keep(box, e);
-      return;
+      if (!box.open) return keep(box, e);
+      if (e.code !== 'conflict') return failed(box, e);
+      box.conflict = e;
+      return box.show('conflict');
     }
     box.failed = false;
+    if (box.version) box.base = saved[box.version];
     box.show(some(box.pending) ? 'dirty' : 'saved');
     // what was typed wins over the answer: the server trims texts, and a space at the end would vanish while typing
     box.onSaved?.(saved, { ...changes, ...box.pending });
     // the same entry can be on screen twice (a dashboard module in its cell and enlarged)
-    open.forEach((b) => { if (b !== box && b.url === box.url && !some(b.pending)) b.onSaved?.(saved, {}); });
+    open.forEach((b) => {
+      if (b === box || b.url !== box.url || some(b.pending)) return;
+      b.base = box.base;
+      b.onSaved?.(saved, {});
+    });
   });
 }
 
@@ -65,10 +75,10 @@ function failed(box, e) {
 }
 
 // the page is closed and its last changes are not saved; without an error there is nobody to tell: they signed out
-function keep({ url, user, name, send, pending }, e) {
+function keep({ url, user, name, send, version, base, pending }, e) {
   if (e?.status === 404) return toast(`${name} gibt es nicht mehr, die letzte Änderung ließ sich nicht speichern`, true);
   const key = `${user} ${url}`;
-  left.set(key, { key, url, user, name, send, changes: { ...left.get(key)?.changes, ...pending }, refused: Boolean(e) && isRefused(e) });
+  left.set(key, { key, url, user, name, send, version, base, changes: { ...left.get(key)?.changes, ...pending }, refused: Boolean(e) && isRefused(e) });
   if (e) toast(isRefused(e)
     ? `${name} wurde nicht gespeichert: ${e.message}. Beim nächsten Öffnen ist deine Änderung noch da.`
     : `${name} ist noch nicht gespeichert: ${e.message}. Nexus versucht es weiter, bitte diesen Tab offen lassen.`, true);
@@ -102,7 +112,18 @@ const retry = () => { open.forEach((box) => box.failed && flush(box)); sendLeft(
 onUser(() => { if (currentUser()) retry(); }); // signed in again
 window.addEventListener('online', retry);
 // switching apps on the phone or hiding the tab: the window may never come back
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') open.forEach(flush); });
+document.addEventListener('visibilitychange', () => { open.forEach(document.visibilityState === 'hidden' ? flush : lookAgain); });
+
+// back in this tab: the text may have been changed on another device in the meantime
+function lookAgain(box) {
+  if (!box.version || box.base === undefined || some(box.pending)) return;
+  inTurn(box.url, async () => {
+    const entry = await api.get(box.url);
+    if (!box.open || box.user !== userId() || some(box.pending) || entry[box.version] === box.base) return;
+    box.base = entry[box.version];
+    box.onOther(entry);
+  }).catch(() => {}); // then it comes out with the next save
+}
 window.addEventListener('beforeunload', (e) => {
   if (!running && !left.size && ![...open].some((box) => some(box.pending))) return;
   e.preventDefault();
@@ -116,13 +137,16 @@ export const saveNow = () => Promise.all([...open].map(flush));
  * state: saved, dirty, saving or error. name appears in messages („Titel“), onSaved gets the answer and what was typed.
  * delay: null for values that must not be saved half-typed; they go out with flush() or when the window closes.
  * send(url, changes): when the changes have to become something else than a PUT of themselves
+ * version: the field of the answer that changes with every save, for texts that may be open on two devices. Then nothing
+ * is overwritten that was written elsewhere: state becomes "conflict" until keepOwn() or takeOther() (see Conflict in
+ * ui.jsx), and onOther(entry) gets the version from the other device, also when somebody comes back to this tab.
  */
-export function useAutosave(url, { name, delay = 1200, send, onSaved }) {
+export function useAutosave(url, { name, delay = 1200, send, onSaved, version, onOther }) {
   const [state, setState] = useState('saved');
   const ref = useRef(null);
   if (ref.current?.url !== url) ref.current = { url, user: userId(), pending: {}, timer: null, failed: false, open: true };
   const box = ref.current;
-  Object.assign(box, { name, send, onSaved, show: (s) => box.open && setState(s) });
+  Object.assign(box, { name, send, onSaved, version, onOther, show: (s) => box.open && setState(s) });
 
   useEffect(() => {
     box.open = true;
@@ -145,8 +169,10 @@ export function useAutosave(url, { name, delay = 1200, send, onSaved }) {
   const resume = (entry) => {
     const key = `${box.user} ${url}`;
     const kept = left.get(key);
+    if (version && !some(box.pending)) box.base = entry[version];
     if (kept && box.open) {
       left.delete(key);
+      box.base = kept.base;
       box.pending = { ...kept.changes, ...box.pending };
       setState('dirty');
       later(0);
@@ -158,6 +184,7 @@ export function useAutosave(url, { name, delay = 1200, send, onSaved }) {
     state,
     change: (patch, wait = delay) => {
       box.pending = { ...box.pending, ...patch };
+      if (box.conflict) return;
       setState('dirty');
       later(wait);
     },
@@ -175,6 +202,21 @@ export function useAutosave(url, { name, delay = 1200, send, onSaved }) {
     resume,
     // another request about the same entry: waits for running saves, so the answers arrive in order too
     inTurn: (job) => inTurn(url, job),
+    // state "conflict": the version from the other device
+    other: () => api.get(url),
+    // what is typed here replaces it …
+    keepOwn: () => {
+      box.conflict = null;
+      box.base = undefined;
+      return flush(box);
+    },
+    // … or the other way round
+    takeOther: () => inTurn(url, async () => {
+      const entry = await api.get(url);
+      Object.assign(box, { conflict: null, pending: {}, since: null, base: entry[version] });
+      setState('saved');
+      onOther(entry);
+    }),
     // nothing may be saved after deleting, or the entry would come back; if deleting fails, the text is still there
     remove: () => {
       clearTimeout(box.timer);
@@ -184,7 +226,7 @@ export function useAutosave(url, { name, delay = 1200, send, onSaved }) {
         try {
           await api.del(url);
           clearTimeout(box.timer);
-          box.pending = {};
+          Object.assign(box, { pending: {}, conflict: null, base: undefined });
           setState('saved');
         } catch (e) {
           box.pending = { ...held, ...box.pending };

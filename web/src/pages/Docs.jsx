@@ -8,7 +8,7 @@ import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { canEdit } from '../access.js';
 import Editor from '../components/Editor.jsx';
-import { LoadError, Skeleton, toast, useLoad } from '../components/ui.jsx';
+import { Conflict, LoadError, Skeleton, toast, useLoad } from '../components/ui.jsx';
 import { relative, dateTime } from '../format.js';
 import Related from '../components/Related.jsx';
 import DocsTabs from '../components/DocsTabs.jsx';
@@ -61,7 +61,13 @@ const countWords = (html) => {
 function DocEditor({ id, folders, onSaved, onDeleted }) {
   const [doc, setDoc] = useState(null);
   const [exporting, setExporting] = useState(false);
-  const { state, change: save, flush, load, remove: del } = useAutosave(`/api/docs/${id}`, { name: `„${doc?.title || 'Dokument'}“`, onSaved });
+  const [start, setStart] = useState(0); // the editor starts over with the text from another device
+  const saving = useAutosave(`/api/docs/${id}`, {
+    name: `„${doc?.title || 'Dokument'}“`, version: 'updated_at',
+    onSaved: (saved) => { setDoc((d) => d && { ...d, updated_at: saved.updated_at }); onSaved(saved); },
+    onOther: (other) => { setDoc(other); setStart((n) => n + 1); onSaved(other); },
+  });
+  const { state, change: save, flush, load, remove: del } = saving;
   const body = useRef();
 
   const [error, setError] = useState(null);
@@ -102,7 +108,7 @@ function DocEditor({ id, folders, onSaved, onDeleted }) {
 
   if (!doc) return <div className="card card-pad"><Skeleton error={error} onRetry={open}><Link className="btn sm" to="/docs">Alle Dokumente</Link></Skeleton></div>;
 
-  const status = state === 'saving' ? ['', 'Speichert…'] : state === 'dirty' ? ['warn', 'Ungespeichert'] : state === 'error' ? ['err', 'Fehler beim Speichern'] : ['ok', `Gespeichert ${relative(doc.updated_at)}`];
+  const status = state === 'saving' ? ['', 'Speichert…'] : ['dirty', 'conflict'].includes(state) ? ['warn', 'Ungespeichert'] : state === 'error' ? ['err', 'Fehler beim Speichern'] : ['ok', `Gespeichert ${relative(doc.updated_at)}`];
 
   return (
     <div className={`doc-main ${toc.length > 1 ? 'with-toc' : ''}`}>
@@ -130,8 +136,9 @@ function DocEditor({ id, folders, onSaved, onDeleted }) {
           <span className={`badge ${status[0]}`}>{status[1]}</span>
         </div>
         <div className="card doc-body" ref={body}>
-          <Editor key={id} content={doc.content} readOnly={!canEdit('docs')} onChange={(html) => change({ content: html })} />
+          <Editor key={start} content={doc.content} readOnly={!canEdit('docs')} onChange={(html) => change({ content: html })} />
         </div>
+        <Conflict saving={saving} what="Dieses Dokument">{(other) => <><h2>{other.title}</h2><Editor readOnly content={other.content} /></>}</Conflict>
         <Related type="doc" id={id} title="Erwähnt in diesem Dokument" refresh={state === 'saved' ? doc.content : null} />
       </div>
       {toc.length > 1 && (

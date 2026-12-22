@@ -8,7 +8,7 @@ import { api, downloadBlob } from '../api.js';
 import { canEdit } from '../access.js';
 import { useAutosave } from '../autosave.js';
 import Editor from '../components/Editor.jsx';
-import { LoadError, Modal, toast, useLoad } from '../components/ui.jsx';
+import { Conflict, LoadError, Modal, toast, useLoad } from '../components/ui.jsx';
 import { money, parseAmount, relative } from '../format.js';
 import { moduleOn } from '../modules.js';
 import { addDays, isDay, isoOf, monthStart, pad, parseIso, todayIso, weekStart } from '../planner.js';
@@ -474,15 +474,17 @@ function EntryEditor({ date, onSaved, onExport, lastYear }) {
   const [entry, setEntry] = useState(null);
   const [error, setError] = useState(null);
   const [foodOpen, setFoodOpen] = useState(false);
-  const [deleted, setDeleted] = useState(0); // the editors start over empty after deleting
+  const [start, setStart] = useState(0); // the editors start over: empty after deleting, or with the text from another device
   const navigate = useNavigate();
-  const { state, change: save, flush, load: get, remove: del } = useAutosave(`/api/journal/${date}`, {
-    name: `Der Eintrag vom ${shortDay(date)}`,
+  const saving = useAutosave(`/api/journal/${date}`, {
+    name: `Der Eintrag vom ${shortDay(date)}`, version: 'updated_at',
     onSaved: (saved) => {
       setEntry((e) => e && { ...e, updated_at: saved.updated_at, created_at: saved.created_at });
       onSaved();
     },
+    onOther: (other) => { setEntry(other); setStart((n) => n + 1); onSaved(); },
   });
+  const { state, change: save, flush, load: get, remove: del } = saving;
 
   const load = () => { setError(null); get().then(setEntry, setError); };
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -499,7 +501,7 @@ function EntryEditor({ date, onSaved, onExport, lastYear }) {
       await del();
     } catch (e) { return toast(`Löschen fehlgeschlagen: ${e.message}`, true); }
     setEntry(emptyDay(date));
-    setDeleted((n) => n + 1);
+    setStart((n) => n + 1);
     setFoodOpen(false);
     onSaved();
     toast('Eintrag gelöscht');
@@ -517,7 +519,7 @@ function EntryEditor({ date, onSaved, onExport, lastYear }) {
   const words = countWords(entry.content);
   const hiddenWork = !entry.work && !isEmptyHtml(entry.work_content);
   const when = date === today ? 'Heute' : date === addDays(today, -1) ? 'Gestern' : date > today ? 'In der Zukunft' : `vor ${Math.round((parse(today) - parse(date)) / 86400000)} Tagen`;
-  const status = state === 'saving' ? 'Speichert…' : state === 'dirty' ? 'Ungespeichert' : state === 'error' ? 'Fehler beim Speichern'
+  const status = state === 'saving' ? 'Speichert…' : ['dirty', 'conflict'].includes(state) ? 'Ungespeichert' : state === 'error' ? 'Fehler beim Speichern'
     : entry.updated_at ? `Gespeichert ${relative(entry.updated_at)}` : exists ? 'Gespeichert' : 'Noch nicht begonnen';
   const d = parse(date);
 
@@ -544,7 +546,7 @@ function EntryEditor({ date, onSaved, onExport, lastYear }) {
         <input className="jr-title" value={entry.title || ''} onChange={(e) => change({ title: e.target.value })} placeholder="Ein Titel für diesen Tag …" aria-label="Titel" />
 
         <div className="jr-write">
-          <Editor key={`day-${deleted}`} minimal readOnly={!canEdit('journal')} content={entry.content} onChange={(html) => change({ content: html })}
+          <Editor key={`day-${start}`} minimal readOnly={!canEdit('journal')} content={entry.content} onChange={(html) => change({ content: html })}
             placeholder="Was war heute? Erlebnisse, Gedanken, Begegnungen …" />
         </div>
 
@@ -580,7 +582,7 @@ function EntryEditor({ date, onSaved, onExport, lastYear }) {
             <button className="btn sm ghost icon" onClick={() => change({ work: false }, 300)} title="Arbeit für diesen Tag ausblenden (Text bleibt erhalten)" aria-label="Arbeit ausblenden"><EyeOff size={15} /></button>
           </header>
           <div className="jr-write jr-write-work">
-            <Editor key={`work-${deleted}`} minimal readOnly={!canEdit('journal')} content={entry.work_content} onChange={(html) => change({ work_content: html })}
+            <Editor key={`work-${start}`} minimal readOnly={!canEdit('journal')} content={entry.work_content} onChange={(html) => change({ work_content: html })}
               placeholder="Was lief bei der Arbeit? Aufgaben, Termine, Ergebnisse …" />
           </div>
         </section>
@@ -604,6 +606,16 @@ function EntryEditor({ date, onSaved, onExport, lastYear }) {
       )}
       </div>
       </div>
+
+      <Conflict saving={saving} what="Dieser Tag">
+        {(other) => (
+          <>
+            {other.title && <h2>{other.title}</h2>}
+            <Editor minimal readOnly content={other.content} />
+            {other.work && <><h3>Arbeit</h3><Editor minimal readOnly content={other.work_content} /></>}
+          </>
+        )}
+      </Conflict>
 
       <nav className="jr-pager">
         <button onClick={() => navigate(`/journal/${addDays(date, -1)}`)}><ChevronLeft size={16} /><span><small>Vorher</small>{weekday(addDays(date, -1))}</span></button>

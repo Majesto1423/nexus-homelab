@@ -10,6 +10,7 @@ import { pve, resolveNode } from '../proxmox.js';
 import * as immich from '../immich.js';
 import { whileAllowed } from '../access.js';
 import { HA_DEFAULTS, TOGGLE_DOMAINS, haState, haSubscribe, haEntitiesChanged } from '../halive.js';
+import { checkBase, savedBy } from '../versions.js';
 
 export { HA_DEFAULTS };
 
@@ -88,12 +89,16 @@ widgetsRouter.get('/widgets/traffic', (req, res) => {
 
 // ---------- Notes ----------
 
-widgetsRouter.get('/widgets/notes', (req, res) => res.json(getSetting('dashboard_notes', { text: '', updated: null })));
+const dashboardNotes = () => getSetting('dashboard_notes', { text: '', updated: null });
+widgetsRouter.get('/widgets/notes', (req, res) => res.json(dashboardNotes()));
 
 widgetsRouter.put('/widgets/notes', (req, res) => {
+  const key = `notes:${req.user.id}`;
+  checkBase(key, dashboardNotes().updated, req.body);
   const text = String(req.body?.text ?? '').slice(0, 20000);
   const value = { text, updated: Date.now() };
   setSetting('dashboard_notes', value);
+  savedBy(key, value.updated, req.body);
   res.json(value);
 });
 

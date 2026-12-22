@@ -10,6 +10,7 @@ import { modulesOff } from '../modules.js';
 import { dropLinksOf } from '../netplan.js';
 import { planById } from '../netplans.js';
 import { intToIp, ipToInt, parseCidr, parseRange } from '../ipam.js';
+import { checkBase, savedBy } from '../versions.js';
 
 export const dataRouter = express.Router();
 
@@ -377,11 +378,14 @@ dataRouter.post('/docs', (req, res) => {
 dataRouter.put('/docs/:id', (req, res) => {
   const old = db.prepare('SELECT * FROM docs WHERE id = ?').get(Number(req.params.id));
   if (!old) throw new HttpError(404, 'Dokument nicht gefunden');
+  checkBase(`doc:${old.id}`, old.updated_at, req.body);
   const v = pick(req.body, Object.keys(DOC_FIELDS));
   check(v, DOC_FIELDS, old);
   if ('title' in v) v.title ||= 'Ohne Titel';
   for (const k of ['folder', 'content']) if (k in v) v[k] ??= '';
-  res.json(update('docs', old.id, { ...v, updated_at: Date.now() }));
+  const doc = update('docs', old.id, { ...v, updated_at: Date.now() });
+  savedBy(`doc:${doc.id}`, doc.updated_at, req.body);
+  res.json(doc);
 });
 
 dataRouter.delete('/docs/:id', (req, res) => {
@@ -532,7 +536,7 @@ dataRouter.delete('/rack-cables/:id', (req, res) => {
 // ---------- Alerts & dashboard ----------
 
 dataRouter.get('/alerts', (req, res) => {
-  const limit = Math.min(Number(req.query.limit) || 100, 500);
+  const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 100, 1), 500);
   res.json(db.prepare('SELECT * FROM alerts ORDER BY ts DESC LIMIT ?').all(limit));
 });
 

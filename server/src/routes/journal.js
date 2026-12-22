@@ -2,6 +2,7 @@ import express from 'express';
 import { db, personalSchema } from '../db.js';
 import { HttpError, ah, isDate, optAmount, ownKey } from '../util.js';
 import { decodeEntities, stripTags } from '../html.js';
+import { checkBase, savedBy } from '../versions.js';
 import { bookExpense } from './finance.js';
 
 // Diary: one entry per day (date = YYYY-MM-DD). An entry can carry an optional work section
@@ -181,6 +182,8 @@ journalRouter.put('/journal/:date', ah(async (req, res) => {
   const date = dateOf(req.params.date);
   const b = req.body || {};
   const row = { ...blank(date), ...(db.prepare('SELECT * FROM journal_entries WHERE date = ?').get(date) || {}) };
+  const key = `journal:${req.user.id}:${date}`;
+  checkBase(key, row.updated_at, b);
   if ('title' in b) row.title = String(b.title ?? '').slice(0, 200);
   if ('mood' in b) row.mood = [1, 2, 3, 4, 5].includes(Number(b.mood)) ? Number(b.mood) : null;
   if ('content' in b) row.content = String(b.content ?? '');
@@ -197,6 +200,7 @@ journalRouter.put('/journal/:date', ah(async (req, res) => {
     && !row.work_start && !row.work_end && row.work_break == null;
   if (empty) {
     db.prepare('DELETE FROM journal_entries WHERE date = ?').run(date);
+    savedBy(key, null, b);
     return res.json(full(blank(date)));
   }
 
@@ -207,6 +211,7 @@ journalRouter.put('/journal/:date', ah(async (req, res) => {
     VALUES (@date, @title, @mood, @content, @work, @work_content, @work_start, @work_end, @work_break, @created_at, @updated_at)
     ON CONFLICT(date) DO UPDATE SET title = @title, mood = @mood, content = @content, work = @work, work_content = @work_content,
       work_start = @work_start, work_end = @work_end, work_break = @work_break, updated_at = @updated_at`).run(row);
+  savedBy(key, now, b);
   res.json(full(row));
 }));
 
