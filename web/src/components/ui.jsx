@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { RefreshCw, X } from 'lucide-react';
 import { EASE_IN, useExit } from '../motion.jsx';
 
 // dialogs and the command palette fade and shrink a little when they close
@@ -134,6 +134,19 @@ function Toast({ t, onClose }) {
   const ref = useRef(null);
   useExit(ref, (node) => node.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(8px)' }], { duration: 160, easing: EASE_IN, fill: 'forwards' }));
   return <div ref={ref} className={`toast ${t.error ? 'err' : ''}`} onClick={onClose} role="status">{t.message}</div>;
+}
+
+// loading failed: says so and offers another try, instead of looking empty or loading forever
+export function LoadError({ error, onRetry, children }) {
+  return (
+    <div className="empty load-error" role="alert">
+      <div>{error?.status === 404 ? error.message : `Das ließ sich nicht laden: ${error?.message || 'unbekannter Fehler'}`}</div>
+      <div className="btn-group">
+        {onRetry && error?.status !== 404 && <button className="btn sm" onClick={onRetry}><RefreshCw size={14} /> Erneut versuchen</button>}
+        {children}
+      </div>
+    </div>
+  );
 }
 
 // placeholders while something loads: grey blocks in roughly the shape of what comes, shown after a short pause

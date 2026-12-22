@@ -47,6 +47,8 @@ function flush(box) {
     box.show(some(box.pending) ? 'dirty' : 'saved');
     // what was typed wins over the answer: the server trims texts, and a space at the end would vanish while typing
     box.onSaved?.(saved, { ...changes, ...box.pending });
+    // the same entry can be on screen twice (a dashboard module in its cell and enlarged)
+    open.forEach((b) => { if (b !== box && b.url === box.url && !some(b.pending)) b.onSaved?.(saved, {}); });
   });
 }
 
@@ -102,7 +104,7 @@ window.addEventListener('beforeunload', (e) => {
 });
 
 /**
- * state: saved, dirty, saving or error. name appears in messages („Titel“), onSaved gets the answer and what is newer than it.
+ * state: saved, dirty, saving or error. name appears in messages („Titel“), onSaved gets the answer and what was typed.
  */
 export function useAutosave(url, { name, delay = 1200, onSaved }) {
   const [state, setState] = useState('saved');

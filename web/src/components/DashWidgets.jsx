@@ -9,8 +9,9 @@ import {
   Wallet, Eye, EyeOff, Gamepad2, Network, Maximize2, Minimize2,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { useAutosave } from '../autosave.js';
 import { canEdit } from '../access.js';
-import { Modal, Skeleton, toast, usePoll } from './ui.jsx';
+import { LoadError, Modal, Skeleton, toast, usePoll } from './ui.jsx';
 import { PingTool } from './NetDevices.jsx';
 import { bits } from './NetMonitor.jsx';
 import { bytes, date, money, pct, pctText, relative } from '../format.js';
@@ -253,42 +254,24 @@ export function TrafficWidget() {
 // ---------- 10. Notes ----------
 
 export function NotesWidget() {
-  const [text, setText] = useState(null);
-  const [state, setState] = useState({ saving: false, updated: null });
-  const timer = useRef();
-  const pending = useRef(null);
-
-  useEffect(() => {
-    api.get('/api/widgets/notes').then((n) => { setText(n.text); setState({ saving: false, updated: n.updated }); }).catch(() => setText(''));
-    // save what's still pending when the dashboard is left
-    return () => { clearTimeout(timer.current); if (pending.current !== null) api.put('/api/widgets/notes', { text: pending.current }).catch(() => {}); };
-  }, []);
-
-  const change = (v) => {
-    setText(v);
-    pending.current = v;
-    setState((s) => ({ ...s, saving: true }));
-    clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      try {
-        const r = await api.put('/api/widgets/notes', { text: v });
-        pending.current = null;
-        setState({ saving: false, updated: r.updated });
-      } catch (e) {
-        toast(e.message, true);
-      }
-    }, 800);
-  };
+  const [note, setNote] = useState(null);
+  const [error, setError] = useState(null);
+  const { state, change, load } = useAutosave('/api/widgets/notes', {
+    name: 'Die Notiz auf dem Dashboard', delay: 800, onSaved: (n, typed) => setNote({ ...n, ...typed }),
+  });
+  // without the saved text there is no field: whatever is typed replaces everything that was in it
+  const start = () => { setError(null); load().then(setNote, setError); };
+  useEffect(start, []);
 
   return (
     <div className="card notes-card">
       <CardHead icon={StickyNote} title="Notizen">
-        <span className="faint notes-state">
-          {state.saving ? 'Speichere…' : state.updated ? <><Check size={13} /> gespeichert</> : null}
+        <span className={`faint notes-state ${state === 'error' ? 'err-text' : ''}`}>
+          {state === 'error' ? 'nicht gespeichert' : state !== 'saved' ? 'Speichere…' : note?.updated ? <><Check size={13} /> gespeichert</> : null}
         </span>
       </CardHead>
-      {text === null ? <Loading /> : (
-        <textarea className="notes-area" value={text} onChange={(e) => change(e.target.value)}
+      {error ? <LoadError error={error} onRetry={start} /> : !note ? <Loading /> : (
+        <textarea className="notes-area" value={note.text} onChange={(e) => { setNote({ ...note, text: e.target.value }); change({ text: e.target.value }); }}
           placeholder={'Schnelle Notizen, To-dos, IP-Adressen …\n\nWird automatisch gespeichert.'} spellCheck />
       )}
     </div>
@@ -980,11 +963,19 @@ export function ImmichStatsWidget() {
 
 // ---------- 21. Bookmarks ----------
 
+const bookmarkViews = new Set(); // the module in its cell and the enlarged one show the same list
+
 export function BookmarksWidget() {
   const [links, setLinks] = useState(null);
+  const [error, setError] = useState(null);
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => { api.get('/api/widgets/bookmarks').then((r) => setLinks(r.links)).catch(() => setLinks([])); }, []);
+  const load = () => { setError(null); api.get('/api/widgets/bookmarks').then((r) => setLinks(r.links), setError); };
+  useEffect(() => {
+    load();
+    bookmarkViews.add(setLinks);
+    return () => { bookmarkViews.delete(setLinks); };
+  }, []);
 
   const set = (i, patch) => setDraft((d) => d.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const save = async () => {
@@ -993,7 +984,7 @@ export function BookmarksWidget() {
       // a bare host like "router.lan" is meant as a web address
       const clean = draft.filter((l) => l.url.trim()).map((l) => ({ ...l, url: /^[a-z]+:\/\//i.test(l.url.trim()) ? l.url.trim() : `http://${l.url.trim()}` }));
       const r = await api.put('/api/widgets/bookmarks', { links: clean });
-      setLinks(r.links);
+      bookmarkViews.forEach((show) => show(r.links));
       setDraft(null);
     } catch (e) {
       toast(e.message, true);
@@ -1012,7 +1003,7 @@ export function BookmarksWidget() {
           </button>
         )}
       </CardHead>
-      {!links ? <Loading /> : draft ? (
+      {error ? <LoadError error={error} onRetry={load} /> : !links ? <Loading /> : draft ? (
         <div className="card-body stack">
           {draft.map((l, i) => (
             <div key={i} className="bm-edit">

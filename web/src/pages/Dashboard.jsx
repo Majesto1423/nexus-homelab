@@ -8,7 +8,7 @@ import {
   Plane, Gamepad2, CalendarDays, NotebookPen, Gift, Mail, Search, Cpu, MemoryStick, HardDrive, Router,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Bar, Modal, usePoll, toast } from '../components/ui.jsx';
+import { Bar, LoadError, Modal, usePoll, toast } from '../components/ui.jsx';
 import PhotoSlideshow from '../components/PhotoSlideshow.jsx';
 import { ServiceIcon, openService, isPaused } from './Services.jsx';
 import {
@@ -372,13 +372,21 @@ export default function Dashboard() {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState(null);
 
+  // without the saved boards nothing can be changed here: saving always writes all of them
+  const [boardsError, setBoardsError] = useState(null);
+  const loadBoards = useCallback(() => api.get('/api/dashboard/layout').then((d) => {
+    const b = readBoards(d);
+    setBoards(b);
+    setSaved(b);
+    setBoardsError(null);
+  }).catch(setBoardsError), []);
+  useEffect(() => { loadBoards(); }, [loadBoards]);
+  // mostly Nexus is just restarting
   useEffect(() => {
-    api.get('/api/dashboard/layout').then((d) => {
-      const b = readBoards(d);
-      setBoards(b);
-      setSaved(b);
-    }).catch(() => { setBoards(defaultBoards()); setSaved(defaultBoards()); });
-  }, []);
+    if (!boardsError) return undefined;
+    const t = setTimeout(loadBoards, 10000);
+    return () => clearTimeout(t);
+  }, [boardsError, loadBoards]);
 
   usePoll(() => {
     api.get('/api/dashboard').then(setData).catch(() => {});
@@ -700,7 +708,7 @@ export default function Dashboard() {
           ))}
           {editing && <button className="dash-tab-add" onClick={addBoard} title="Dashboard hinzufügen" aria-label="Dashboard hinzufügen"><Plus size={15} /></button>}
         </div>
-        {!editing && <button className="btn sm ghost dash-edit-btn" onClick={() => setEditing(true)} title="Dashboard anpassen" aria-label="Dashboard anpassen"><Pencil size={14} /> <span>Anpassen</span></button>}
+        {!editing && boards && <button className="btn sm ghost dash-edit-btn" onClick={() => setEditing(true)} title="Dashboard anpassen" aria-label="Dashboard anpassen"><Pencil size={14} /> <span>Anpassen</span></button>}
       </div>
 
       {editing ? (
@@ -728,6 +736,7 @@ export default function Dashboard() {
         </div>
       )}
 
+      {boardsError && !boards && <div className="card"><LoadError error={boardsError} onRetry={loadBoards} /></div>}
       <div className="dash-board" key={board?.id}>
         {board && !items.length && (
           <div className="dash-empty">
