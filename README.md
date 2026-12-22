@@ -82,12 +82,22 @@ Für Überwachungswerkzeuge wie Uptime Kuma gibt es `http://<IP-des-Servers>/api
 Im geklonten Ordner auf dem Server:
 
 ```bash
-git pull
-docker compose pull
-docker compose up -d
+./update.sh
 ```
 
-`git pull` holt die Compose-Datei und das Caddyfile, `docker compose pull` die neue Version von Nexus, der dritte Befehl startet sie. Nexus ist dabei nur ein paar Sekunden weg. Deine Daten in `data/` und deine Einstellungen in `.env` bleiben erhalten.
+Das Skript holt die neuen Dateien (`git pull`), lädt die neue Version von Nexus (`docker compose pull`), startet sie (`docker compose up -d --build`) und räumt alte Images von Nexus weg. Schlägt ein Schritt fehl, hört es dort auf. Nexus ist dabei nur ein paar Sekunden weg. Deine Daten in `data/` und deine Einstellungen in `.env` bleiben erhalten.
+
+`update.sh` gibt es seit Version 1.9.2. Von einer älteren Version aus holst du es beim ersten Mal so:
+
+```bash
+git pull && ./update.sh
+```
+
+Soll das Update aus jedem Ordner gehen, leg einmal im Ordner von Nexus einen Befehl dafür an. Danach reicht `nexus-update`:
+
+```bash
+sudo ln -s "$PWD/update.sh" /usr/local/bin/nexus-update
+```
 
 > **Bis Version 1.6 wurde Nexus auf deinem Server gebaut**, ab 1.7.0 kommt es fertig von GitHub. Der Wechsel passiert beim ersten Update von selbst, danach räumt `docker image prune` das alte Image weg. Hast du den Code von Nexus selbst geändert, steig vorher auf [Selbst bauen](#selbst-bauen) um, sonst läuft danach das offizielle Image ohne deine Änderungen.
 
@@ -97,7 +107,8 @@ Wenn etwas klemmt:
 
 - *permission denied* bei Docker: einmal ab- und wieder anmelden oder `sudo` voranstellen.
 - *Your local changes would be overwritten*: Du hast Dateien von Nexus geändert. Mit `git stash` legst du deine Änderungen beiseite, mit `git stash pop` holst du sie nach dem Update zurück.
-- Alte Images belegen Platz: `docker image prune` räumt sie auf.
+- *Nexus meldet sich nicht als bereit*: `docker compose logs --tail 50` zeigt, woran es liegt.
+- Selbst gebaute alte Images belegen Platz: `docker image prune` räumt sie auf.
 - *manifest unknown* oder *no matching manifest*: Die Version gibt es (noch) nicht als Image, oder dein Rechner ist kein 64-Bit-System. Prüfe `NEXUS_VERSION` in `.env` oder baue selbst.
 
 ### Version festlegen
@@ -106,7 +117,7 @@ Ohne Angabe nimmt Nexus immer die neueste Version. Mit `NEXUS_VERSION=1.7.0` in 
 
 ### Selbst bauen
 
-Nach eigenen Änderungen am Code, oder wenn es für deinen Rechner kein Image gibt, baust du Nexus aus diesem Ordner. Trag dafür einmal `COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml` in `.env` ein. Danach geht es mit `git pull` und `docker compose up -d --build`. Das dauert jedes Mal ein paar Minuten.
+Nach eigenen Änderungen am Code, oder wenn es für deinen Rechner kein Image gibt, baust du Nexus aus diesem Ordner. Trag dafür einmal `COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml` in `.env` ein. Danach baut `docker compose up -d --build` deine Version, und auch `./update.sh` baut neu, statt das fertige Image zu laden. Das dauert jedes Mal ein paar Minuten.
 
 **Neue Versionen** zeigt Nexus unter *Einstellungen → Updates* an, zusammen mit den Neuerungen. Dafür liest es einmal am Tag die [Änderungsliste](CHANGELOG.md) und die veröffentlichten Versionen von GitHub. Gemeldet wird eine Version erst, wenn ihr Image fertig ist. Über deine Installation wird dabei nichts übertragen, GitHub sieht nur deine öffentliche IP-Adresse. Wer das nicht möchte, schaltet *Täglich nach Updates suchen* dort aus.
 

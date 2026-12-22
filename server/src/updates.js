@@ -7,7 +7,7 @@ import { ah, HttpError } from './util.js';
 // The only thing it does is read CHANGELOG.md and the list of releases of the public repository, at most once a day,
 // and nothing about this installation is sent along. If you run your own version of Nexus, point REPO at its repository.
 // A version counts once its GitHub release exists: the release workflow creates it only after the Docker image is
-// uploaded, so nobody is told about an update that `docker compose pull` cannot fetch yet.
+// uploaded, so nobody is told about an update that update.sh cannot fetch yet.
 const REPO = 'Majesto1423/nexus-homelab';
 const CHANGELOG = `https://raw.githubusercontent.com/${REPO}/main/CHANGELOG.md`;
 const RELEASES = `https://api.github.com/repos/${REPO}/releases?per_page=30`;

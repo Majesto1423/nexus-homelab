@@ -507,8 +507,8 @@ function ModuleSettings() {
 
 /* ---------- updates ---------- */
 
-// for the finished image from GitHub; whoever builds Nexus themselves uses the commands in the README
-const UPDATE_COMMANDS = 'git pull\ndocker compose pull\ndocker compose up -d';
+// update.sh in the folder of Nexus, for the finished image and for whoever builds Nexus themselves
+const UPDATE_COMMAND = './update.sh';
 
 function UpdateSettings({ info, onInfo }) {
   const [busy, setBusy] = useState(false);
@@ -538,9 +538,9 @@ function UpdateSettings({ info, onInfo }) {
           actions={<>
             <a className="btn ghost" href={`${info.url}#aktualisieren`} target="_blank" rel="noopener noreferrer">Anleitung <ExternalLink size={13} /></a>
             <div className="spacer" />
-            <button type="button" className="btn primary" onClick={() => copyText(UPDATE_COMMANDS)}><Copy size={15} /> Befehle kopieren</button>
+            <button type="button" className="btn primary" onClick={() => copyText(UPDATE_COMMAND)}><Copy size={15} /> Befehl kopieren</button>
           </>}>
-          <pre className="set-cmd">{UPDATE_COMMANDS}</pre>
+          <pre className="set-cmd">{UPDATE_COMMAND}</pre>
         </SetCard>
       )}
       {info.entries.length > 0 && (
@@ -617,7 +617,7 @@ const GROUPS = [
       { id: 'backup', admin: true, icon: DatabaseBackup, color: '#64748b', title: 'Backup', text: 'Datenbanken herunterladen', keywords: 'sicherung export datenbank',
         sections: [['Datenbank', 'herunterladen']] },
       { id: 'updates', admin: true, icon: RefreshCw, color: '#475569', title: 'Updates', text: 'Version und neue Funktionen', keywords: 'update aktualisieren version neu änderungen changelog github',
-        sections: [['Version', 'installiert prüfen suchen'], ['Installieren', 'befehl git docker'], ['Neuerungen', 'änderungen changelog']] },
+        sections: [['Version', 'installiert prüfen suchen'], ['Installieren', 'befehl skript update.sh git docker'], ['Neuerungen', 'änderungen changelog']] },
     ],
   },
 ];

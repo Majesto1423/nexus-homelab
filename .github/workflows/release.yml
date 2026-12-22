@@ -149,10 +149,10 @@ jobs:
             echo "**Aktualisieren** im Ordner von Nexus:"
             echo
             echo '```bash'
-            echo 'git pull'
-            echo 'docker compose pull'
-            echo 'docker compose up -d'
+            echo './update.sh'
             echo '```'
+            echo
+            echo 'Von einer Version vor 1.9.2 aus beim ersten Mal: `git pull && ./update.sh`'
           } >> notes.md
           cat notes.md
           gh release create "v${VERSION}" --repo "$GITHUB_REPOSITORY" --title "Nexus ${VERSION}" --notes-file notes.md --verify-tag
