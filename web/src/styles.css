@@ -738,6 +738,8 @@ img { max-width: 100%; }
 .btn.ghost:hover { background: var(--surface-2); }
 .btn.sm { height: 28px; padding: 0 9px; font-size: calc(13px * var(--fs, 1)); border-radius: calc(7px * var(--round)); }
 .btn.icon { width: 34px; padding: 0; }
+/* long text, e.g. an address: wraps instead of making the page wider than a phone */
+.btn.wrap { height: auto; min-height: 28px; padding-block: 3px; white-space: normal; overflow-wrap: anywhere; text-align: start; }
 .btn.sm.icon { width: 28px; }
 .btn-group { display: flex; gap: 6px; flex-wrap: wrap; }
 

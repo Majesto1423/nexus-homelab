@@ -1886,7 +1886,7 @@ export default function Settings() {
                 <small className="hint">
                   Muss im Spotify-Dashboard exakt so stehen.
                   {window.isSecureContext && s.spotify.redirectUri !== spotifyCallback()
-                    ? <> Über HTTPS geht es ohne Kopieren: <button type="button" className="btn sm ghost" onClick={() => set('spotify')('redirectUri', spotifyCallback())}>{spotifyCallback()} verwenden</button> (danach speichern).</>
+                    ? <> Über HTTPS geht es ohne Kopieren: <button type="button" className="btn sm ghost wrap" onClick={() => set('spotify')('redirectUri', spotifyCallback())}>{spotifyCallback()} verwenden</button> (danach speichern).</>
                     : s.spotify.redirectUri === spotifyCallback() ? ' Spotify leitet nach der Anmeldung direkt hierher zurück.' : ' Unter 127.0.0.1 muss nichts laufen.'}
                 </small>
               </div>
