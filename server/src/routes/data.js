@@ -1,6 +1,7 @@
 import express from 'express';
 import { allUsers, db, runAs } from '../db.js';
-import { HttpError, optAmount, ownKey, toDb } from '../util.js';
+import { HttpError, ownKey, toDb } from '../util.js';
+import { amount, changed, check, day, flag, host, int, inventoryId, ips, link, notes, oneOf, splitIps, string } from '../fields.js';
 import { decodeEntities, dropElements, stripTags } from '../html.js';
 import { checkService, hourlyBuckets } from '../monitor.js';
 import { maintenanceInfo, normalizeWindows, inMaintenance } from '../maintenance.js';
@@ -8,7 +9,7 @@ import { serviceNodeWindow } from '../pvemaint.js';
 import { modulesOff } from '../modules.js';
 import { dropLinksOf } from '../netplan.js';
 import { planById } from '../netplans.js';
-import { intToIp, parseCidr, parseRange } from '../ipam.js';
+import { intToIp, ipToInt, parseCidr, parseRange } from '../ipam.js';
 
 export const dataRouter = express.Router();
 
@@ -34,24 +35,25 @@ export function update(table, id, values) {
   return db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id);
 }
 
-function crud(path, table, fields, { orderBy = 'id', required = [], beforeUpdate, validate, afterSave, afterDelete } = {}) {
-  const check = (v, partial) => {
-    for (const r of required) if ((!partial || r in v) && (v[r] === null || v[r] === undefined)) throw new HttpError(400, `Feld "${r}" ist erforderlich`);
-  };
+// rules: the fields that may be set and what they may contain, see fields.js
+function crud(path, table, rules, { orderBy = 'id', beforeUpdate, validate, afterSave, afterDelete } = {}) {
+  const fields = Object.keys(rules);
   dataRouter.get(path, (req, res) => res.json(db.prepare(`SELECT * FROM ${table} ORDER BY ${orderBy}`).all()));
   dataRouter.post(path, (req, res) => {
     const v = pick(req.body, fields);
-    check(v, false);
+    check(v, rules);
     validate?.(v, null);
     const row = insert(table, v);
     afterSave?.(row);
     res.json(row);
   });
   dataRouter.put(`${path}/:id`, (req, res) => {
+    const old = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(Number(req.params.id));
+    if (!old) throw new HttpError(404, 'Eintrag nicht gefunden');
     const v = pick(req.body, fields);
-    check(v, true);
-    validate?.(v, Number(req.params.id));
-    if (beforeUpdate) beforeUpdate(v, Number(req.params.id));
+    check(v, rules, old);
+    validate?.(v, old);
+    beforeUpdate?.(v, old);
     const row = update(table, Number(req.params.id), v);
     afterSave?.(row);
     res.json(row);
@@ -77,6 +79,7 @@ function boardRow(b) {
 function boardValues(body) {
   const name = String(body?.name || '').trim();
   if (!name) throw new HttpError(400, 'Bitte einen Namen angeben');
+  if (name.length > 200) throw new HttpError(400, 'Name: höchstens 200 Zeichen');
   const strings = (v) => (Array.isArray(v) ? [...new Set(v.map((x) => String(x).trim()).filter(Boolean))] : []);
   const keys = new Set();
   const custom = (Array.isArray(body.custom) ? body.custom : []).map((f) => {
@@ -117,24 +120,32 @@ dataRouter.delete('/inventory-boards/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+// the fields a board adds itself, as JSON
+const extraFields = {
+  clean(v) {
+    if (typeof v === 'object') return JSON.stringify(v);
+    try { JSON.parse(v); return v; } catch { throw new HttpError(400, 'Ungültige Zusatzfelder'); }
+  },
+};
+const boardId = {
+  missing: 'Bitte ein Board wählen',
+  clean(v) {
+    const id = Number(v);
+    if (!db.prepare('SELECT id FROM inventory_boards WHERE id = ?').get(id)) throw new HttpError(400, 'Unbekanntes Board');
+    return id;
+  },
+};
+
 crud('/inventory', 'inventory',
-  ['name', 'category', 'manufacturer', 'model', 'serial', 'purchase_date', 'price', 'vendor', 'warranty_until', 'location', 'notes', 'image', 'board_id', 'extra'],
+  {
+    name: string('Bezeichnung', 200, 'Bitte eine Bezeichnung angeben'), category: string('Kategorie'), manufacturer: string('Hersteller'), model: string('Modell'),
+    serial: string('Seriennummer'), purchase_date: day('Kaufdatum'), price: amount('Preis'), vendor: string('Händler'), warranty_until: day('Garantie bis'),
+    location: string('Standort'), notes, image: string('Bild', 2000), board_id: boardId, extra: extraFields,
+  },
   {
     orderBy: 'name COLLATE NOCASE',
-    required: ['name', 'board_id'],
-    validate(v) {
-      if ('board_id' in v && !db.prepare('SELECT id FROM inventory_boards WHERE id = ?').get(v.board_id)) throw new HttpError(400, 'Unbekanntes Board');
-      if ('price' in v) v.price = optAmount(v.price, 'Preis');
-      if (v.extra !== undefined && v.extra !== null) {
-        if (typeof v.extra === 'object') v.extra = JSON.stringify(v.extra);
-        try { JSON.parse(v.extra); } catch { throw new HttpError(400, 'Ungültige Zusatzfelder'); }
-      }
-    },
-    beforeUpdate(v, id) {
-      if ('warranty_until' in v) {
-        const old = db.prepare('SELECT warranty_until FROM inventory WHERE id = ?').get(id);
-        if (old && old.warranty_until !== v.warranty_until) v.warranty_notified = 0;
-      }
+    beforeUpdate(v, old) {
+      if (changed(v, old, 'warranty_until')) v.warranty_notified = 0;
     },
     // wishes are in the personal databases, where a foreign key cannot reach the inventory
     afterDelete(id) {
@@ -142,17 +153,33 @@ crud('/inventory', 'inventory',
     },
   });
 
-crud('/subnets', 'subnets', ['name', 'cidr', 'vlan', 'gateway', 'dns', 'dhcp_range', 'notes', 'plan_id'], {
+const cidr = {
+  missing: 'Bitte das Netz im Format 192.168.1.0/24 angeben',
+  clean(v) {
+    const c = parseCidr(v);
+    if (!c) throw new HttpError(400, cidr.missing);
+    return `${intToIp(c.net)}/${c.bits}`;
+  },
+};
+
+crud('/subnets', 'subnets', {
+  name: string('Name', 200, 'Bitte einen Namen angeben'), cidr, vlan: int('Die VLAN-ID', 0, 4094), gateway: ips('Gateway'), dns: ips('DNS-Server'),
+  dhcp_range: string('DHCP-Bereich'), notes, plan_id: string('Netzplan'),
+}, {
   orderBy: 'vlan, name',
-  required: ['name', 'cidr'],
-  validate: (v) => {
-    if ('cidr' in v) {
-      const c = parseCidr(v.cidr);
-      if (!c) throw new HttpError(400, 'Bitte das Netz im Format 192.168.1.0/24 angeben');
-      v.cidr = `${intToIp(c.net)}/${c.bits}`;
+  validate: (v, old) => {
+    const at = { ...old, ...v };
+    const c = parseCidr(at.cidr);
+    const moved = changed(v, old, 'cidr');
+    if (at.dhcp_range && (moved || changed(v, old, 'dhcp_range'))) {
+      if (!parseRange(at.dhcp_range)) throw new HttpError(400, 'Den DHCP-Bereich bitte so angeben: 192.168.1.100 – 192.168.1.200');
+      if (!parseRange(at.dhcp_range, c)) throw new HttpError(400, `Der DHCP-Bereich liegt nicht im Netz ${at.cidr}`);
     }
-    if (v.vlan !== undefined && v.vlan !== null && (!Number.isInteger(Number(v.vlan)) || v.vlan < 0 || v.vlan > 4094)) throw new HttpError(400, 'Die VLAN-ID liegt zwischen 0 und 4094');
-    if (v.dhcp_range && !parseRange(v.dhcp_range)) throw new HttpError(400, 'Den DHCP-Bereich bitte so angeben: 192.168.1.100 – 192.168.1.200');
+    // a /31 or /32 often has its gateway elsewhere, IPv6 addresses are not looked at
+    if (c?.bits < 31 && (moved || changed(v, old, 'gateway'))) {
+      const outside = splitIps(at.gateway).find((x) => { const n = ipToInt(x); return n !== null && (n < c.net || n >= c.net + c.size); });
+      if (outside) throw new HttpError(400, `Das Gateway ${outside} liegt nicht im Netz ${at.cidr}`);
+    }
     if ('plan_id' in v) {
       if (v.plan_id === '' || v.plan_id === undefined) v.plan_id = null;
       if (v.plan_id !== null && !planById(v.plan_id)) throw new HttpError(400, 'Diesen Netzplan gibt es nicht mehr');
@@ -191,7 +218,19 @@ export function validateSwitchPort(v, id) {
 
 // ---------- Services ----------
 
-const SERVICE_FIELDS = ['name', 'url', 'category', 'icon', 'check_type', 'check_target', 'expect_status', 'keyword', 'embed', 'notify', 'paused', 'maintenance', 'sort'];
+// "200", "2xx", "200-299" or several of them, see statusAccepted
+const statusCodes = {
+  clean(v) {
+    const s = String(v).trim();
+    if (!/^(\dxx|\d{3}(-\d{3})?)([,;\s]+(\dxx|\d{3}(-\d{3})?))*$/i.test(s)) throw new HttpError(400, 'Den Statuscode bitte so angeben: 200, 2xx oder 200-299, mehrere mit Komma');
+    return s;
+  },
+};
+const SERVICE_FIELDS = {
+  name: string('Name', 200, 'Bitte einen Namen angeben'), url: link('URL'), category: string('Kategorie'), icon: string('Icon-URL', 2000),
+  check_type: oneOf('Der Verfügbarkeits-Check', ['http', 'tcp', 'ping', 'none']), check_target: string('Check-Ziel', 500), expect_status: statusCodes,
+  keyword: string('Stichwort', 500), embed: flag, notify: flag, paused: flag, maintenance: { clean: normalizeWindows }, sort: int('Die Reihenfolge', 0, 100000),
+};
 
 // a service on a Proxmox node in its maintenance window counts as in maintenance too
 function withNodeMaintenance(s, now) {
@@ -284,10 +323,6 @@ dataRouter.put('/services/order', (req, res) => {
 });
 
 crud('/services', 'services', SERVICE_FIELDS, {
-  required: ['name'],
-  validate(v) {
-    if ('maintenance' in v) v.maintenance = normalizeWindows(v.maintenance);
-  },
   beforeUpdate(v) {
     if ('check_type' in v || 'check_target' in v || 'url' in v || 'expect_status' in v || 'keyword' in v) v.status = 'unknown';
     // back from maintenance: start fresh so no stale status triggers an alert
@@ -326,24 +361,27 @@ dataRouter.get('/docs/:id', (req, res) => {
   res.json(doc);
 });
 
+const DOC_FIELDS = {
+  title: string('Titel', 300),
+  folder: string('Ordner', 200),
+  content: { clean(v) { if (typeof v !== 'string') throw new HttpError(400, 'Der Text hat das falsche Format'); return v; } },
+};
+
 dataRouter.post('/docs', (req, res) => {
+  const v = pick(req.body, Object.keys(DOC_FIELDS));
+  check(v, DOC_FIELDS);
   const now = Date.now();
-  res.json(insert('docs', {
-    title: (req.body?.title || 'Neues Dokument').trim(),
-    folder: (req.body?.folder || '').trim(),
-    content: req.body?.content || '',
-    created_at: now,
-    updated_at: now,
-  }));
+  res.json(insert('docs', { title: v.title || 'Neues Dokument', folder: v.folder || '', content: v.content || '', created_at: now, updated_at: now }));
 });
 
 dataRouter.put('/docs/:id', (req, res) => {
-  const v = {};
-  if (typeof req.body?.title === 'string') v.title = req.body.title.trim() || 'Ohne Titel';
-  if (typeof req.body?.folder === 'string') v.folder = req.body.folder.trim();
-  if (typeof req.body?.content === 'string') v.content = req.body.content;
-  v.updated_at = Date.now();
-  res.json(update('docs', Number(req.params.id), v));
+  const old = db.prepare('SELECT * FROM docs WHERE id = ?').get(Number(req.params.id));
+  if (!old) throw new HttpError(404, 'Dokument nicht gefunden');
+  const v = pick(req.body, Object.keys(DOC_FIELDS));
+  check(v, DOC_FIELDS, old);
+  if ('title' in v) v.title ||= 'Ohne Titel';
+  for (const k of ['folder', 'content']) if (k in v) v[k] ??= '';
+  res.json(update('docs', old.id, { ...v, updated_at: Date.now() }));
 });
 
 dataRouter.delete('/docs/:id', (req, res) => {
@@ -353,7 +391,14 @@ dataRouter.delete('/docs/:id', (req, res) => {
 
 // ---------- Racks ----------
 
-const DEVICE_FIELDS = ['name', 'kind', 'model', 'port_count', 'position', 'height', 'side', 'full_depth', 'color', 'ip', 'ports', 'notes', 'inventory_id'];
+const RACK_FIELDS = {
+  name: string('Name', 200, 'Bitte einen Namen angeben'), units: int('Die Höhe in HE', 1, 60), location: string('Standort'), notes,
+};
+const DEVICE_FIELDS = {
+  name: string('Name', 200, 'Bitte einen Namen angeben'), kind: string('Typ'), model: string('Modell'), port_count: int('Die Anzahl der Ports', 0, 1000),
+  position: int('Die unterste HE', 1, 60), height: int('Die Höhe in HE', 1, 60), side: oneOf('Die Montageseite', ['front', 'rear']), full_depth: flag,
+  color: string('Farbe', 40), ip: host('IP / Hostname'), ports: string('Notizen zur Verkabelung', 5000), notes, inventory_id: inventoryId,
+};
 
 function sidesOf(d) {
   return d.full_depth ? ['front', 'rear'] : [d.side || 'front'];
@@ -389,17 +434,20 @@ dataRouter.get('/racks', (req, res) => {
 });
 
 dataRouter.post('/racks', (req, res) => {
-  const v = pick(req.body, ['name', 'units', 'location', 'notes']);
-  if (!v.name) throw new HttpError(400, 'Name ist erforderlich');
-  v.units = Math.min(Math.max(Number(v.units) || 24, 1), 60);
+  const v = pick(req.body, Object.keys(RACK_FIELDS));
+  check(v, RACK_FIELDS);
+  v.units ??= 24;
   res.json(insert('racks', v));
 });
 
 dataRouter.put('/racks/:id', (req, res) => {
   const id = Number(req.params.id);
-  const v = pick(req.body, ['name', 'units', 'location', 'notes']);
+  const old = db.prepare('SELECT * FROM racks WHERE id = ?').get(id);
+  if (!old) throw new HttpError(404, 'Rack nicht gefunden');
+  const v = pick(req.body, Object.keys(RACK_FIELDS));
+  check(v, RACK_FIELDS, old);
   if ('units' in v) {
-    v.units = Math.min(Math.max(Number(v.units) || 24, 1), 60);
+    v.units ??= 24;
     const top = db.prepare('SELECT MAX(position + height - 1) AS top FROM rack_devices WHERE rack_id = ?').get(id).top || 0;
     if (top > v.units) throw new HttpError(400, `Es sind Geräte bis HE ${top} eingebaut. Das Rack muss mindestens ${top} HE hoch sein.`);
   }
@@ -415,9 +463,9 @@ dataRouter.delete('/racks/:id', (req, res) => {
 
 dataRouter.post('/racks/:id/devices', (req, res) => {
   const rackId = Number(req.params.id);
-  const v = pick(req.body, DEVICE_FIELDS);
-  if (!v.name) throw new HttpError(400, 'Name ist erforderlich');
-  v.height = v.height || 1;
+  const v = pick(req.body, Object.keys(DEVICE_FIELDS));
+  check(v, DEVICE_FIELDS);
+  v.height ??= 1;
   validatePlacement(rackId, v);
   res.json(insert('rack_devices', { ...v, rack_id: rackId }));
 });
@@ -426,7 +474,8 @@ dataRouter.put('/rack-devices/:id', (req, res) => {
   const id = Number(req.params.id);
   const current = db.prepare('SELECT * FROM rack_devices WHERE id = ?').get(id);
   if (!current) throw new HttpError(404, 'Gerät nicht gefunden');
-  const v = pick(req.body, DEVICE_FIELDS);
+  const v = pick(req.body, Object.keys(DEVICE_FIELDS));
+  check(v, DEVICE_FIELDS, current);
   validatePlacement(current.rack_id, { ...current, ...v }, id);
   // the client sends the new port count when model or port_count change; drop cables to ports that no longer exist
   const portTotal = Number(req.body?.port_total);
@@ -446,6 +495,13 @@ dataRouter.delete('/rack-devices/:id', (req, res) => {
 
 // ---------- Rack cables ----------
 
+const CABLE_FIELDS = { color: string('Farbe', 40), label: string('Beschriftung') };
+const cableText = (body) => {
+  const v = pick(body, Object.keys(CABLE_FIELDS));
+  check(v, CABLE_FIELDS);
+  return v;
+};
+
 dataRouter.post('/racks/:id/cables', (req, res) => {
   const rackId = Number(req.params.id);
   const b = req.body || {};
@@ -460,12 +516,12 @@ dataRouter.post('/racks/:id/cables', (req, res) => {
   }
   res.json(insert('rack_cables', {
     rack_id: rackId, a_device: ends[0][0], a_port: ends[0][1], b_device: ends[1][0], b_port: ends[1][1],
-    color: toDb(b.color), label: toDb(b.label),
+    ...cableText(b),
   }));
 });
 
 dataRouter.put('/rack-cables/:id', (req, res) => {
-  res.json(update('rack_cables', Number(req.params.id), pick(req.body, ['color', 'label'])));
+  res.json(update('rack_cables', Number(req.params.id), cableText(req.body)));
 });
 
 dataRouter.delete('/rack-cables/:id', (req, res) => {

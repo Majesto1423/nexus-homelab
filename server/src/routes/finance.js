@@ -130,7 +130,7 @@ function categoriesOf(month) {
 }
 
 financeRouter.get('/finance/summary', (req, res) => {
-  const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : isoDay().slice(0, 7);
+  const month = typeof req.query.month === 'string' && isDate(`${req.query.month}-01`) ? req.query.month : isoDay().slice(0, 7);
   res.json({ month, months: monthTotals(month, 12), categories: categoriesOf(month) });
 });
 

@@ -68,9 +68,9 @@ export const proxyList = (value) => String(value || '').split(/[\s,]+/).filter(B
 export const ownKey = (table, key) => typeof key === 'string' && Object.hasOwn(table, key);
 // local calendar day (YYYY-MM-DD), not the UTC one
 export const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-// trimmed, capped string or null
+// trimmed, capped string or null; lists and objects are no text
 export const text = (v, max = 200) => {
-  const s = String(v ?? '').trim().slice(0, max);
+  const s = String(typeof v === 'object' ? '' : v ?? '').trim().slice(0, max);
   return s || null;
 };
 // optional date field: null when empty, 400 when malformed

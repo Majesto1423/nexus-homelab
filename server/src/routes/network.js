@@ -1,6 +1,7 @@
 import express from 'express';
 import { db } from '../db.js';
 import { HttpError, ah, ownKey, text } from '../util.js';
+import { check, flag, int, inventoryId, ip, mac, notes, string } from '../fields.js';
 import { pick, insert, update, validateSwitchPort } from './data.js';
 import { pingHost } from '../monitor.js';
 import { checkNetDevice, isWatched, startScan, scanStatus } from '../netmon.js';
@@ -22,10 +23,13 @@ export const networkRouter = express.Router();
 
 // ---------- Devices ----------
 
-const FIELDS = [
-  'hostname', 'ip', 'mac', 'vlan', 'kind', 'ports', 'location', 'notes', 'inventory_id', 'switch_device', 'switch_port', 'plan_id',
-  'monitor', 'snmp_profile', 'snmp_community', 'snmp_version', 'notify', 'may_be_off', 'limits', 'maintenance',
-];
+const RULES = {
+  hostname: string('Hostname', 200, 'Bitte einen Hostnamen angeben'), ip: ip('IP-Adresse'), mac: mac('MAC-Adresse'), vlan: int('Die VLAN-ID', 0, 4094),
+  kind: string('Typ'), ports: string('Offene Ports', 2000), location: string('Standort'), notes, inventory_id: inventoryId,
+  snmp_community: string('Community'), notify: flag, may_be_off: flag,
+};
+// the others are checked in validate
+const FIELDS = [...Object.keys(RULES), 'switch_device', 'switch_port', 'plan_id', 'monitor', 'snmp_profile', 'snmp_version', 'limits', 'maintenance'];
 const MONITORS = ['none', 'ping', 'snmp', 'unifi'];
 const LIMITS = { cpu: 100, mem: 100, temp: 120, toner: 100 };
 // what a check has found out; gone when the device is monitored differently from now on
@@ -43,7 +47,7 @@ function validate(v, id) {
   validateSwitchPort(v, id);
   const current = id ? db.prepare('SELECT * FROM net_devices WHERE id = ?').get(id) : null;
   if (id && !current) throw new HttpError(404, 'Gerät nicht gefunden');
-  if ((!id || 'hostname' in v) && !v.hostname) throw new HttpError(400, 'Bitte einen Hostnamen angeben');
+  check(v, RULES, current);
   if ('monitor' in v && v.monitor !== null && !MONITORS.includes(v.monitor)) throw new HttpError(400, 'Ungültige Überwachungsart');
   // UniFi finds a device by its MAC address
   const monitor = 'monitor' in v ? v.monitor : current?.monitor;
