@@ -34,15 +34,17 @@ import { attachConsole } from './console.js';
 import { modulesRouter, stopJobs } from './modules.js';
 import { health, markStopping } from './health.js';
 import { updatesRouter, startUpdates } from './updates.js';
+import { proxyList } from './util.js';
 
 // a background job that forgets a .catch() should be logged, not take the whole portal down
 process.on('unhandledRejection', (e) => console.error('Unbehandelter Fehler:', e));
 
 const app = express();
 app.disable('x-powered-by');
-// Behind Caddy (docker-compose) the client address and https come from X-Forwarded-For/-Proto; only
-// the proxy network named in TRUST_PROXY may set them, so a browser can't fake its address (login lockout)
-app.set('trust proxy', ['loopback', ...String(process.env.TRUST_PROXY || '').split(',').map((s) => s.trim()).filter(Boolean)]);
+// Behind Caddy (docker-compose) the client address and https come from X-Forwarded-For/-Proto; only the proxy network
+// named in TRUST_PROXY may set them, so a browser can't fake its address (login lockout). TRUSTED_PROXIES names the own
+// reverse proxy in front of Caddy: without it every request through that proxy would seem to come from one device.
+app.set('trust proxy', ['loopback', ...proxyList(process.env.TRUST_PROXY), ...proxyList(process.env.TRUSTED_PROXIES)]);
 app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN' });
   next();

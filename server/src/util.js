@@ -1,3 +1,5 @@
+import net from 'node:net';
+
 export class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -27,6 +29,15 @@ export const trimSlashes = (v) => {
 };
 // one line in the container log: a value with line breaks could fake further entries
 export const logLine = (v) => String(v).replace(/[\r\n]+/g, ' ');
+// addresses of reverse proxies from the environment (TRUST_PROXY, TRUSTED_PROXIES) for Express: separated by spaces like in
+// Caddy or by commas, Caddy's shortcut private_ranges included. A typo is reported and left out, it must not stop the start.
+export const proxyList = (value) => String(value || '').split(/[\s,]+/).filter(Boolean).flatMap((entry) => {
+  if (entry === 'private_ranges') return ['loopback', 'uniquelocal'];
+  const [ip, bits = '32', ...rest] = entry.split('/');
+  if (net.isIP(ip) && !rest.length && /^\d{1,3}$/.test(bits) && bits >= 1 && bits <= (net.isIP(ip) === 6 ? 128 : 32)) return [entry];
+  console.error(`„${logLine(entry)}“ ist keine gültige Adresse für einen Reverse-Proxy und wird nicht beachtet`);
+  return [];
+});
 // a request value as a key of a fixed lookup table: only the table's own keys count, so "constructor" or
 // "__proto__" don't reach Object.prototype
 export const ownKey = (table, key) => typeof key === 'string' && Object.hasOwn(table, key);

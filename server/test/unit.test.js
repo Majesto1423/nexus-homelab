@@ -12,7 +12,7 @@ after(() => fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true }));
 
 const { isPrivateIp, publicFetch, fetchPage } = await import('../src/webfetch.js');
 const { newer, parseChangelog, pending, releasedVersions, VERSION } = await import('../src/updates.js');
-const { ownKey, isDate, optDate, text, isoDay, trimSlashes, logLine } = await import('../src/util.js');
+const { ownKey, isDate, optDate, text, isoDay, trimSlashes, logLine, proxyList } = await import('../src/util.js');
 const { stripTags, attrs, metaOf, lower, decodeEntities } = await import('../src/html.js');
 
 describe('addresses at home are recognised (webfetch.js)', () => {
@@ -134,6 +134,15 @@ describe('input helpers (util.js)', () => {
     const t = Date.now();
     assert.equal(trimSlashes(`${'/'.repeat(1000000)}x`).length, 1000001);
     assert.ok(Date.now() - t < 500, `took ${Date.now() - t} ms`);
+  });
+  test('addresses of reverse proxies, separated by commas or spaces', (t) => {
+    assert.deepEqual(proxyList('172.29.71.0/24'), ['172.29.71.0/24']);
+    assert.deepEqual(proxyList(' 192.168.1.5/32  10.0.0.7,fd00::/8 '), ['192.168.1.5/32', '10.0.0.7', 'fd00::/8']);
+    assert.deepEqual(proxyList('private_ranges'), ['loopback', 'uniquelocal']);
+    for (const empty of ['', undefined, ' , ']) assert.deepEqual(proxyList(empty), []);
+    const log = t.mock.method(console, 'error', () => {});
+    assert.deepEqual(proxyList('proxy.home 192.168.1.5/33 192.168.1.5/0 192.168.1.5/24/1 10.0.0.300 10.0.0.7'), ['10.0.0.7']);
+    assert.equal(log.mock.callCount(), 5, 'every typo is reported');
   });
   test('a log entry stays one line', () => {
     assert.equal(logLine('Anmeldung für "a\r\n[alert:ok] gefälscht"'), 'Anmeldung für "a [alert:ok] gefälscht"');

@@ -23,8 +23,9 @@ services:
       - ./data:/data
     environment:
       - TZ=${TZ:-Europe/Berlin}
-      # only the proxy network may tell the portal the client address and https (X-Forwarded-*)
+      # only the proxy network and your own reverse proxy may tell the portal the client address and https (X-Forwarded-*)
       - TRUST_PROXY=${NEXUS_SUBNET:-172.29.71.0/24}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
     logging: *logging
     networks: [nexus]
 
