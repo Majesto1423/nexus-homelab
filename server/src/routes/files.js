@@ -32,6 +32,7 @@ const reserved = (dir, name) => {
 function cleanName(name) {
   const n = String(name || '').replace(/[/\\\0]/g, '').trim();
   if (!n || n === '.' || n === '..') throw new HttpError(400, 'Ungültiger Name');
+  if (Buffer.byteLength(n) > 240) throw new HttpError(400, 'Der Name ist zu lang'); // the file system takes 255 bytes, uniqueName adds „ (2)“
   return n;
 }
 

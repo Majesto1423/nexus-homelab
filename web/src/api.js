@@ -36,9 +36,9 @@ export function uploadWithProgress(url, formData, onProgress) {
       let data = {};
       try { data = JSON.parse(xhr.responseText); } catch {}
       if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-      else reject(new Error(data.error || `Upload fehlgeschlagen (${xhr.status})`));
+      else reject(new Error(data.error || `Fehler ${xhr.status}`));
     };
-    xhr.onerror = () => reject(new Error('Upload fehlgeschlagen (Netzwerkfehler)'));
+    xhr.onerror = () => reject(new Error('Keine Verbindung zu Nexus'));
     xhr.send(formData);
   });
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Upload, FolderPlus, Folder, File, FileText, FileImage, FileVideo, FileAudio, FileArchive, FileCode, FileSpreadsheet, Disc,
-  Download, Pencil, Trash2, ChevronRight, Users, Lock, HardDrive, Home, Search, LayoutGrid, List, X, CheckSquare, Eye, ExternalLink,
+  Download, Pencil, Trash2, ChevronRight, Users, Lock, HardDrive, Home, Search, LayoutGrid, List, X, CheckSquare, Eye, ExternalLink, RefreshCw,
 } from 'lucide-react';
 import { api, uploadWithProgress } from '../api.js';
 import { Modal, Skeleton, toast } from '../components/ui.jsx';
@@ -27,6 +27,7 @@ const TYPES = [
   ['text', FileText, '#64748b', /\.(txt|md|log|rtf|docx?|odt|pem|crt|key|pub)$/i],
 ];
 const typeOf = (e) => (e.dir ? null : TYPES.find((t) => t[3].test(e.name)) || null);
+const shorten = (name) => (name.length > 60 ? `${name.slice(0, 48)}…${name.slice(-8)}` : name);
 const previewable = (e) => ['image', 'video', 'audio', 'pdf', 'code', 'text', 'sheet'].includes(typeOf(e)?.[0]) && !/\.(docx?|odt|xlsx?|ods|rtf)$/i.test(e.name);
 
 function FileIcon({ entry, size = 18 }) {
@@ -155,24 +156,45 @@ export default function Files() {
     setParams({}, { replace: true });
   }, [entries, params]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const upload = async (files) => {
-    const list = [...files];
-    if (!list.length) return;
-    const batch = list.map((f, i) => ({ id: `${Date.now()}-${i}`, name: f.name, size: f.size, progress: 0, file: f }));
-    setUploads((u) => [...u, ...batch]);
+  // failed ones stay in the list with the reason; only what is on the server counts as uploaded
+  const send = async (batch) => {
+    const patch = (id, change) => setUploads((u) => u.map((x) => (x.id === id ? { ...x, ...change } : x)));
+    let done = 0;
     for (const item of batch) {
       const fd = new FormData();
       fd.append('files', item.file);
+      patch(item.id, { progress: 0, error: null });
       try {
-        await uploadWithProgress(`/api/files/upload?path=${encodeURIComponent(path)}`, fd, (p) => {
-          setUploads((u) => u.map((x) => (x.id === item.id ? { ...x, progress: p } : x)));
-        });
+        await uploadWithProgress(`/api/files/upload?path=${encodeURIComponent(item.to)}`, fd, (progress) => patch(item.id, { progress }));
+        done += 1;
+        setUploads((u) => u.filter((x) => x.id !== item.id));
       } catch (e) {
-        toast(`${item.name}: ${e.message}`, true);
+        patch(item.id, { error: e.message });
       }
-      setUploads((u) => u.filter((x) => x.id !== item.id));
     }
-    toast(`${list.length} ${list.length === 1 ? 'Datei' : 'Dateien'} hochgeladen`);
+    const n = batch.length;
+    if (done === n) toast(`${n} ${n === 1 ? 'Datei' : 'Dateien'} hochgeladen`);
+    else toast(n === 1 ? `„${shorten(batch[0].name)}“ wurde nicht hochgeladen` : done ? `${done} von ${n} Dateien hochgeladen` : 'Keine Datei wurde hochgeladen', true);
+    if (done) load();
+  };
+  const upload = (files) => {
+    const batch = [...files].map((f, i) => ({ id: `${Date.now()}-${i}`, name: f.name, size: f.size, progress: 0, file: f, to: path }));
+    if (!batch.length) return;
+    setUploads((u) => [...u, ...batch]);
+    send(batch);
+  };
+  const failedUploads = uploads.filter((u) => u.error);
+
+  // several entries one after the other, with one message at the end that names what went wrong
+  const forEach = async (list, action, message) => {
+    const failed = [];
+    for (const e of list) {
+      try { await action(e); } catch (err) { failed.push(`„${shorten(e.name)}“: ${err.message}`); }
+    }
+    const n = list.length - failed.length;
+    if (failed.length) toast(`${list.length > 1 ? `${n} von ${list.length} erledigt. ` : ''}${failed.slice(0, 3).join(' · ')}${failed.length > 3 ? ' …' : ''}`, true);
+    else if (message) toast(message);
+    setSelected(new Set());
     load();
   };
 
@@ -194,23 +216,12 @@ export default function Files() {
       ? `${list[0].dir ? 'Ordner (mit gesamtem Inhalt)' : 'Datei'} "${list[0].name}" löschen?`
       : `${list.length} Einträge löschen?\n\n${names.slice(0, 12).join('\n')}${names.length > 12 ? '\n…' : ''}`;
     if (!window.confirm(msg)) return;
-    for (const e of list) {
-      try { await api.del(`/api/files?path=${encodeURIComponent(join(e.name))}`); } catch (err) { toast(`${e.name}: ${err.message}`, true); }
-    }
-    setSelected(new Set());
-    load();
+    await forEach(list, (e) => api.del(`/api/files?path=${encodeURIComponent(join(e.name))}`));
   };
   // "Gemeinsam" is the folder everybody sees; copying there (or back) leaves the original where it is
   const inShared = path === 'Gemeinsam' || path.startsWith('Gemeinsam/');
-  const share = async (list) => {
-    let n = 0;
-    for (const e of list) {
-      try { await api.post('/api/files/share', { path: join(e.name) }); n++; } catch (err) { toast(`${e.name}: ${err.message}`, true); }
-    }
-    if (n) toast(`${n === 1 ? `„${list[0].name}“` : `${n} Einträge`} nach ${inShared ? '„Eigene Dateien“' : '„Gemeinsam“'} kopiert`);
-    setSelected(new Set());
-    load();
-  };
+  const share = (list) => forEach(list, (e) => api.post('/api/files/share', { path: join(e.name) }),
+    `${list.length === 1 ? `„${list[0].name}“` : `${list.length} Einträge`} nach ${inShared ? '„Eigene Dateien“' : '„Gemeinsam“'} kopiert`);
   const downloadMany = (list) => {
     // one download per file; browsers may ask once whether multiple downloads are allowed
     list.filter((e) => !e.dir).forEach((e, i) => setTimeout(() => {
@@ -337,14 +348,27 @@ export default function Files() {
 
         {uploads.length > 0 && (
           <div className="files-uploads">
-            {uploads.map((u) => (
+            {uploads.map((u) => (u.error ? (
+              <div key={u.id} className="files-upload failed" role="alert">
+                <FileIcon entry={{ name: u.name }} size={16} />
+                <span className="files-upload-name" title={u.name}>{u.name}<small>Nicht hochgeladen: {u.error}</small></span>
+                <button className="btn sm" onClick={() => send([u])}><RefreshCw size={14} /> Erneut versuchen</button>
+                <button className="btn sm icon ghost" onClick={() => setUploads((l) => l.filter((x) => x.id !== u.id))} title="Verwerfen" aria-label={`${u.name} verwerfen`}><X size={14} /></button>
+              </div>
+            ) : (
               <div key={u.id} className="files-upload">
                 <FileIcon entry={{ name: u.name }} size={16} />
                 <span className="files-upload-name">{u.name}</span>
                 <span className="faint mono">{bytes(u.size * u.progress)} / {bytes(u.size)}</span>
                 <div className="bar"><div style={{ width: `${u.progress * 100}%` }} /></div>
               </div>
-            ))}
+            )))}
+            {failedUploads.length > 1 && (
+              <div className="row">
+                <button className="btn sm" onClick={() => send(failedUploads)}><RefreshCw size={14} /> Alle {failedUploads.length} erneut versuchen</button>
+                <button className="btn sm ghost" onClick={() => setUploads((l) => l.filter((x) => !x.error))}>Alle verwerfen</button>
+              </div>
+            )}
           </div>
         )}
 
