@@ -809,11 +809,12 @@ table.table { width: 100%; border-collapse: collapse; }
 .table td.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- Modal ---------- */
-.modal-bg { position: fixed; inset: 0; background: rgba(5, 10, 20, .55); display: grid; place-items: center; z-index: 100; padding: 16px; }
-.modal { background: var(--surface); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow-lg); width: 100%; max-width: 620px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; border: 1px solid var(--border); }
+/* never wider than the screen, however long a word or a title inside is */
+.modal-bg { position: fixed; inset: 0; background: rgba(5, 10, 20, .55); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: 100; padding: 16px; }
+.modal { min-width: 0; background: var(--surface); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow-lg); width: 100%; max-width: 620px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; border: 1px solid var(--border); }
 .modal.wide { max-width: 860px; }
 .modal-head { display: flex; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--border); }
-.modal-head h2 { font-size: calc(17px * var(--fs, 1)); flex: 1; }
+.modal-head h2 { font-size: calc(17px * var(--fs, 1)); flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .modal-body { padding: 20px; overflow-y: auto; }
 .modal-foot { display: flex; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); justify-content: flex-end; flex-wrap: wrap; }
 
