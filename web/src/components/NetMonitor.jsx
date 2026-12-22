@@ -141,7 +141,7 @@ export function NetworkScan({ subnets, onImported }) {
 
       {results.length > 0 && (
         <div className="card">
-          <div className="card-head">
+          <div className="card-head wrap">
             <h2>Gefunden</h2>
             <span className="badge">{results.length}</span>
             <span className="badge accent">{stats.snmp} mit SNMP</span>

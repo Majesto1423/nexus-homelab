@@ -712,6 +712,7 @@ img { max-width: 100%; }
 .card-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
 .card-head h2 { font-size: calc(15px * var(--fs, 1)); font-weight: 600; }
 .card-head .spacer { flex: 1; }
+.card-head.wrap { flex-wrap: wrap; }
 .card-body { padding: 16px 18px; }
 
 .grid { display: grid; gap: 16px; }
@@ -2356,7 +2357,7 @@ a.set-tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px;
   .mv-meta strong { font-size: calc(13px * var(--fs, 1)); }
   .mv-meta small { font-size: calc(11.5px * var(--fs, 1)); }
   .mv-next { padding: 3px 6px; font-size: calc(11px * var(--fs, 1)); }
-  .mv-searchbar { flex-wrap: wrap; }
+  .mv-searchbar, .mv-sug-head { flex-wrap: wrap; }
   .mv-sort { width: 100%; }
   .mv-hero { padding: 16px; gap: 14px; }
   .mv-hero-poster { width: 96px; }
@@ -4764,7 +4765,6 @@ button.tr-tag:hover { filter: brightness(.95); }
   .gm-import-row { flex-wrap: wrap; }
   .gm-import-main { flex-basis: 100%; }
   .gm-flag-txt { display: none; }
-  .gm-page .mv-sug-head { flex-wrap: wrap; }
   .gm-page .mv-sug-title { white-space: nowrap; }
   .gm-import-row .gm-select { flex: 1; width: auto; margin-left: 26px; }
   .gm-capsule { width: 64px; height: 24px; }
@@ -5152,7 +5152,9 @@ a.kpi:hover { background: var(--surface-2); }
 .dash-item .card > .slideshow { flex: 1; height: auto !important; min-height: 0; }
 
 /* ---------- Netzwerk: device list, device page, new devices (2026-12-17) ---------- */
-.net-toolbar .seg { flex: none; }
+/* more choices than fit in one line: the bar scrolls, not the page */
+.net-toolbar .seg, .ph-filters .seg { flex: none; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.net-toolbar .seg button, .ph-filters .seg button { flex: none; white-space: nowrap; }
 .net-toolbar .search { flex-basis: 170px; }
 .nl { container: nl / inline-size; overflow: hidden; }
 .nl-row {
