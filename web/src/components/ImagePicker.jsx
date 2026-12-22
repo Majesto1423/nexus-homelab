@@ -71,7 +71,7 @@ export default function ImagePicker({ value, onChange, query, ask = 'einen Titel
 
       <div className="img-side">
         <div className="img-url">
-          <input placeholder="Bildadresse einfügen (https://…)" value={url}
+          <input aria-label="Bildadresse" placeholder="Bildadresse einfügen (https://…)" value={url}
             onChange={(e) => setUrl(e.target.value)}
             onPaste={(e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); fromFile(f); } }}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); fromUrl(url); } }} />

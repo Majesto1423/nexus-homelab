@@ -272,7 +272,7 @@ export function NotesWidget() {
         </span>
       </CardHead>
       {error ? <LoadError error={error} onRetry={start} /> : !note ? <Loading /> : (
-        <textarea className="notes-area" value={note.text} onChange={(e) => { setNote({ ...note, text: e.target.value }); change({ text: e.target.value }); }}
+        <textarea aria-label="Notizen" className="notes-area" value={note.text} onChange={(e) => { setNote({ ...note, text: e.target.value }); change({ text: e.target.value }); }}
           placeholder={'Schnelle Notizen, To-dos, IP-Adressen …\n\nWird automatisch gespeichert.'} spellCheck />
       )}
       <Conflict saving={saving} what="Die Notiz">{(other) => <p className="notes-other">{other.text}</p>}</Conflict>
@@ -311,7 +311,7 @@ function LocationSearch({ onPick, onCancel }) {
     <div className="card-body stack">
       <div className="search">
         <Search size={15} />
-        <input autoFocus placeholder="Ort suchen, z. B. Berlin" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input aria-label="Ort" autoFocus placeholder="Ort suchen, z. B. Berlin" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="loc-results">
         {busy && <span className="faint">Suche…</span>}
@@ -465,9 +465,9 @@ function HaPicker({ selected, onClose, onSaved }) {
           <div className="row wrap">
             <div className="search" style={{ flex: '1 1 220px' }}>
               <Search size={15} />
-              <input autoFocus placeholder="Name oder Entität suchen…" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input aria-label="Suchen" autoFocus placeholder="Name oder Entität suchen…" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
-            <select value={domain} onChange={(e) => setDomain(e.target.value)} style={{ width: 'auto' }}>
+            <select aria-label="Art" value={domain} onChange={(e) => setDomain(e.target.value)} style={{ width: 'auto' }}>
               <option value="">Alle Bereiche</option>
               {domains.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>

@@ -288,7 +288,7 @@ export default function Inventory() {
       <div className="inv-toolbar">
         <div className="search">
           <Search size={15} />
-          <input placeholder="Suchen…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input aria-label="Inventar durchsuchen" placeholder="Suchen…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sortierung">
           {Object.entries(SORTS).map(([k, [l]]) => <option key={k} value={k}>Sortiert nach {l}</option>)}

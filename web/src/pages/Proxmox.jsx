@@ -226,7 +226,7 @@ function GuestBoard({ ov, reload }) {
         </div>
         <div className="search">
           <Search size={15} />
-          <input placeholder="Name, ID, IP, Tag…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input aria-label="Gäste durchsuchen" placeholder="Name, ID, IP, Tag…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         {multi && (
           <select value={node} onChange={(e) => setNode(e.target.value)} aria-label="Node">
@@ -394,7 +394,7 @@ function HardwareTab({ ov, node }) {
           <div className="card-head"><Package size={16} className="faint" /><h2>Inventar</h2></div>
           <div className="card-body stack">
             <span className="muted">Welcher Inventar-Eintrag ist {node}?</span>
-            <select value={meta.inventory_id || ''} onChange={(e) => linkInventory(Number(e.target.value) || null)}>
+            <select aria-label="Gerät im Inventar" value={meta.inventory_id || ''} onChange={(e) => linkInventory(Number(e.target.value) || null)}>
               <option value="">– nicht verknüpft –</option>
               {inventory.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
             </select>

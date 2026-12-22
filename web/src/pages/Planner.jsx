@@ -296,7 +296,7 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
                   ))}
                   <div className="pl-sub add">
                     <Plus size={14} className="faint" />
-                    <input value={sub} onChange={(e) => setSub(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addSub()} placeholder="Unteraufgabe hinzufügen" />
+                    <input aria-label="Neue Unteraufgabe" value={sub} onChange={(e) => setSub(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addSub()} placeholder="Unteraufgabe hinzufügen" />
                   </div>
                 </section>
               )}

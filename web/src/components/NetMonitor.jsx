@@ -155,14 +155,14 @@ export function NetworkScan({ subnets, onImported }) {
             <table className="table">
               <thead>
                 <tr>
-                  <th style={{ width: 30 }}><input type="checkbox" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(results.map((r) => r.ip)))} /></th>
+                  <th style={{ width: 30 }}><input aria-label="Alle auswählen" type="checkbox" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(results.map((r) => r.ip)))} /></th>
                   <th>IP-Adresse</th><th>Name</th><th>Typ</th><th>Beschreibung</th><th className="num">Ping</th><th>SNMP</th>
                 </tr>
               </thead>
               <tbody>
                 {results.map((r) => (
                   <tr key={r.ip} className="clickable" onClick={() => toggle(r.ip)}>
-                    <td><input type="checkbox" checked={selected.has(r.ip)} onChange={() => toggle(r.ip)} onClick={(e) => e.stopPropagation()} /></td>
+                    <td><input aria-label={`${r.ip} auswählen`} type="checkbox" checked={selected.has(r.ip)} onChange={() => toggle(r.ip)} onClick={(e) => e.stopPropagation()} /></td>
                     <td className="mono nowrap">{r.ip}</td>
                     <td>
                       <strong>{r.snmp?.name || r.dns || <span className="faint">–</span>}</strong>

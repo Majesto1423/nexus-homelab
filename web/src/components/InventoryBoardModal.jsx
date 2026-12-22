@@ -63,7 +63,7 @@ function ChipInput({ values, onChange, placeholder }) {
           <button type="button" aria-label={`${v} entfernen`} onClick={() => onChange(values.filter((x) => x !== v))}><X size={12} /></button>
         </span>
       ))}
-      <input value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onBlur={add}
+      <input aria-label="Neue Kategorie" value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onBlur={add}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); }
           if (e.key === 'Backspace' && !text && values.length) onChange(values.slice(0, -1));
@@ -175,8 +175,8 @@ export default function InventoryBoardModal({ board, onClose, onSaved, onDeleted
           <div className="custom-fields">
             {form.custom.map((c, i) => (
               <div key={c.key || i} className="custom-field">
-                <input value={c.label} placeholder="Bezeichnung, z. B. Maße" onChange={(e) => setCustom(i, { label: e.target.value })} />
-                <select value={c.type} onChange={(e) => setCustom(i, { type: e.target.value })}>
+                <input aria-label="Bezeichnung des Felds" value={c.label} placeholder="Bezeichnung, z. B. Maße" onChange={(e) => setCustom(i, { label: e.target.value })} />
+                <select aria-label="Art des Felds" value={c.type} onChange={(e) => setCustom(i, { type: e.target.value })}>
                   {CUSTOM_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
                 <button type="button" className="btn icon ghost" aria-label="Feld entfernen"

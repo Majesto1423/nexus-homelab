@@ -316,7 +316,7 @@ export default function Letters() {
           <div className="lt-toolbar">
             <div className="search lt-search">
               <Search size={15} />
-              <input placeholder="Betreff, Absender oder Text im Brief…" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <input aria-label="Briefe durchsuchen" placeholder="Betreff, Absender oder Text im Brief…" value={query} onChange={(e) => setQuery(e.target.value)} />
               {query && <button className="btn sm icon ghost" onClick={() => setQuery('')} aria-label="Suche löschen"><X size={14} /></button>}
             </div>
             <div className="seg" role="group" aria-label="Status">

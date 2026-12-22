@@ -325,7 +325,7 @@ export default function Files() {
           <div className="spacer" />
           <div className="search files-search">
             <Search size={15} />
-            <input placeholder="In diesem Ordner suchen…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input aria-label="In diesem Ordner suchen" placeholder="In diesem Ordner suchen…" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
           <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sortierung">
             <option value="name">Name</option>

@@ -286,7 +286,7 @@ function Transactions({ reloadKey, openTx }) {
       <div className="inv-toolbar">
         <div className="search">
           <Search size={15} />
-          <input placeholder="Wofür, Notiz, Betrag …" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input aria-label="Ausgaben durchsuchen" placeholder="Wofür, Notiz, Betrag …" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Kategorie">
           <option value="">Alle Kategorien</option>

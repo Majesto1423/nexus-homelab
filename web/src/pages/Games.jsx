@@ -260,7 +260,7 @@ function Detail({ id, preview, platforms, onClose, onChanged }) {
           )}
           <div className="mv-field">
             <span className="mv-label">Plattform</span>
-            <select className="gm-select" value={item.platform || ''} disabled={busy} onChange={(e) => save({ platform: e.target.value || null })}>
+            <select aria-label="Plattform" className="gm-select" value={item.platform || ''} disabled={busy} onChange={(e) => save({ platform: e.target.value || null })}>
               <option value="">–</option>
               {[...new Set([...(platforms || []), ...(item.platform ? [item.platform] : [])])].map((p) => <option key={p} value={p}>{p}</option>)}
             </select>

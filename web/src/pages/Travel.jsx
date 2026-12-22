@@ -192,7 +192,7 @@ function PlaceSearch({ query, onQuery, onPick, near, placeholder }) {
   return (
     <div className="tr-search">
       <div className="tr-search-row">
-        <input value={query} placeholder={placeholder} onChange={(e) => { onQuery(e.target.value); setResults(null); }}
+        <input aria-label="Ort suchen" value={query} placeholder={placeholder} onChange={(e) => { onQuery(e.target.value); setResults(null); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } }} />
         <button type="button" className="btn" onClick={run} disabled={busy || query.trim().length < 2}>
           {busy ? <span className="spinner sm" /> : <Search size={15} />} Suchen
@@ -696,7 +696,7 @@ function CoverModal({ trip, onClose, onSaved }) {
   const grid = (list) => (
     <div className="tr-cover-grid">
       {list.map((p) => (
-        <button key={p.id} className={trip.cover === p.id ? 'on' : ''} onClick={() => pick(p.id)}><img src={thumbUrl(p.id)} alt="" loading="lazy" /></button>
+        <button aria-label="Dieses Foto als Titelbild" key={p.id} className={trip.cover === p.id ? 'on' : ''} onClick={() => pick(p.id)}><img src={thumbUrl(p.id)} alt="" loading="lazy" /></button>
       ))}
     </div>
   );
@@ -727,7 +727,7 @@ function CoverModal({ trip, onClose, onSaved }) {
         </div>
       )}
       <form className="tr-search-row" onSubmit={(e) => { e.preventDefault(); search(q); }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="z. B. Rom, Strand, Berge, Sonnenuntergang" />
+        <input aria-label="Fotos suchen" value={q} onChange={(e) => setQ(e.target.value)} placeholder="z. B. Rom, Strand, Berge, Sonnenuntergang" />
         <button className="btn" type="submit" disabled={busy || webBusy}>{busy || webBusy ? <span className="spinner sm" /> : <Search size={15} />} Suchen</button>
       </form>
 
@@ -1533,7 +1533,7 @@ function AirportPick({ label, place, value, onPick }) {
       ) : (
         <div className="tr-search">
           <div className="tr-search-row">
-            <input value={query} placeholder="Stadt, Flughafen oder Code (FRA)" onChange={(e) => { setQuery(e.target.value); setResults(null); }}
+            <input aria-label="Flughafen" value={query} placeholder="Stadt, Flughafen oder Code (FRA)" onChange={(e) => { setQuery(e.target.value); setResults(null); }}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } }} />
             <button type="button" className="btn" onClick={() => run()} disabled={busy || query.trim().length < 2}>
               {busy ? <span className="spinner sm" /> : <Search size={15} />} Suchen
@@ -2077,8 +2077,8 @@ function PackingView({ trip, setTrip, reload }) {
 
       <form className="tr-pack-add" onSubmit={add}>
         <Plus size={18} className="faint" />
-        <input ref={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Etwas hinzufügen …" />
-        <input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Kategorie" list="tr-pack-cats" className="tr-pack-cat" />
+        <input aria-label="Neuer Gegenstand" ref={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Etwas hinzufügen …" />
+        <input aria-label="Kategorie" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Kategorie" list="tr-pack-cats" className="tr-pack-cat" />
         <datalist id="tr-pack-cats">{[...new Set([...cats, 'Dokumente', 'Kleidung', 'Hygiene', 'Technik', 'Sonstiges'])].map((c) => <option key={c} value={c} />)}</datalist>
         <button className="btn primary sm" type="submit" disabled={!title.trim()}>Hinzufügen</button>
       </form>
@@ -2595,7 +2595,7 @@ function ReviewView({ trip }) {
               <h2 className="tr-section">Highlights <span>{r.photos.highlights.some((p) => p.fav) ? 'Favoriten und Fotos über die ganze Reise verteilt' : 'Fotos über die ganze Reise verteilt'}</span></h2>
               <div className="tr-rv-photos">
                 {photoItems.map((p, i) => (
-                  <button key={p.id} onClick={() => setOpen(i)} className={i === 0 ? 'big' : ''}><img src={thumbUrl(p.id)} alt="" loading="lazy" />{p.fav && <Sparkles size={13} className="tr-rv-fav" />}</button>
+                  <button aria-label="Foto öffnen" key={p.id} onClick={() => setOpen(i)} className={i === 0 ? 'big' : ''}><img src={thumbUrl(p.id)} alt="" loading="lazy" />{p.fav && <Sparkles size={13} className="tr-rv-fav" />}</button>
                 ))}
               </div>
             </>

@@ -87,7 +87,7 @@ export default function CrudTable({
         <div className="spacer" />
         <div className="search" style={{ width: 220 }}>
           <Search size={15} />
-          <input placeholder="Suchen…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input aria-label="Suchen" placeholder="Suchen…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <button className="btn primary" onClick={openNew}><Plus size={16} /> {singular}</button>
       </div>

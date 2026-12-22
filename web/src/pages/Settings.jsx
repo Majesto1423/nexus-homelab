@@ -1880,7 +1880,7 @@ export default function Settings() {
               <div className="field full">
                 <span>Redirect-URI</span>
                 <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                  <input className="mono" value={s.spotify.redirectUri} onChange={(e) => set('spotify')('redirectUri', e.target.value)} style={{ flex: 1, minWidth: 0 }} />
+                  <input aria-label="Redirect-URI" className="mono" value={s.spotify.redirectUri} onChange={(e) => set('spotify')('redirectUri', e.target.value)} style={{ flex: 1, minWidth: 0 }} />
                   <button type="button" className="btn icon" title="Kopieren" aria-label="Redirect-URI kopieren" onClick={() => copyText(s.spotify.redirectUri)}><Copy size={15} /></button>
                 </div>
                 <small className="hint">
@@ -2008,7 +2008,7 @@ export default function Settings() {
             <div className="field full">
               <span>Thema</span>
               <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                <input className="mono" value={s.ntfy.topic} onChange={(e) => set('ntfy')('topic', e.target.value)} style={{ flex: 1, minWidth: 0 }} />
+                <input aria-label="Thema" className="mono" value={s.ntfy.topic} onChange={(e) => set('ntfy')('topic', e.target.value)} style={{ flex: 1, minWidth: 0 }} />
                 <button type="button" className="btn icon" title="Neues Zufallsthema" aria-label="Neues Zufallsthema" onClick={() => set('ntfy')('topic', randomTopic())}><Shuffle size={15} /></button>
               </div>
             </div>

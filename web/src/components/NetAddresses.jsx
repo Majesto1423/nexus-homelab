@@ -228,7 +228,7 @@ export function IpInput({ value, onChange, deviceId, mac, onPick }) {
   return (
     <div className="ip-input" ref={box}>
       <div className="ip-input-row">
-        <input className="mono" value={value ?? ''} placeholder="192.168.1.10" onChange={(e) => onChange(e.target.value)} spellCheck={false} />
+        <input aria-label="IP-Adresse" className="mono" value={value ?? ''} placeholder="192.168.1.10" onChange={(e) => onChange(e.target.value)} spellCheck={false} />
         <button type="button" className="btn" onClick={openFree} title="Nächste freie Adresse außerhalb des DHCP-Bereichs">Freie IP</button>
       </div>
       {free && (

@@ -71,7 +71,7 @@ export function PingTool({ devices, onAdd, compact }) {
       </div>
       <div className="card-body stack">
         <form className="ping-form" onSubmit={run}>
-          <input className="mono" placeholder="192.168.1.1 oder nas.local" value={host} list="ping-hosts"
+          <input aria-label="Adresse oder Name" className="mono" placeholder="192.168.1.1 oder nas.local" value={host} list="ping-hosts"
             onChange={(e) => setHost(e.target.value)} autoComplete="off" spellCheck={false} />
           <datalist id="ping-hosts">
             {devices.flatMap((d) => [d.ip, d.hostname]).filter(Boolean).map((v, i) => <option key={i} value={v} />)}
@@ -411,7 +411,7 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
         </div>
         <div className="search">
           <Search size={15} />
-          <input placeholder="Hostname, IP, MAC, Dienst…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input aria-label="Geräte suchen" placeholder="Hostname, IP, MAC, Dienst…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Typ">
           <option value="">Alle Typen</option>

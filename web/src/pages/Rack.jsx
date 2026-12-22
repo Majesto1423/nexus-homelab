@@ -490,7 +490,7 @@ function Library({ onPick, onDragStart, onDragEnd }) {
         <div className="row" style={{ gap: 8 }}><LibraryIcon size={16} /><h2>Bibliothek</h2></div>
         <div className="search">
           <Search size={15} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Gerät suchen…" />
+          <input aria-label="Gerät suchen" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Gerät suchen…" />
         </div>
         {!needle && (
           <div className="rk-lib-cats">
@@ -547,7 +547,7 @@ function CableLabel({ cable, onSaved }) {
   const [label, setLabel] = useState(cable.label || '');
   const { change, flush } = useAutosave(`/api/rack-cables/${cable.id}`, { name: label ? `Das Kabel „${label}“` : 'Das Kabel', onSaved });
   return (
-    <input value={label} placeholder="z. B. Uplink, VLAN 20, 2 m" onBlur={flush} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
+    <input aria-label="Beschriftung des Kabels" value={label} placeholder="z. B. Uplink, VLAN 20, 2 m" onBlur={flush} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
       onChange={(e) => { setLabel(e.target.value); change({ label: e.target.value }); }} />
   );
 }

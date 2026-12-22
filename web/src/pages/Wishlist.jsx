@@ -317,7 +317,7 @@ function ShareModal({ wishes, onClose }) {
           <label className="check"><input type="checkbox" checked={prices} onChange={(e) => setPrices(e.target.checked)} /> Preise</label>
           <label className="check"><input type="checkbox" checked={links} onChange={(e) => setLinks(e.target.checked)} /> Links</label>
         </div>
-        <textarea rows={12} readOnly value={list.length ? txt : 'Keine passenden Wünsche.'} className="fd-mono" />
+        <textarea aria-label="Wunschliste als Text" rows={12} readOnly value={list.length ? txt : 'Keine passenden Wünsche.'} className="fd-mono" />
       </div>
     </Modal>
   );
@@ -462,7 +462,7 @@ export default function Wishlist() {
           {cats.map((c) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(cat === c ? '' : c)}>{c}</button>)}
         </div>
         <div className="spacer" />
-        <div className="search wl-search"><Search size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen" /></div>
+        <div className="search wl-search"><Search size={15} /><input aria-label="Wünsche durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen" /></div>
         {status === 'open' && (
           <select value={sort} onChange={(e) => { setSort(e.target.value); pref.set('sort', e.target.value); }} style={{ width: 'auto' }} aria-label="Sortierung">
             {Object.entries(SORTS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}

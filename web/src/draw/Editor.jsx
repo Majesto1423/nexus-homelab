@@ -1125,7 +1125,7 @@ function LayersPanel({ eng, act }) {
             </button>
             <LayerThumb layer={l} eng={eng} />
             {renaming === l.id ? (
-              <input autoFocus defaultValue={l.name} className="dr-layer-name-input" onClick={(e) => e.stopPropagation()}
+              <input aria-label="Name der Ebene" autoFocus defaultValue={l.name} className="dr-layer-name-input" onClick={(e) => e.stopPropagation()}
                 onBlur={(e) => { const n = e.target.value.trim(); if (n && n !== l.name) eng.setLayer(l.id, { name: n.slice(0, 60) }); setRenaming(null); }}
                 onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenaming(null); }} />
             ) : (

@@ -90,7 +90,7 @@ function PlanPicker({ date, meal, recipes, onClose, onDone, preset }) {
       </div>
       <div className="search" style={{ margin: '12px 0' }}>
         <Search size={16} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rezept suchen oder frei eintragen, z. B. „Pizza bestellen“" autoFocus
+        <input aria-label="Rezept oder freier Eintrag" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rezept suchen oder frei eintragen, z. B. „Pizza bestellen“" autoFocus
           onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { if (list[0] && list[0].title.toLowerCase() === q.trim().toLowerCase()) add({ recipe_id: list[0].id }); else add({ title: q.trim() }); } }} />
       </div>
       {q.trim() && <button className="fd-pick free" disabled={busy} onClick={() => add({ title: q.trim() })}><Plus size={16} /> „{q.trim()}“ ohne Rezept eintragen</button>}
@@ -186,7 +186,7 @@ function ShoppingPreview({ from, to, lists, onClose, onDone }) {
   return (
     <Modal title="Zutaten auf die Einkaufsliste" onClose={onClose} wide asks={false} footer={(
       <>
-        {lists.length > 1 && <select value={listId} onChange={(e) => setListId(Number(e.target.value))} style={{ width: 'auto' }}>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
+        {lists.length > 1 && <select aria-label="Liste" value={listId} onChange={(e) => setListId(Number(e.target.value))} style={{ width: 'auto' }}>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
         <span className="hint">{fmtDay(from)} – {fmtDay(to)} · nur noch nicht gekochte Mahlzeiten</span>
         <div className="spacer" />
         <button className="btn" onClick={onClose}>Abbrechen</button>
@@ -286,7 +286,7 @@ function PlanView({ anchor, recipes, meta, reloadMeta, mobile }) {
               <span className="fd-mlabel">{label}</span>
               <div className="fd-mcell">
                 {entries(d, m).map(chip)}
-                {!entries(d, m).length && <button className="fd-add" onClick={() => setPick({ date: d, meal: m })}><Plus size={14} /></button>}
+                {!entries(d, m).length && <button aria-label={`${label}, ${fmtDay(d)}: Essen eintragen`} className="fd-add" onClick={() => setPick({ date: d, meal: m })}><Plus size={14} /></button>}
               </div>
             </div>
           ))}
@@ -350,7 +350,7 @@ function PlanView({ anchor, recipes, meta, reloadMeta, mobile }) {
             </div>
           ))}
           {!(found || suggest).length && <p className="hint">{!recipes.length ? <>Noch keine Rezepte. <Link to="/food/recipes?new=1">Erstes Rezept anlegen</Link></> : found ? 'Nichts gefunden.' : tag ? `Kein ungeplantes Rezept mit „${tag}“.` : 'Alle Rezepte sind schon eingeplant.'}</p>}
-          <div className="search" style={{ marginTop: 8 }}><Search size={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rezept suchen …" /></div>
+          <div className="search" style={{ marginTop: 8 }}><Search size={15} /><input aria-label="Rezept suchen" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rezept suchen …" /></div>
         </div>
       </aside>
       {pick && (pick.recipe
@@ -402,7 +402,7 @@ function RecipesView({ recipes, meta, reload }) {
   return (
     <div className="fd-recipes">
       <div className="fd-rtools">
-        <div className="search" style={{ flex: 1, minWidth: 200 }}><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rezepte, Zutaten oder Tags suchen" /></div>
+        <div className="search" style={{ flex: 1, minWidth: 200 }}><Search size={16} /><input aria-label="Rezepte durchsuchen" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rezepte, Zutaten oder Tags suchen" /></div>
         <select value={sort} onChange={(e) => { setSort(e.target.value); pref.set('sort', e.target.value); }} style={{ width: 'auto' }} aria-label="Sortierung">
           <option value="title">A–Z</option><option value="cooked">Lange nicht gekocht</option><option value="often">Oft gekocht</option><option value="new">Neueste</option>
         </select>
@@ -856,7 +856,7 @@ function StaplesModal({ staples, onClose, onSaved }) {
     <Modal title="Haben wir immer" onClose={onClose} footer={<><div className="spacer" /><button className="btn" onClick={onClose}>Abbrechen</button><button className="btn primary" onClick={save}>Speichern</button></>}>
       <div className="fd-form">
         <p className="hint">Diese Zutaten werden beim Übernehmen aus dem Wochenplan nicht vorausgewählt. Eine pro Zeile.</p>
-        <textarea rows={12} value={text} onChange={(e) => setText(e.target.value)} />
+        <textarea aria-label="Zutaten, die immer da sind" rows={12} value={text} onChange={(e) => setText(e.target.value)} />
       </div>
     </Modal>
   );

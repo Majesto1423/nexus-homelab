@@ -508,7 +508,7 @@ export default function Services() {
               </div>
               <div className="search">
                 <Search size={15} />
-                <input placeholder="Name, URL, Kategorie…" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <input aria-label="Dienste durchsuchen" placeholder="Name, URL, Kategorie…" value={query} onChange={(e) => setQuery(e.target.value)} />
               </div>
               <div className="seg" role="group" aria-label="Ansicht">
                 <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')} aria-label="Karten"><LayoutGrid size={15} /></button>

@@ -118,7 +118,7 @@ function DocEditor({ id, folders, onSaved, onDeleted }) {
           {doc.folder && <><ChevronRight size={13} /><span>{doc.folder}</span></>}
         </div>
         <div className="doc-head">
-          <input className="doc-title-input" readOnly={!canEdit('docs')} value={doc.title} onChange={(e) => change({ title: e.target.value })} placeholder="Titel" />
+          <input aria-label="Titel" className="doc-title-input" readOnly={!canEdit('docs')} value={doc.title} onChange={(e) => change({ title: e.target.value })} placeholder="Titel" />
           <div className="btn-group" style={{ flexWrap: 'nowrap' }}>
             <button className="btn" onClick={exportPdf} disabled={exporting}><FileDown size={15} /> {exporting ? 'Erstelle PDF…' : 'PDF'}</button>
             <button className="btn danger icon" onClick={remove} title="Löschen"><Trash2 size={15} /></button>
@@ -303,7 +303,7 @@ export default function Docs() {
           <div className="doc-search">
             <div className="search">
               <Search size={15} />
-              <input placeholder="Volltextsuche…" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <input aria-label="Dokumente durchsuchen" placeholder="Volltextsuche…" value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
             {query && <button className="btn sm icon ghost" onClick={() => setQuery('')} aria-label="Suche löschen"><X size={14} /></button>}
           </div>

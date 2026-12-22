@@ -408,7 +408,7 @@ function MealForm({ date, meal, meals, onDone, onCancel }) {
       </div>
       {moduleOn('finance') && <div className={`jr-meal-fin ${canBook ? '' : 'off'}`}>
         <Wallet size={15} />
-        <button type="button" role="switch" aria-checked={canBook && v.book} disabled={!canBook} className={`jr-switch ${canBook && v.book ? 'on' : ''}`} onClick={() => set({ book: !v.book })}><i /></button>
+        <button type="button" role="switch" aria-label="In Finanzen buchen" aria-checked={canBook && v.book} disabled={!canBook} className={`jr-switch ${canBook && v.book ? 'on' : ''}`} onClick={() => set({ book: !v.book })}><i /></button>
         <span className="jr-meal-fin-text">
           {cost == null ? 'Mit Betrag wird die Ausgabe in Finanzen gebucht'
             : v.book ? <>In Finanzen als <b>{categoryFor(v.source)}</b> buchen</> : 'Nicht in Finanzen buchen'}
@@ -439,7 +439,7 @@ function MealsSlip({ date, meals, onChange, startOpen, onClosedEmpty }) {
         {total > 0 && <span className="jr-slip-total"><Wallet size={13} /> {money(total)}</span>}
         <span className="spacer" />
         {booked > 0 && moduleOn('finance') && <Link className="btn sm ghost" to="/finance/transactions" title="Buchungen in Finanzen ansehen"><span className="jr-hide-sm">In Finanzen</span> <ArrowUpRight size={14} /></Link>}
-        {editing !== 'new' && <button className="btn sm ghost" onClick={() => setEditing('new')}><Plus size={15} /> <span className="jr-hide-sm">Mahlzeit</span></button>}
+        {editing !== 'new' && <button className="btn sm ghost" onClick={() => setEditing('new')} aria-label="Mahlzeit eintragen" title="Mahlzeit eintragen"><Plus size={15} /> <span className="jr-hide-sm">Mahlzeit</span></button>}
       </header>
       <div className="jr-meals">
         {meals.map((m) => {
