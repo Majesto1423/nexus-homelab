@@ -36,7 +36,7 @@ const UPLINKS = new Set(['Router', 'Firewall']);
 const PHYSICAL = new Set([6, 62, 117, 71]);
 
 export function stateOf(d) {
-  if (d.monitor !== 'ping' && d.monitor !== 'snmp') return 'none';
+  if (d.monitor !== 'ping' && d.monitor !== 'snmp' && d.monitor !== 'unifi') return 'none';
   if (d.status === 'up') return 'up';
   if (d.status === 'warn') return 'warn';
   if (d.status === 'down') return d.may_be_off ? 'off' : 'down';

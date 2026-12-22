@@ -562,7 +562,8 @@ export default function Dashboard() {
                   <small className="mono">{d.ip || d.kind || ''}</small>
                 </span>
                 <span className={`dash-row-side mono ${d.status === 'down' && !d.may_be_off ? 'err-text' : ''}`}>
-                  {d.status === 'down' ? (d.may_be_off ? 'aus' : 'offline') : d.status === 'unknown' ? '…' : `${(d.latency ?? 0).toLocaleString('de-DE', { maximumFractionDigits: 1 })} ms`}
+                  {d.status === 'down' ? (d.may_be_off ? 'aus' : 'offline') : d.status === 'unknown' ? '…'
+                    : d.latency === null || d.latency === undefined ? 'online' : `${d.latency.toLocaleString('de-DE', { maximumFractionDigits: 1 })} ms`}
                   {d.status === 'down' && d.last_change && <small>seit {relative(d.last_change)}</small>}
                 </span>
               </Link>

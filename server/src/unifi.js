@@ -40,7 +40,10 @@ async function get(c, base, path) {
   } catch (e) {
     const code = e.code || e.cause?.code || e.message;
     if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY/i.test(code)) throw new HttpError(502, 'Das Zertifikat des Controllers ist selbstsigniert. „TLS-Zertifikat prüfen“ ausschalten.');
-    throw new HttpError(502, `UniFi nicht erreichbar: ${code}`);
+    const err = new HttpError(502, `UniFi nicht erreichbar: ${code}`);
+    // no answer at all, unlike a refused key: the controller may be down
+    err.unreachable = true;
+    throw err;
   }
   const text = await res.body.text();
   if (res.statusCode === 404) throw new NotHere(path);
@@ -60,6 +63,15 @@ async function get(c, base, path) {
 
 const n = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
 const KIND = { usw: 'Switch', uap: 'Access Point', udm: 'Router', ugw: 'Router', uxg: 'Router', ucg: 'Router', udr: 'Router', uck: 'Server' };
+// what UniFi shows instead of "Online"
+const STATE_CLASSIC = {
+  0: 'getrennt', 2: 'wartet auf Übernahme', 4: 'wird aktualisiert', 5: 'wird eingerichtet', 6: 'meldet sich nicht mehr', 7: 'wird übernommen',
+  9: 'Übernahme fehlgeschlagen', 10: 'isoliert', 11: 'isoliert',
+};
+const STATE_V1 = {
+  OFFLINE: 'getrennt', PENDING_ADOPTION: 'wartet auf Übernahme', UPDATING: 'wird aktualisiert', GETTING_READY: 'wird eingerichtet', ADOPTING: 'wird übernommen',
+  DELETING: 'wird entfernt', CONNECTION_INTERRUPTED: 'Verbindung unterbrochen', ISOLATED: 'isoliert',
+};
 const kindOfModel = (model, features = []) => {
   if (/^(UDM|UDR|UXG|UCG|USG|UX)/i.test(model || '')) return 'Router';
   if (features.includes('accessPoint')) return 'Access Point';
@@ -79,6 +91,7 @@ async function classic(c, base) {
     model: d.model || null,
     kind: KIND[d.type] || kindOfModel(d.model),
     online: d.state === 1,
+    stateText: d.state === 1 ? null : STATE_CLASSIC[d.state] || `Status ${d.state}`,
     clients: n(d.num_sta),
     version: d.version || null,
     uplink: d.uplink?.uplink_mac ? {
@@ -138,6 +151,7 @@ async function integration(c, base) {
     model: d.model || null,
     kind: kindOfModel(d.model, d.features || []),
     online: d.state === 'ONLINE',
+    stateText: d.state === 'ONLINE' ? null : STATE_V1[d.state] || String(d.state || 'unbekannt').toLowerCase(),
     clients: null,
     version: d.firmwareVersion || null,
     uplink: d.uplink?.deviceId && macOf.get(d.uplink.deviceId) ? { mac: macOf.get(d.uplink.deviceId), port: null, localPort: null, wireless: false, speed: null } : null,
@@ -180,23 +194,31 @@ async function load(c) {
 }
 
 const cache = new Map(); // plan id -> { at, key, value, error }
+const loading = new Map(); // plan id -> { key, promise }
 const cacheKey = (c) => `${c.url}|${c.site}|${c.apiKey}|${c.verifyTls}`;
 
-/** what one controller knows (cached for a minute) */
-export async function controllerData(c, { fresh = false } = {}) {
+/** what one controller knows (cached for a minute, or `maxAge` ms) */
+export function controllerData(c, { fresh = false, maxAge = CACHE_MS } = {}) {
+  const key = cacheKey(c);
   const hit = cache.get(c.plan);
-  if (!fresh && hit?.key === cacheKey(c) && Date.now() - hit.at < CACHE_MS) {
-    if (hit.error) throw hit.error;
-    return hit.value;
+  if (!fresh && hit?.key === key && Date.now() - hit.at < maxAge) {
+    return hit.error ? Promise.reject(hit.error) : Promise.resolve(hit.value);
   }
-  try {
-    const value = { ...await load(c), at: Date.now() };
-    cache.set(c.plan, { at: Date.now(), key: cacheKey(c), value, error: null });
+  // the devices checked at the same moment share one request
+  const busy = loading.get(c.plan);
+  if (busy?.key === key) return busy.promise;
+  const promise = load(c).then((v) => {
+    const value = { ...v, at: Date.now() };
+    cache.set(c.plan, { at: value.at, key, value, error: null });
     return value;
-  } catch (e) {
-    cache.set(c.plan, { at: Date.now(), key: cacheKey(c), value: null, error: e });
+  }, (e) => {
+    e.at = Date.now();
+    cache.set(c.plan, { at: e.at, key, value: null, error: e });
     throw e;
-  }
+  });
+  loading.set(c.plan, { key, promise });
+  promise.finally(() => { if (loading.get(c.plan)?.promise === promise) loading.delete(c.plan); }).catch(() => {});
+  return promise;
 }
 
 /** every controller that is set up: [{ c, data } | { c, error }] */
@@ -307,6 +329,74 @@ function controllerPlan(data, plan) {
     }
   }
   return { nodes, links };
+}
+
+// ---------- monitoring (Netzwerk → Geräte, Überwachung „Status aus UniFi“) ----------
+// For devices that Nexus cannot reach itself, e.g. behind a firewall that drops ping and SNMP: the controllers are
+// asked instead. A UniFi device is up when UniFi has it online, anything else when it is in the list of connected
+// clients. By MAC address, in every controller.
+
+const hostOf = (c) => { try { return new URL(c.url.trim()).hostname.toLowerCase(); } catch { return null; } };
+
+/**
+ * { online, text, at } (`at`: when the controller answered, so the same answer is not counted twice), or
+ * { unknown: text } when the controllers that could know did not answer
+ */
+export async function unifiSeen(d, { maxAge = 20000 } = {}) {
+  const mac = normalizeMac(d.mac);
+  if (!mac) return { unknown: 'Für den Status aus UniFi fehlt die MAC-Adresse' };
+  const list = unifiConfigs().filter(ready);
+  if (!list.length) return { unknown: 'UniFi ist nicht eingerichtet (Einstellungen → UniFi)' };
+  const each = await Promise.all(list.map((c) => controllerData(c, { maxAge }).then((data) => ({ c, data }), (error) => ({ c, error }))));
+  const answered = each.filter((x) => x.data);
+  for (const { data } of answered) {
+    const dev = data.devices.find((x) => x.mac === mac);
+    if (dev) return { online: dev.online, text: dev.online ? null : `Laut UniFi ${dev.stateText || 'getrennt'}`, at: data.at };
+  }
+  for (const { data } of answered) {
+    if (data.clients.some((x) => x.mac === mac)) return { online: true, text: null, at: data.at };
+  }
+  const failed = each.filter((x) => x.error);
+  // the controller itself (a UDM, say): when it does not answer at all, it is down
+  const names = [d.ip, d.hostname].map((h) => String(h || '').trim().toLowerCase()).filter(Boolean);
+  const self = failed.find((x) => x.error.unreachable && names.includes(hostOf(x.c)));
+  if (self) return { online: false, text: self.error.message, at: self.error.at };
+  // it may be one that only the silent controller knows
+  if (failed.length) return { unknown: failed.map((x) => (list.length > 1 ? `${x.c.name}: ${x.error.message}` : x.error.message)).join(' · ') };
+  return { online: false, text: 'UniFi sieht das Gerät gerade nicht (nicht verbunden)', at: Math.max(...answered.map((x) => x.data.at)) };
+}
+
+const portLabel = (dev, idx) => (idx === null || idx === undefined ? null : dev?.ports.find((p) => p.idx === idx)?.name || `Port ${idx}`);
+
+/** what the controllers last told about a MAC address, for the device page; only from the cache, null when unknown */
+export function unifiAbout(macAddress) {
+  const mac = normalizeMac(macAddress);
+  if (!mac) return null;
+  const list = unifiConfigs().filter(ready);
+  for (const c of list) {
+    const hit = cache.get(c.plan);
+    const data = hit?.key === cacheKey(c) ? hit.value : null;
+    if (!data) continue;
+    const controller = list.length > 1 ? c.name : null;
+    const byMac = (m) => data.devices.find((x) => x.mac === m);
+    const dev = byMac(mac);
+    if (dev) {
+      const up = dev.uplink ? byMac(dev.uplink.mac) : null;
+      return {
+        controller, at: data.at, device: true, model: dev.model, version: dev.version, clients: dev.clients,
+        via: up ? [up.name, portLabel(up, dev.uplink.port)].filter(Boolean).join(', ') : null, wireless: !!dev.uplink?.wireless,
+      };
+    }
+    const x = data.clients.find((y) => y.mac === mac);
+    if (x) {
+      const at = byMac(x.device);
+      return {
+        controller, at: data.at, device: false, wireless: !x.wired, essid: x.essid, signal: x.signal,
+        via: at ? [at.name, x.wired ? portLabel(at, x.port) : null].filter(Boolean).join(', ') : null,
+      };
+    }
+  }
+  return null;
 }
 
 // ---------- "Neu im Netz" ----------

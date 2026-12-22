@@ -3,17 +3,17 @@ import { db } from '../db.js';
 import { HttpError, ah, ownKey, text } from '../util.js';
 import { pick, insert, update, validateSwitchPort } from './data.js';
 import { pingHost } from '../monitor.js';
-import { checkNetDevice, startScan, scanStatus } from '../netmon.js';
+import { checkNetDevice, isWatched, startScan, scanStatus } from '../netmon.js';
 import { accessOf, pollSnmp, snmpError, AUTH_PROTOCOLS, PRIV_PROTOCOLS } from '../snmp.js';
 import { RANGES, dayOverview, metricSeries, trafficSeries, uptimeOf } from '../nethistory.js';
 import { limitOf, parseJson } from '../netalerts.js';
-import { ignoreNeighbors, listNeighbors, neighborSources, neighborStatus, scanNeighbors } from '../netneigh.js';
+import { ignoreNeighbors, listNeighbors, neighborSources, neighborStatus, normalizeMac, scanNeighbors } from '../netneigh.js';
 import { maintenanceInfo, normalizeWindows } from '../maintenance.js';
 import { buildPlan, dropLinksOf, linkValues, planView, rackLive, savePositions } from '../netplan.js';
 import { createPlan, deletePlan, planById, planList, updatePlan } from '../netplans.js';
 import { isAdmin } from '../access.js';
 import { DNS_TYPES, dnsLookup, tcpTest, traceroute, wake } from '../nettools.js';
-import { forgetController, unifiPlan } from '../unifi.js';
+import { forgetController, unifiAbout, unifiPlan, unifiReady } from '../unifi.js';
 import { startUnifiImport, unifiImportList, unifiImportReady, unifiImportStatus } from '../unifiimport.js';
 import { checkAddress, freeAddresses, subnetAddresses } from '../ipam.js';
 import { WAN_RANGES, checkWan, runSpeedTest, saveWanSettings, wanOverview, wanSeries, wanSummary } from '../wan.js';
@@ -26,7 +26,7 @@ const FIELDS = [
   'hostname', 'ip', 'mac', 'vlan', 'kind', 'ports', 'location', 'notes', 'inventory_id', 'switch_device', 'switch_port', 'plan_id',
   'monitor', 'snmp_profile', 'snmp_community', 'snmp_version', 'notify', 'may_be_off', 'limits', 'maintenance',
 ];
-const MONITORS = ['none', 'ping', 'snmp'];
+const MONITORS = ['none', 'ping', 'snmp', 'unifi'];
 const LIMITS = { cpu: 100, mem: 100, temp: 120, toner: 100 };
 // what a check has found out; gone when the device is monitored differently from now on
 const FRESH = { status: 'unknown', latency: null, last_error: null, last_change: null, alert_state: null };
@@ -45,6 +45,13 @@ function validate(v, id) {
   if (id && !current) throw new HttpError(404, 'Gerät nicht gefunden');
   if ((!id || 'hostname' in v) && !v.hostname) throw new HttpError(400, 'Bitte einen Hostnamen angeben');
   if ('monitor' in v && v.monitor !== null && !MONITORS.includes(v.monitor)) throw new HttpError(400, 'Ungültige Überwachungsart');
+  // UniFi finds a device by its MAC address
+  const monitor = 'monitor' in v ? v.monitor : current?.monitor;
+  if (monitor === 'unifi') {
+    const own = current ? `„${v.hostname || current.hostname}“: ` : '';
+    if (!normalizeMac('mac' in v ? v.mac : current?.mac)) throw new HttpError(400, `${own}Für den Status aus UniFi fehlt eine gültige MAC-Adresse`);
+    if (current?.monitor !== 'unifi' && !unifiReady()) throw new HttpError(400, 'UniFi ist noch nicht eingerichtet (Einstellungen → UniFi)');
+  }
   if (v.snmp_version && !['1', '2c'].includes(String(v.snmp_version))) throw new HttpError(400, 'Ungültige SNMP-Version');
   if ('plan_id' in v) v.plan_id = checkPlan(v.plan_id);
   if (v.snmp_profile) {
@@ -66,7 +73,7 @@ function validate(v, id) {
     v.limits = Object.keys(out).length ? JSON.stringify(out) : null;
   }
   const changed = (k) => k in v && String(v[k] ?? '') !== String(current?.[k] ?? '');
-  const target = changed('ip') || changed('monitor') || (!(v.ip ?? current?.ip) && changed('hostname'));
+  const target = changed('ip') || changed('monitor') || (!(v.ip ?? current?.ip) && changed('hostname')) || (monitor === 'unifi' && changed('mac'));
   if (!current || target) Object.assign(v, FRESH, { snmp_info: null, snmp_ports: null });
   else if (['snmp_profile', 'snmp_community', 'snmp_version'].some(changed)) Object.assign(v, FRESH);
 }
@@ -101,7 +108,7 @@ function summary(d) {
 networkRouter.get('/net-devices', (req, res) => {
   const day = dayOverview();
   res.json(db.prepare('SELECT * FROM net_devices ORDER BY hostname COLLATE NOCASE').all()
-    .map((d) => ({ ...summary(d), ...(d.monitor === 'ping' || d.monitor === 'snmp' ? day(d.id) : { buckets: null, uptime: null }) })));
+    .map((d) => ({ ...summary(d), ...(isWatched(d) ? day(d.id) : { buckets: null, uptime: null }) })));
 });
 
 function detail(id) {
@@ -116,6 +123,8 @@ function detail(id) {
     info,
     ports_list: (parseJson(d.snmp_ports, {}).ports || []).map((p) => ({ ...p, physical: PHYSICAL.has(p.type) })),
     access: d.monitor === 'snmp' ? { name: profile?.name || null, version: profile?.version || d.snmp_version || '2c' } : null,
+    // what UniFi last told about it (model, where it is connected); from the cache, so it costs no request
+    unifi: d.monitor === 'unifi' ? unifiAbout(d.mac) : null,
     effective_limits: Object.fromEntries(Object.keys(LIMITS).map((k) => [k, limitOf(d, k)])),
     // older alerts don't name their device yet, but start with it in quotes
     alerts: db.prepare(`SELECT id, ts, level, message FROM alerts WHERE ref = @ref
@@ -124,7 +133,7 @@ function detail(id) {
   };
 }
 
-const checkSoon = (row) => { if (row.monitor === 'ping' || row.monitor === 'snmp') checkNetDevice(row).catch((e) => console.error('Netzwerk:', e.message)); };
+const checkSoon = (row, opts) => { if (isWatched(row)) checkNetDevice(row, opts).catch((e) => console.error('Netzwerk:', e.message)); };
 
 // ---------- Devices from UniFi ----------
 // before /net-devices/:id, which would take "unifi" for an id
@@ -186,8 +195,8 @@ networkRouter.post('/net-devices/bulk', (req, res) => {
     return res.json({ count: rows.length });
   }
   if (action === 'check') {
-    const list = rows.filter((r) => r.monitor === 'ping' || r.monitor === 'snmp');
-    list.forEach(checkSoon);
+    const list = rows.filter(isWatched);
+    list.forEach((r) => checkSoon(r, { fresh: true }));
     return res.json({ count: list.length });
   }
   if (action !== 'set') throw new HttpError(400, 'Unbekannte Aktion');
@@ -201,14 +210,14 @@ networkRouter.post('/net-devices/bulk', (req, res) => {
     validate(v, r.id);
     return update('net_devices', r.id, v);
   }))();
-  if ('monitor' in values || 'snmp_profile' in values) saved.forEach(checkSoon);
+  if ('monitor' in values || 'snmp_profile' in values) saved.forEach((r) => checkSoon(r));
   res.json({ count: saved.length });
 });
 
 networkRouter.post('/net-devices/:id/check', ah(async (req, res) => {
   const d = detail(req.params.id);
   if (!d.monitor || d.monitor === 'none') throw new HttpError(400, 'Für dieses Gerät ist keine Überwachung eingerichtet');
-  await checkNetDevice(d);
+  await checkNetDevice(d, { fresh: true });
   res.json(detail(d.id));
 }));
 

@@ -17,7 +17,7 @@ export const KIND_ICONS = {
   NAS: HardDrive, Drucker: Printer, IoT: Cpu, Client: Monitor,
 };
 
-export const monitored = (d) => d.monitor === 'ping' || d.monitor === 'snmp';
+export const monitored = (d) => d.monitor === 'ping' || d.monitor === 'snmp' || d.monitor === 'unifi';
 // online, offline, switched off (allowed for this device), checking or not monitored – what the list and filters group by
 export const stateOf = (d) => (!monitored(d) ? 'none' : d.status === 'up' || d.status === 'warn' ? 'up' : d.status === 'down' ? (d.may_be_off ? 'off' : 'down') : 'unknown');
 export const ms = (v) => (v === null || v === undefined ? '–' : `${v < 10 ? v.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : Math.round(v)} ms`);
@@ -193,7 +193,7 @@ function DeviceRow({ d, switchLabel, limits, onEdit, picked, onPick, tree }) {
         <span className={`nl-state ${state === 'down' ? 'err-text' : state === 'none' || state === 'off' ? 'faint' : ''}`}>
           {statusText(d)}{state === 'down' && d.last_change ? ` ${relative(d.last_change).replace('vor', 'seit')}` : ''}
         </span>
-        {state === 'up' && <span className="faint nl-ms">{ms(d.latency)}</span>}
+        {state === 'up' && <span className="faint nl-ms">{d.monitor === 'unifi' ? 'UniFi' : ms(d.latency)}</span>}
       </span>
       <span className="nl-up">{monitored(d) && <><UptimeBars buckets={d.buckets} calm={!!d.may_be_off} /><span className="nl-num">{availability(d.uptime)}</span></>}</span>
       {d.printer ? <span className="nl-ink"><InkBars printer={d.printer} limit={limit('toner', 'netToner')} /></span> : <>
@@ -220,7 +220,7 @@ function PickAll({ ids, selected, onChange, label }) {
 }
 
 // what can be done with all chosen devices at once; a choice in a menu runs at once
-function BulkBar({ chosen, kinds, locations, plans = [], onDone, onClear }) {
+function BulkBar({ chosen, kinds, locations, plans = [], unifi, onDone, onClear }) {
   const [busy, setBusy] = useState(false);
   const [profiles, setProfiles] = useState([]);
   useEffect(() => { loadProfiles().then(setProfiles); }, []);
@@ -256,7 +256,8 @@ function BulkBar({ chosen, kinds, locations, plans = [], onDone, onClear }) {
     </select>
   );
   const monitorOptions = [['none', 'Keine'], ['ping', 'Ping'], ['snmp', 'Ping und SNMP (eigene Community)'],
-    ...profiles.map((p) => [`snmp:${p.id}`, `Ping und SNMP · ${p.name} (${versionText(p.version)})`])];
+    ...profiles.map((p) => [`snmp:${p.id}`, `Ping und SNMP · ${p.name} (${versionText(p.version)})`]),
+    ...(unifi ? [['unifi', 'Status aus UniFi']] : [])];
   const allKinds = [...new Set([...KINDS, ...kinds])];
 
   return (
@@ -425,7 +426,7 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
       </div>
 
       {chosen.length > 0 && (
-        <BulkBar chosen={chosen} kinds={kinds} locations={locations} plans={plans} onClear={clear}
+        <BulkBar chosen={chosen} kinds={kinds} locations={locations} plans={plans} unifi={!!onUnifi} onClear={clear}
           onDone={(deleted) => { if (deleted) clear(); onChanged?.(); }} />
       )}
 

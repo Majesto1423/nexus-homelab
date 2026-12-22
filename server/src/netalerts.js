@@ -251,10 +251,15 @@ export function outageCauses(links, states, ask) {
 
 const MAX_WAIT = 5 * 60000; // longest wait for a device in front of it that might be about to go down
 
+// a status from UniFi that is this old says nothing any more: the controller has not answered since
+const STALE = 3 * 60000;
+
 function deviceState(d, now, missed) {
-  if (d.monitor !== 'ping' && d.monitor !== 'snmp') return 'open';
+  if (d.monitor !== 'ping' && d.monitor !== 'snmp' && d.monitor !== 'unifi') return 'open';
   // inside its maintenance window it is not checked: what is behind it may be gone with it
-  if (d.status === 'down' || inMaintenance(d, now)) return 'down';
+  if (inMaintenance(d, now)) return 'down';
+  if (d.monitor === 'unifi' && !(now - (d.last_check || 0) < STALE)) return 'open';
+  if (d.status === 'down') return 'down';
   if (d.status === 'up' || d.status === 'warn') return missed(d.id) ? 'suspect' : 'up';
   return 'open';
 }

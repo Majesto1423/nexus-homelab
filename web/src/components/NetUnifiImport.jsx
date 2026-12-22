@@ -5,12 +5,14 @@ import { Modal, toast } from './ui.jsx';
 import { versionText } from './SnmpProfiles.jsx';
 
 // Devices from UniFi into Netzwerk → Geräte: pick, decide about the ones that are there already, then the server
-// asks every device by SNMP (three tries) and sets up the monitoring by the answer.
+// asks every device by SNMP (three tries) and ping and sets up the monitoring by the answer, or takes the status in
+// UniFi for all of them.
 
 const HOW = {
   snmp: ['ok', 'SNMP'],
   offline: ['warn', 'SNMP, offline'],
   ping: ['', 'Ping'],
+  unifi: ['', 'UniFi'],
   none: ['', 'ohne'],
   error: ['err', 'Fehler'],
 };
@@ -24,6 +26,7 @@ export default function NetUnifiImport({ onClose, onDone }) {
   const [clients, setClients] = useState(false);
   const [selected, setSelected] = useState(new Set());
   const [profile, setProfile] = useState('all');
+  const [monitor, setMonitor] = useState('auto'); // auto: SNMP, ping or UniFi by what answers; unifi: UniFi for all
   const [choice, setChoice] = useState({}); // mac -> 'skip' | 'duplicate' | 'update:<id>'
   const [job, setJob] = useState(null);
 
@@ -71,7 +74,7 @@ export default function NetUnifiImport({ onClose, onDone }) {
     }).filter(Boolean);
     if (!payload.length) { toast('Nichts zu tun: alle ausgewählten Geräte werden übersprungen'); return; }
     try {
-      setJob(await api.post('/api/net-devices/unifi/import', { items: payload, profile }));
+      setJob(await api.post('/api/net-devices/unifi/import', { items: payload, profile, monitor }));
       setStep('run');
     } catch (e) {
       toast(e.message, true);
@@ -91,8 +94,15 @@ export default function NetUnifiImport({ onClose, onDone }) {
       <>
         <div className="ui-import-opts">
           <label className="field">
+            <span>Überwachung</span>
+            <select value={monitor} onChange={(e) => setMonitor(e.target.value)}>
+              <option value="auto">Automatisch: SNMP, Ping oder UniFi</option>
+              <option value="unifi">Für alle der Status aus UniFi</option>
+            </select>
+          </label>
+          <label className="field">
             <span>SNMP-Zugang</span>
-            <select value={profile} onChange={(e) => setProfile(e.target.value)} disabled={!profiles.length}>
+            <select value={profile} onChange={(e) => setProfile(e.target.value)} disabled={!profiles.length || monitor === 'unifi'}>
               {profiles.length > 1 && <option value="all">Alle Zugänge der Reihe nach</option>}
               {profiles.map((p) => <option key={p.id} value={p.id}>{p.name} ({versionText(p.version)})</option>)}
               {!profiles.length && <option value="all">Kein Zugang hinterlegt</option>}
@@ -101,9 +111,11 @@ export default function NetUnifiImport({ onClose, onDone }) {
           <label className="check"><input type="checkbox" checked={clients} onChange={(e) => setClients(e.target.checked)} /> Auch Clients zeigen</label>
         </div>
         <div className="hint">
-          {profiles.length
-            ? 'Jedes Gerät wird bis zu drei Mal per SNMP gefragt. Antwortet es, wird es per SNMP überwacht, sonst nur per Ping. Geräte, die UniFi als offline meldet, bekommen erst einmal SNMP.'
-            : 'Unter „SNMP-Zugänge“ ist noch nichts hinterlegt. Alle Geräte werden deshalb nur per Ping überwacht.'}
+          {monitor === 'unifi'
+            ? 'Nexus fragt die Geräte nicht selbst, sondern UniFi, ob sie verbunden sind. Das geht auch hinter einer Firewall, die Ping und SNMP sperrt, zeigt aber keine Antwortzeit und keine Messwerte.'
+            : profiles.length
+              ? 'Jedes Gerät wird bis zu drei Mal per SNMP gefragt. Antwortet es, wird es per SNMP überwacht, sonst per Ping. Antwortet es auch auf Ping nicht, gilt der Status aus UniFi. Geräte, die UniFi als offline meldet, bekommen erst einmal SNMP.'
+              : 'Unter „SNMP-Zugänge“ ist noch nichts hinterlegt. Die Geräte werden deshalb per Ping überwacht, und wer auf Ping nicht antwortet, über den Status aus UniFi.'}
         </div>
         {data.errors?.map((e) => <div key={e.plan} className="error-box">{e.name} ist gerade nicht erreichbar: {e.error}</div>)}
         {!list.length ? <div className="empty">UniFi meldet keine Geräte.</div> : (
@@ -200,7 +212,7 @@ export default function NetUnifiImport({ onClose, onDone }) {
         {!running && results.length > 0 && (
           <p className="faint" style={{ marginBottom: 0 }}>
             {[counts.snmp && `${counts.snmp} per SNMP`, counts.offline && `${counts.offline} offline mit SNMP`, counts.ping && `${counts.ping} nur per Ping`,
-              counts.none && `${counts.none} ohne Überwachung`, counts.error && `${counts.error} nicht übernommen`].filter(Boolean).join(' · ')}
+              counts.unifi && `${counts.unifi} über UniFi`, counts.none && `${counts.none} ohne Überwachung`, counts.error && `${counts.error} nicht übernommen`].filter(Boolean).join(' · ')}
           </p>
         )}
         {results.length > 0 && (

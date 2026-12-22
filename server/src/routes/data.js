@@ -494,7 +494,7 @@ dataRouter.get('/dashboard', (req, res) => {
     alerts: db.prepare('SELECT * FROM alerts ORDER BY ts DESC LIMIT 8').all(),
     warranty: off.has('inventory') ? [] : db.prepare("SELECT id, name, warranty_until FROM inventory WHERE warranty_until IS NOT NULL AND warranty_until != '' AND warranty_until <= ? ORDER BY warranty_until LIMIT 8").all(soon),
     network: off.has('network') ? [] : db.prepare(`SELECT id, hostname, ip, kind, status, latency, last_change, may_be_off FROM net_devices
-      WHERE monitor IN ('ping', 'snmp') ORDER BY CASE status WHEN 'down' THEN CASE may_be_off WHEN 1 THEN 4 ELSE 0 END WHEN 'warn' THEN 1 WHEN 'unknown' THEN 2 ELSE 3 END, hostname COLLATE NOCASE`).all(),
+      WHERE monitor IN ('ping', 'snmp', 'unifi') ORDER BY CASE status WHEN 'down' THEN CASE may_be_off WHEN 1 THEN 4 ELSE 0 END WHEN 'warn' THEN 1 WHEN 'unknown' THEN 2 ELSE 3 END, hostname COLLATE NOCASE`).all(),
     counts: {
       docs: off.has('docs') ? 0 : db.prepare('SELECT COUNT(*) AS n FROM docs').get().n,
       inventory: off.has('inventory') ? 0 : db.prepare('SELECT COUNT(*) AS n FROM inventory').get().n,

@@ -57,6 +57,7 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
   const [inventory, setInventory] = useState([]);
   const [plans, setPlans] = useState([]);
   const [profiles, setProfiles] = useState([]);
+  const [unifi, setUnifi] = useState(false);
   const [defaults, setDefaults] = useState({});
   const [newProfile, setNewProfile] = useState(false);
   const [test, setTest] = useState(null);
@@ -67,6 +68,7 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
     api.get('/api/inventory').then(setInventory).catch(() => {});
     api.get('/api/net-plans').then(setPlans).catch(() => {});
     api.get('/api/settings').then((s) => setDefaults(s.alerts || {})).catch(() => {});
+    api.get('/api/net-devices/unifi/ready').then((r) => setUnifi(!!r.configured)).catch(() => {});
     loadProfiles().then((list) => {
       setProfiles(list);
       // with a single access there is nothing to choose for a new device
@@ -82,7 +84,9 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
     setTest(null);
   };
   const snmp = v.monitor === 'snmp';
+  const viaUnifi = v.monitor === 'unifi';
   const monitored = v.monitor !== 'none';
+  const macOk = /^[0-9a-f]{12}$/i.test(String(v.mac || '').replace(/[^0-9a-f]/gi, ''));
 
   const base = [
     { key: 'hostname', label: 'Hostname', required: true, placeholder: 'pve01' },
@@ -116,8 +120,10 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
   const monitoring = [
     {
       key: 'monitor', label: 'Überwachung', type: 'select',
-      options: [['none', 'Keine'], ['ping', 'Ping'], ['snmp', 'Ping und SNMP']],
-      hint: monitored && !v.ip ? 'Ohne IP-Adresse wird der Hostname benutzt' : snmp ? 'Ports, Datenraten, CPU, RAM und Temperatur, soweit das Gerät sie liefert' : undefined,
+      options: [['none', 'Keine'], ['ping', 'Ping'], ['snmp', 'Ping und SNMP'], ...(unifi || viaUnifi ? [['unifi', 'Status aus UniFi']] : [])],
+      hint: viaUnifi ? (macOk ? 'Fragt UniFi statt des Geräts, ob es verbunden ist. Für Geräte hinter einer Firewall, die Ping und SNMP sperrt; ohne Antwortzeit.'
+        : 'Braucht die MAC-Adresse: darüber findet UniFi das Gerät')
+        : monitored && !v.ip ? 'Ohne IP-Adresse wird der Hostname benutzt' : snmp ? 'Ports, Datenraten, CPU, RAM und Temperatur, soweit das Gerät sie liefert' : undefined,
     },
     ...(snmp ? [{
       key: 'snmp_profile', label: 'SNMP-Zugang', type: 'select',

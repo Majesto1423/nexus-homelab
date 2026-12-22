@@ -135,6 +135,10 @@ export default function NetworkDevice() {
   const state = stateOf(d);
   const on = monitored(d);
   const snmp = d.monitor === 'snmp';
+  const viaUnifi = d.monitor === 'unifi';
+  const uni = d.unifi;
+  // the controller did not answer at the last check: the status shown is the one from before
+  const stale = viaUnifi && d.last_error && d.status !== 'down';
   const { live, info, effective_limits: limits } = d;
   const series = stats?.series || [];
   const has = (k) => series.some((x) => x[k] !== null);
@@ -174,7 +178,11 @@ export default function NetworkDevice() {
     ['Standort', d.location || info?.location],
     ['Angeschlossen an', switches.label(d)],
     ['Dienste', d.ports && <span className="mono">{d.ports}</span>],
-    ['Überwachung', !on ? 'keine' : snmp ? `Ping und ${versionText(d.access.version)}${d.access.name ? ` (${d.access.name})` : ''}` : 'Ping'],
+    ['Überwachung', !on ? 'keine' : snmp ? `Ping und ${versionText(d.access.version)}${d.access.name ? ` (${d.access.name})` : ''}`
+      : viaUnifi ? `Status aus UniFi${uni?.controller ? ` (${uni.controller})` : ''}` : 'Ping'],
+    ['Verbunden über', uni?.via && [uni.via, uni.essid && `WLAN „${uni.essid}“`, uni.signal != null && `${uni.signal} dBm`].filter(Boolean).join(' · ')],
+    ['Modell', uni?.model],
+    ['Firmware', uni?.version],
     ['Meldungen', on && (d.notify === 0 ? 'aus' : snmp && limitText ? `${d.may_be_off ? '' : 'bei Ausfall; '}${limitText}` : d.may_be_off ? 'nicht bei Ausfall' : 'bei Ausfall')],
     ['Wartungsfenster', on && d.maintenance.length > 0 && <div className="maint-list">{d.maintenance.map((w, i) => <span key={i}>{windowText(w)}</span>)}</div>],
     ['Seriennummer', d.printer?.serial && <span className="mono">{d.printer.serial}</span>],
@@ -225,6 +233,7 @@ export default function NetworkDevice() {
           </span>
         </div>
       )}
+      {!d.in_maintenance && stale && <div className="info-box svc-banner warn"><AlertTriangle size={16} /> {d.last_error}. Der Status ist von {d.last_check ? dateTime(d.last_check) : 'vorher'}.</div>}
       {!d.in_maintenance && d.status === 'warn' && <div className="info-box svc-banner warn"><AlertTriangle size={16} /> Das Gerät ist erreichbar, liefert aber keine Messwerte. {d.last_error}</div>}
 
       {!on ? (
@@ -235,7 +244,9 @@ export default function NetworkDevice() {
       ) : (
         <div className="stack" style={{ gap: 16, marginBottom: 16 }}>
           <div className="card nd-figs">
-            <Figure label="Antwortzeit" value={state === 'up' ? ms(d.latency) : '–'} sub={d.last_check ? `geprüft ${relative(d.last_check)}` : 'noch nicht geprüft'} />
+            {viaUnifi ? (
+              <Figure label="Laut UniFi" value={state === 'unknown' ? '–' : state === 'up' ? 'verbunden' : 'getrennt'} sub={d.last_check ? `geprüft ${relative(d.last_check)}` : 'noch nicht geprüft'} />
+            ) : <Figure label="Antwortzeit" value={state === 'up' ? ms(d.latency) : '–'} sub={d.last_check ? `geprüft ${relative(d.last_check)}` : 'noch nicht geprüft'} />}
             <Figure label="Verfügbarkeit, 24 Stunden" value={availability(uptime?.d1)} tone={!d.may_be_off && uptime?.d1 < 99 ? (uptime.d1 < 90 ? 'err-text' : 'warn-text') : ''}
               sub={uptime ? `30 Tage ${availability(uptime.d30)}` : ''} />
             {snmp && (!d.printer || live?.cpu != null) && <Figure label="CPU" value={percent(live?.cpu)} tone={tone(live?.cpu ?? null, 'cpu')} />}
@@ -252,7 +263,7 @@ export default function NetworkDevice() {
             </div>
           </div>
           <div className="grid grid-2">
-            <MetricChart title="Antwortzeit" timeframe={range} data={series} format={ms} series={[{ key: 'latency', name: 'Ping', color: C[0] }]} />
+            {!viaUnifi && <MetricChart title="Antwortzeit" timeframe={range} data={series} format={ms} series={[{ key: 'latency', name: 'Ping', color: C[0] }]} />}
             <MetricChart title="Verfügbarkeit" timeframe={range} data={series} domain={[0, 100]} format={percent} series={[{ key: 'uptime', name: 'Erreichbar', color: C[1] }]} />
             {(has('cpu') || has('mem')) && (
               <MetricChart title="CPU und RAM" timeframe={range} data={series} domain={[0, 100]} format={percent}

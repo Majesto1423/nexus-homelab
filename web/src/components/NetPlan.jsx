@@ -370,7 +370,7 @@ function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChang
             try { await wakeDevice({ id: n.id, hostname: n.label, ip: n.ip }, setWaking); } catch (e) { toast(e.message, true); } finally { setWaking(null); }
           }}><Power size={14} /> {waking !== null ? `Wecke … ${waking ? `${waking} s` : ''}` : 'Aufwecken'}</button>
         )}
-        {canAdd && <button className="btn sm" onClick={() => onAddDevice({ hostname: n.label, ip: n.ip || '', mac: n.mac || '', kind: n.kind || '', monitor: n.ip ? 'ping' : 'none' })}><Plus size={14} /> Als Gerät erfassen</button>}
+        {canAdd && <button className="btn sm" onClick={() => onAddDevice({ hostname: n.label, ip: n.ip || '', mac: n.mac || '', kind: n.kind || '', monitor: n.ip ? 'ping' : n.mac && (n.type === 'unifi' || n.type === 'client') ? 'unifi' : 'none' })}><Plus size={14} /> Als Gerät erfassen</button>}
         {editable && posMoved && <button className="btn sm ghost" onClick={onResetPos} title="Wieder automatisch anordnen"><RotateCcw size={14} /> Platz zurücksetzen</button>}
       </div>
     </aside>

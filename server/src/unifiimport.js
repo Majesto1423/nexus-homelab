@@ -1,13 +1,15 @@
 import { db } from './db.js';
 import { HttpError } from './util.js';
 import { probeSnmp } from './snmp.js';
+import { pingOnce } from './monitor.js';
 import { normalizeMac } from './netneigh.js';
 import { unifiData, unifiReady } from './unifi.js';
 
 // Devices from UniFi become devices under Netzwerk → Geräte. How each one is monitored is decided by asking it:
-// SNMP when one of the stored SNMP accesses answers within three tries, only ping when none does. A device that
-// UniFi reports offline cannot be asked; it gets SNMP for now, so its first check after it is back shows whether
-// the access is right.
+// SNMP when one of the stored SNMP accesses answers within three tries, ping when only ping answers, and the status
+// in UniFi when neither does (a firewall in between) or UniFi knows no address. A device that UniFi reports offline
+// cannot be asked; it gets SNMP for now, so its first check after it is back shows whether the access is right.
+// Chosen in the dialog instead: the status in UniFi for all of them, without asking.
 
 const TRIES = 3;
 const PAUSE = 1000;
@@ -15,6 +17,7 @@ const PARALLEL = 8;
 // Proxmox gives its guests addresses from this range
 const PROXMOX = 'bc:24:11';
 const ACTIONS = ['create', 'duplicate', 'update'];
+const WAYS = ['auto', 'unifi'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -55,6 +58,19 @@ export async function unifiImportList() {
   return { mode: data.mode, items, profiles, several: data.count > 1, errors: data.errors };
 }
 
+// a few pings; null when there is no ping to try with (then ping is kept, as before there was this question)
+async function answersPing(ip) {
+  for (let attempt = 1; attempt <= TRIES; attempt++) {
+    try {
+      await pingOnce(ip, 1);
+      return true;
+    } catch (e) {
+      if (/nicht verfügbar/.test(e.message)) return null;
+    }
+  }
+  return false;
+}
+
 // three tries; each try asks every access in turn, the first that answers wins
 async function askSnmp(ip, accesses) {
   for (let attempt = 1; attempt <= TRIES; attempt++) {
@@ -76,7 +92,7 @@ export function unifiImportStatus() {
 }
 
 /**
- * body: { items: [{ mac, action: create | duplicate | update, target }], profile: 'all' | id }
+ * body: { items: [{ mac, action: create | duplicate | update, target }], profile: 'all' | id, monitor: 'auto' | 'unifi' }
  * save(action, target, values) writes one device and returns its row; it is given by the route, which validates
  */
 export function startUnifiImport(body, save) {
@@ -94,16 +110,18 @@ export function startUnifiImport(body, save) {
   const wanted = body.profile === undefined || body.profile === null || body.profile === '' || body.profile === 'all' ? null : Number(body.profile);
   const accesses = wanted === null ? all : all.filter((p) => p.id === wanted);
   if (wanted !== null && !accesses.length) throw new HttpError(400, 'Diesen SNMP-Zugang gibt es nicht mehr');
+  const way = body.monitor || 'auto';
+  if (!WAYS.includes(way)) throw new HttpError(400, 'Ungültige Überwachungsart');
 
   const current = { id: Date.now(), total: items.length, finished: 0, done: false, started: Date.now(), results: [], error: null };
   job = current;
-  run(current, items, accesses, save)
+  run(current, items, accesses, save, way)
     .catch((e) => { current.error = e.message; })
     .finally(() => { current.done = true; });
   return unifiImportStatus();
 }
 
-async function run(current, items, accesses, save) {
+async function run(current, items, accesses, save, way) {
   const data = await unifiData();
   const byMac = new Map(candidates(data).map((c) => [c.mac, c]));
   const wins = new Map(); // access id -> devices that answered to it
@@ -120,13 +138,32 @@ async function run(current, items, accesses, save) {
       let monitor = 'ping';
       let profile = null;
       let found = null;
-      if (!c.ip) {
-        monitor = 'none';
-        result.how = 'none';
-        result.text = 'UniFi kennt keine IP-Adresse, daher ohne Überwachung';
+      // only ping and SNMP were not good enough: is there a ping answer at least, or only UniFi to ask
+      const pingOrUnifi = async (why) => {
+        const pong = await answersPing(c.ip);
+        if (pong === false) {
+          monitor = 'unifi';
+          result.how = 'unifi';
+          result.text = `${why}, auch kein Ping: Status aus UniFi`;
+        } else {
+          result.how = 'ping';
+          result.text = `${why}, daher nur Ping`;
+        }
+      };
+      if (way === 'unifi') {
+        monitor = 'unifi';
+        result.how = 'unifi';
+        result.text = 'Status aus UniFi';
+      } else if (!c.ip) {
+        monitor = 'unifi';
+        result.how = 'unifi';
+        result.text = 'UniFi kennt keine IP-Adresse, daher Status aus UniFi';
       } else if (!accesses.length) {
-        result.how = 'ping';
-        result.text = 'Kein SNMP-Zugang hinterlegt, daher nur Ping';
+        if (c.online) await pingOrUnifi('Kein SNMP-Zugang hinterlegt');
+        else {
+          result.how = 'ping';
+          result.text = 'Kein SNMP-Zugang hinterlegt, daher nur Ping';
+        }
       } else if (!c.online) {
         monitor = 'snmp';
         profile = likely(accesses, wins);
@@ -141,8 +178,7 @@ async function run(current, items, accesses, save) {
           result.how = 'snmp';
           result.text = `SNMP über „${profile.name}“${found.attempt > 1 ? ` (im ${found.attempt}. Versuch)` : ''}`;
         } else {
-          result.how = 'ping';
-          result.text = `SNMP antwortet auch im ${TRIES}. Versuch nicht, daher nur Ping`;
+          await pingOrUnifi(`SNMP antwortet auch im ${TRIES}. Versuch nicht`);
         }
       }
 
@@ -161,7 +197,7 @@ async function run(current, items, accesses, save) {
           mac: c.mac,
           kind: c.kind || (printer ? 'Drucker' : '') || null,
           notes: c.model ? `UniFi ${c.model}` : null,
-          notify: monitor === 'none' ? 0 : 1,
+          notify: 1,
           // printers are switched off now and then
           may_be_off: printer ? 1 : 0,
           ...watch,
