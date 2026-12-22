@@ -149,6 +149,22 @@ Unter *Einstellungen → Benutzer* legst du weitere Konten an. Für jedes Konto 
 
 Beim Update von einer Version vor 1.5.0 wird das vorhandene Konto Admin und behält alle Daten. Vorher legt Nexus eine Kopie der Datenbank als `data/homelab.db.bak-before-accounts` an.
 
+### Ausgesperrt
+
+Fehlt jemandem das Passwort oder das Handy mit den Codes, setzt ein Admin beides unter *Einstellungen → Benutzer* zurück. Ist es der einzige Admin, geht es auf dem Server, im Ordner von Nexus. `admin` steht für den Benutzernamen.
+
+Zwei-Faktor-Anmeldung ausschalten:
+
+```bash
+docker compose exec homelab node -e "require('better-sqlite3')('/data/homelab.db').prepare('UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last = NULL, recovery_codes = NULL WHERE username = ?').run('admin')"
+```
+
+Neues Passwort setzen:
+
+```bash
+docker compose exec homelab node -e "require('better-sqlite3')('/data/homelab.db').prepare('UPDATE users SET password_hash = ? WHERE username = ?').run(require('bcryptjs').hashSync('neues-passwort', 12), 'admin')"
+```
+
 ## HTTPS
 
 Nexus selbst spricht nur HTTP. Für HTTPS stellst du einen Reverse-Proxy davor (Zoraxy, Nginx Proxy Manager, Traefik, Caddy …), leitest ihn auf `http://<IP-des-Servers>` weiter und trägst seine Adresse als `TRUSTED_PROXIES` in `.env` ein, zum Beispiel `192.168.1.5/32`. Nur dann sieht Nexus die echten Client-Adressen, die es für die Anmeldesperre braucht. WebSockets müssen erlaubt sein.
