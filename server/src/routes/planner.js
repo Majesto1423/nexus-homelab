@@ -148,10 +148,12 @@ const optTime = (v, label) => {
   return t;
 };
 const color = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : null);
+const MAX_REMIND_DAYS = 28; // the longest choice in the form
 const optMinutes = (v) => {
   if (v === '' || v == null || v === false) return null;
   const n = Math.round(Number(v));
-  if (!Number.isFinite(n) || n < 0 || n > 60 * 24 * 14) throw new HttpError(400, 'Ungültige Erinnerung');
+  if (!Number.isFinite(n) || n < 0) throw new HttpError(400, 'Ungültige Erinnerung');
+  if (n > MAX_REMIND_DAYS * 1440) throw new HttpError(400, 'Erinnern geht höchstens 4 Wochen vorher');
   return n;
 };
 
@@ -1031,7 +1033,7 @@ export function dueReminders(now = new Date()) {
     const at = atTime(task.due_date, task.due_time) - task.remind * 60000;
     if (window(at)) out.push({ key: `task:${task.id}:${task.due_date}:${task.due_time || ''}:${task.remind}`, title: task.title, message: `${dueText(task, today)}${task.notes ? `\n${task.notes.slice(0, 200)}` : ''}`, click: `homelab://open/planner/tasks?task=${task.id}` });
   }
-  for (const e of eventItems(addDays(today, -1), addDays(today, 15))) {
+  for (const e of eventItems(addDays(today, -1), addDays(today, MAX_REMIND_DAYS + 1))) {
     if (e.remind == null) continue;
     const at = atTime(e.date, e.time) - e.remind * 60000;
     if (window(at)) out.push({ key: `${e.key}:${e.time || ''}:${e.remind}`, title: e.title, message: `${e.time ? `${e.time}${e.end_time ? `–${e.end_time}` : ''} · ${remindLabel(Math.max(0, Math.round((atTime(e.date, e.time) - t) / 60000)))}` : 'Heute'}${e.sub ? `\n📍 ${e.sub}` : ''}`, click: `homelab://open${e.url}` });
