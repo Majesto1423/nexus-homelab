@@ -798,23 +798,25 @@ function NextTrip({ trip }) {
 }
 
 function AirStats() {
-  const [r, setR] = useState(null);
-  useEffect(() => { api.get('/api/travel/airtrail/stats').then(setR).catch(() => {}); }, []);
+  const { data: r, error, reload } = useLoad('airstats', (signal) => api.get('/api/travel/airtrail/stats', signal));
   const st = r?.stats;
-  if (!st?.flights) return null;
-  const hours = Math.round(st.durationSeconds / 3600);
+  const failed = error?.message || r?.error;
+  if (!failed && (!st || st.flights === 0)) return null; // not connected, or no flight yet
+  const figure = (v, unit = '') => (v == null ? '–' : `${v.toLocaleString('de-DE')}${unit}`);
   return (
     <>
       <h2 className="tr-section">Flüge <span>aus AirTrail</span></h2>
-      <div className="tr-airstats">
-        <div className="tr-next-stats">
-          <div><span>Flüge</span><strong>{st.flights.toLocaleString('de-DE')}</strong></div>
-          <div><span>Strecke</span><strong>{st.distanceKm.toLocaleString('de-DE')} km</strong></div>
-          <div><span>In der Luft</span><strong>{hours ? `${hours.toLocaleString('de-DE')} h` : '–'}</strong></div>
-          <div><span>Flughäfen</span><strong>{st.airports}</strong></div>
+      {failed ? <LoadError error={{ message: failed }} onRetry={reload} /> : (
+        <div className="tr-airstats">
+          <div className="tr-next-stats">
+            <div><span>Flüge</span><strong>{figure(st.flights)}</strong></div>
+            <div><span>Strecke</span><strong>{figure(st.distanceKm, ' km')}</strong></div>
+            <div><span>In der Luft</span><strong>{figure(Math.round((st.durationSeconds || 0) / 3600) || null, ' h')}</strong></div>
+            <div><span>Flughäfen</span><strong>{figure(st.airports)}</strong></div>
+          </div>
+          {r.webUrl && <a className="tr-airstats-link" href={r.webUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> AirTrail öffnen</a>}
         </div>
-        {r.webUrl && <a className="tr-airstats-link" href={r.webUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> AirTrail öffnen</a>}
-      </div>
+      )}
     </>
   );
 }

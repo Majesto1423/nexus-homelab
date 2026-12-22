@@ -171,8 +171,12 @@ async function airportById(id) {
   return airport((await call(`/airports/${Number(id)}`)).data);
 }
 
+// null for a figure AirTrail does not send (any more)
 export async function stats() {
-  return (await call('/stats')).data;
+  const { data } = await call('/stats');
+  const s = Object.fromEntries(['flights', 'distanceKm', 'durationSeconds', 'airports'].map((k) => [k, Number.isFinite(data?.[k]) ? data[k] : null]));
+  if (Object.values(s).every((v) => v === null)) throw new HttpError(502, 'AirTrail hat keine Zahlen geschickt');
+  return s;
 }
 
 // "LH 232", "LH232", "4U 123" → airline IATA + flight number
