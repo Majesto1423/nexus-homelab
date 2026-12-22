@@ -483,7 +483,7 @@ function RecipeDetail({ id, reload, lists }) {
   };
   const remove = async () => {
     if (!window.confirm(`„${r.title}“ löschen?`)) return;
-    await api.del(`/api/food/recipes/${id}`);
+    try { await api.del(`/api/food/recipes/${id}`); } catch (e) { toast(e.message, true); return; }
     reload();
     navigate('/food/recipes');
   };
@@ -660,19 +660,22 @@ function RecipeEditor({ id, reload }) {
   const [ingText, setIngText] = useState('');
   const [parsed, setParsed] = useState([]);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  const [error, setError] = useState(null);
+  const open = () => {
     const fill = (x) => {
       setR({ ...x, tags: (x.tags || []).join(', '), steps: stepsText(x.steps) });
       let grp = null;
       setIngText((x.ingredients || []).map((i) => { const head = i.grp && i.grp !== grp ? `${i.grp}:\n` : ''; grp = i.grp; return head + ingLine(i); }).join('\n'));
     };
-    if (id) api.get(`/api/food/recipes/${id}`).then(fill).catch((e) => toast(e.message, true));
+    setError(null);
+    if (id) api.get(`/api/food/recipes/${id}`).then(fill).catch(setError);
     else {
       let draft = null;
       if (params.get('draft') === '1') { try { draft = JSON.parse(sessionStorage.getItem('fd-draft') || 'null'); } catch {} }
       fill(draft || { title: '', servings: 1, tags: [], steps: [], ingredients: [] });
     }
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
+  useEffect(open, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   // live preview of how the ingredient lines are understood
   useEffect(() => {
     const lines = ingText.split('\n').filter((l) => l.trim() && !/:\s*$/.test(l.trim()));
@@ -680,7 +683,7 @@ function RecipeEditor({ id, reload }) {
     const t = setTimeout(() => api.post('/api/food/parse', { lines }).then(setParsed).catch(() => {}), 350);
     return () => clearTimeout(t);
   }, [ingText]);
-  if (!r) return <PageSkeleton />;
+  if (!r) return <PageSkeleton error={error} onRetry={open}><Link className="btn sm" to="/food/recipes">Alle Rezepte</Link></PageSkeleton>;
   const set = (patch) => setR((x) => ({ ...x, ...patch }));
   const save = async () => {
     setBusy(true);
@@ -752,10 +755,16 @@ function ItemModal({ item, sections, onClose, onSaved }) {
       onSaved(r.items); onClose();
     } catch (e) { toast(e.message, true); }
   };
+  const remove = async () => {
+    try {
+      const r = await api.del(`/api/food/items/${item.id}`);
+      onSaved(r.items); onClose();
+    } catch (e) { toast(e.message, true); }
+  };
   return (
     <Modal title="Artikel" onClose={onClose} footer={(
       <>
-        <button className="btn danger" onClick={async () => { const r = await api.del(`/api/food/items/${item.id}`); onSaved(r.items); onClose(); }}><Trash2 size={15} /> Löschen</button>
+        <button className="btn danger" onClick={remove}><Trash2 size={15} /> Löschen</button>
         <div className="spacer" />
         <button className="btn" onClick={onClose}>Abbrechen</button>
         <button className="btn primary" onClick={save}>Speichern</button>
@@ -839,11 +848,10 @@ function StaplesModal({ staples, onClose, onSaved }) {
 }
 
 function TripsModal({ onClose }) {
-  const [trips, setTrips] = useState(null);
-  useEffect(() => { api.get('/api/food/trips').then(setTrips).catch((e) => toast(e.message, true)); }, []);
+  const { data: trips, error, reload } = useLoad('trips', (signal) => api.get('/api/food/trips', signal));
   return (
     <Modal title="Letzte Einkäufe" onClose={onClose}>
-      {!trips ? <Skeleton /> : !trips.length ? <p className="faint">Noch kein Einkauf abgeschlossen.</p> : (
+      {!trips ? <Skeleton error={error} onRetry={reload} /> : !trips.length ? <p className="faint">Noch kein Einkauf abgeschlossen.</p> : (
         <div className="fd-trips">
           {trips.map((t) => (
             <div key={t.id} className="fd-trip">
@@ -874,10 +882,12 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
   const loadFrequent = useCallback(() => { if (list) api.get(`/api/food/lists/${list.id}/frequent`).then(setFrequent).catch(() => {}); }, [list?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setItems(null); loadFrequent(); }, [loadFrequent]);
   // live: what is typed on the PC shows up on the phone while the list is open
-  usePoll((signal) => {
+  const [error, setError] = useState(null);
+  const load = (signal) => {
     if (!list || busyRef.current) return;
-    api.get(`/api/food/lists/${list.id}/items`, signal).then((r) => { if (!busyRef.current) setItems(r.items); }).catch(() => {});
-  }, 5000, [list?.id]);
+    api.get(`/api/food/lists/${list.id}/items`, signal).then((r) => { setError(null); if (!busyRef.current) setItems(r.items); }).catch(setError);
+  };
+  usePoll(load, 5000, [list?.id]);
   useEffect(() => { if (list) pref.set('list', String(list.id)); }, [list]);
 
   if (!list) return <div className="empty">Keine Einkaufsliste vorhanden.</div>;
@@ -890,6 +900,10 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
     setItems((xs) => xs.map((x) => (x.id === it.id ? { ...x, checked_at: x.checked_at ? null : Date.now() } : x)));
     try { const r = await api.put(`/api/food/items/${it.id}`, { checked: !it.checked_at }); setItems(r.items); } catch (e) { toast(e.message, true); } finally { busyRef.current = false; }
     reloadMeta();
+  };
+  // the ticked ones, or everything
+  const clear = async (all) => {
+    try { const r = await api.post(`/api/food/lists/${list.id}/clear`, all ? { all: true } : {}); setItems(r.items); reloadMeta(); } catch (e) { toast(e.message, true); }
   };
   const all = items || [];
   const open = all.filter((i) => !i.checked_at);
@@ -913,8 +927,8 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
             <div className="fd-menu" onClick={() => setMenu(false)}>
               <button onClick={() => setTrips(true)}><Receipt size={15} /> Letzte Einkäufe</button>
               <button onClick={() => setStaples(true)}><Package size={15} /> „Haben wir immer“ bearbeiten</button>
-              <button disabled={!checked.length} onClick={async () => { const r = await api.post(`/api/food/lists/${list.id}/clear`, {}); setItems(r.items); reloadMeta(); }}><Eraser size={15} /> Abgehakte entfernen (ohne Buchung)</button>
-              <button disabled={!all.length} onClick={async () => { if (!window.confirm('Die ganze Liste leeren?')) return; const r = await api.post(`/api/food/lists/${list.id}/clear`, { all: true }); setItems(r.items); reloadMeta(); }}><Trash2 size={15} /> Liste leeren</button>
+              <button disabled={!checked.length} onClick={() => clear()}><Eraser size={15} /> Abgehakte entfernen (ohne Buchung)</button>
+              <button disabled={!all.length} onClick={() => window.confirm('Die ganze Liste leeren?') && clear(true)}><Trash2 size={15} /> Liste leeren</button>
               <button onClick={async () => {
                 const name = window.prompt('Name der neuen Liste (z. B. Drogerie, Baumarkt)');
                 if (!name?.trim()) return;
@@ -927,7 +941,7 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
       {frequent.length > 0 && (
         <div className="fd-freq">{frequent.map((f) => <button key={f} onClick={() => add(f)}><Plus size={12} /> {f}</button>)}</div>
       )}
-      {!items ? <Skeleton /> : !all.length ? (
+      {!items ? <Skeleton error={error} onRetry={() => { setError(null); load(); }} /> : !all.length ? (
         <div className="empty"><ShoppingCart size={30} /><div>Die Liste ist leer.</div><p className="hint" style={{ marginTop: 6 }}>Schreib oben etwas hinein oder übernimm die Zutaten aus dem Wochenplan.</p></div>
       ) : (
         <div className="fd-sections">
@@ -971,14 +985,11 @@ export default function Food() {
   const navigate = useNavigate();
   const mobile = useMobile();
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : todayIso();
-  const [meta, setMeta] = useState(null);
-  const [recipes, setRecipes] = useState([]);
-  const reloadMeta = useCallback(() => api.get('/api/food/meta').then(setMeta).catch((e) => toast(e.message, true)), []);
-  const reloadRecipes = useCallback(() => api.get('/api/food/recipes').then(setRecipes).catch(() => {}), []);
+  const { data: meta, error, reload: reloadMeta } = useLoad('meta', (signal) => api.get('/api/food/meta', signal));
+  const { data: recipes, error: noRecipes, reload: reloadRecipes } = useLoad('recipes', (signal) => api.get('/api/food/recipes', signal));
   const reload = useCallback(() => { reloadMeta(); reloadRecipes(); }, [reloadMeta, reloadRecipes]);
-  useEffect(() => { reload(); }, [reload]);
 
-  if (!meta) return <PageSkeleton />;
+  if (!meta || !recipes) return <PageSkeleton error={error || noRecipes} onRetry={reload} />;
   const openItems = meta.lists.reduce((s, l) => s + l.open, 0);
 
   // recipe pages have their own header

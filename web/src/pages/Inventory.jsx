@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { CalendarClock, LayoutGrid, List, MapPin, Plus, Search, Settings2, ShieldAlert, Trash2, Wallet, Boxes } from 'lucide-react';
 import { api } from '../api.js';
 import { date, daysUntil, money } from '../format.js';
-import { Field, Modal, PageSkeleton, toast } from '../components/ui.jsx';
+import { Field, Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import InventoryBoardModal, { STANDARD_FIELDS, boardIcon } from '../components/InventoryBoardModal.jsx';
 import { Count, MotionList } from '../motion.jsx';
@@ -130,9 +130,12 @@ function ItemTable({ items, boardOf, showBoard, onOpen }) {
   );
 }
 
+const NONE = [];
+
 export default function Inventory() {
-  const [boards, setBoards] = useState(null);
-  const [items, setItems] = useState([]);
+  const { data: boards, error: noBoards, reload: loadBoards } = useLoad('boards', (signal) => api.get('/api/inventory-boards', signal));
+  const { data: loaded, error: noItems, reload: loadItems } = useLoad('items', (signal) => api.get('/api/inventory', signal));
+  const items = loaded || NONE;
   // the global search links here with ?q=name, the dashboard with ?board=id
   const [params, setParams] = useSearchParams();
   const linked = params.get('q');
@@ -150,10 +153,6 @@ export default function Inventory() {
 
   const setActive = (v) => { setActiveState(v); setCategory(''); pref.set('board', v); };
   const setView = (v) => { setViewState(v); pref.set('view', v); };
-
-  const loadBoards = () => api.get('/api/inventory-boards').then(setBoards).catch((e) => toast(e.message, true));
-  const loadItems = () => api.get('/api/inventory').then(setItems).catch((e) => toast(e.message, true));
-  useEffect(() => { loadBoards(); loadItems(); }, []);
 
   const boardById = useMemo(() => new Map((boards || []).map((b) => [b.id, b])), [boards]);
   const board = active === 'all' ? null : boardById.get(Number(active));
@@ -223,13 +222,13 @@ export default function Inventory() {
 
   const removeItem = async () => {
     if (!window.confirm(`"${editing.name}" wirklich löschen?`)) return;
-    await api.del(`/api/inventory/${editing.id}`);
+    try { await api.del(`/api/inventory/${editing.id}`); } catch (err) { setError(err.message); return; }
     setEditing(null);
     loadItems();
     loadBoards();
   };
 
-  if (!boards) return <PageSkeleton />;
+  if (!boards || !loaded) return <PageSkeleton error={noBoards || noItems} onRetry={() => { loadBoards(); loadItems(); }} />;
   const ActiveIcon = boardIcon(board?.icon);
 
   return (
@@ -349,7 +348,7 @@ export default function Inventory() {
         <InventoryBoardModal
           board={boardModal.id ? boardModal : null}
           onClose={() => setBoardModal(null)}
-          onSaved={(b) => { setBoardModal(null); loadBoards(); setActive(String(b.id)); toast('Board gespeichert'); }}
+          onSaved={async (b) => { setBoardModal(null); toast('Board gespeichert'); await loadBoards(); setActive(String(b.id)); }}
           onDeleted={() => { setBoardModal(null); loadBoards(); setActive('all'); toast('Board gelöscht'); }}
         />
       )}

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Brush, Camera, Copy, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, PageSkeleton, toast } from '../components/ui.jsx';
+import { Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
 
 // Zeichnen: own drawings with layers, pictures to place, stretch and turn. The editor is its own chunk.
 // CSS prefix `dr-`.
@@ -174,11 +174,9 @@ function Card({ d, onChanged }) {
 }
 
 function Gallery() {
-  const [list, setList] = useState(null);
+  const { data: list, error, reload: load } = useLoad('drawings', (signal) => api.get('/api/drawings', signal));
   const [creating, setCreating] = useState(false);
-  const load = () => api.get('/api/drawings').then(setList, (e) => { toast(e.message, true); setList([]); });
-  useEffect(() => { load(); }, []);
-  if (!list) return <PageSkeleton />;
+  if (!list) return <PageSkeleton error={error} onRetry={load} />;
   return (
     <div className="dr">
       <div className="page-head">

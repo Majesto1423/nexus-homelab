@@ -276,7 +276,7 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
                     <div key={s.id} className={`pl-sub ${s.done_at ? 'done' : ''}`}>
                       <Check0 small done={!!s.done_at} onClick={() => toggle(s, !s.done_at)} />
                       <span>{s.title}</span>
-                      <button className="btn sm icon ghost" onClick={() => api.del(`/api/planner/tasks/${s.id}`).then(() => { load(); onChanged(); })} aria-label="Unteraufgabe löschen"><X size={14} /></button>
+                      <button className="btn sm icon ghost" onClick={() => api.del(`/api/planner/tasks/${s.id}`).then(() => { load(); onChanged(); }).catch((e) => toast(e.message, true))} aria-label="Unteraufgabe löschen"><X size={14} /></button>
                     </div>
                   ))}
                   <div className="pl-sub add">
@@ -639,6 +639,10 @@ function ListsView({ tasks, lists, sel, setSel, actions, reload, onEditList, mob
     reload();
   };
 
+  const clearDone = async (which) => {
+    try { await api.post('/api/planner/tasks/clear-done', which); reload(); } catch (e) { toast(e.message, true); }
+  };
+
   const row = (t) => {
     const s = subs(t.id);
     const overdueDay = t.due_date && t.due_date < today && !t.done_at;
@@ -687,7 +691,7 @@ function ListsView({ tasks, lists, sel, setSel, actions, reload, onEditList, mob
           {list && <button className="btn sm icon ghost" onClick={() => onEditList(list)} aria-label="Liste bearbeiten" title="Liste bearbeiten"><Pencil size={15} /></button>}
           <div className="spacer" />
           {sel === 'done' && counts.done > 0 && (
-            <button className="btn sm ghost" onClick={async () => { if (!window.confirm('Alle erledigten Aufgaben endgültig löschen?')) return; await api.post('/api/planner/tasks/clear-done', {}); reload(); }}><Eraser size={14} /> Erledigte löschen</button>
+            <button className="btn sm ghost" onClick={() => window.confirm('Alle erledigten Aufgaben endgültig löschen?') && clearDone({})}><Eraser size={14} /> Erledigte löschen</button>
           )}
         </div>
         {sel !== 'done' && (
@@ -706,7 +710,7 @@ function ListsView({ tasks, lists, sel, setSel, actions, reload, onEditList, mob
             {showDone && (
               <Unfold>
                 <MotionList className="card pl-rows">{doneHere.map(row)}</MotionList>
-                <button className="btn sm ghost" onClick={async () => { await api.post('/api/planner/tasks/clear-done', { list_id: sel }); reload(); }}><Eraser size={14} /> Erledigte dieser Liste löschen</button>
+                <button className="btn sm ghost" onClick={() => clearDone({ list_id: sel })}><Eraser size={14} /> Erledigte dieser Liste löschen</button>
               </Unfold>
             )}
           </>

@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import CrudTable from '../components/CrudTable.jsx';
 import { api } from '../api.js';
 import { cidrSize, ipInCidr } from '../format.js';
-import { toast, usePoll } from '../components/ui.jsx';
+import { Skeleton, toast, useLoad, usePoll } from '../components/ui.jsx';
 import NetDevices from '../components/NetDevices.jsx';
 import NetDeviceEditor, { useSwitches } from '../components/NetDeviceEditor.jsx';
 import NetNeighbors from '../components/NetNeighbors.jsx';
@@ -12,7 +12,7 @@ import SubnetAddresses from '../components/NetAddresses.jsx';
 import NetInternet from '../components/NetInternet.jsx';
 import NetTools from '../components/NetTools.jsx';
 import NetUnifiImport from '../components/NetUnifiImport.jsx';
-import { SnmpProfiles, loadProfiles } from '../components/SnmpProfiles.jsx';
+import { SnmpProfiles } from '../components/SnmpProfiles.jsx';
 
 const TABS = ['devices', 'plan', 'internet', 'new', 'subnets', 'tools'];
 
@@ -28,9 +28,11 @@ export default function Network() {
     : null));
   const [initialQuery] = useState(() => params.get('q') || '');
   useEffect(() => { if (params.get('new') || params.get('q')) setParams({}, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [devices, setDevices] = useState([]);
-  const [subnets, setSubnets] = useState([]);
+  const [devices, setDevices] = useState(null);
+  const [noDevices, setNoDevices] = useState(null); // why there are none
+  const { data: subnets, error: noSubnets, reload: loadSubnets, setData: setSubnets } = useLoad('subnets', (signal) => api.get('/api/subnets', signal));
   const [neighbors, setNeighbors] = useState(null);
+  const [noNeighbors, setNoNeighbors] = useState(null);
   const [limits, setLimits] = useState({});
   const [profiles, setProfiles] = useState(null); // open dialog with the SNMP access profiles
   const [version, setVersion] = useState(0); // counts saved changes, so the plan loads again
@@ -38,14 +40,13 @@ export default function Network() {
   const [plans, setPlans] = useState([]);
   const switches = useSwitches();
 
-  const loadDevices = () => api.get('/api/net-devices').then(setDevices).catch(() => {});
-  const loadNeighbors = () => api.get('/api/net-neighbors').then(setNeighbors).catch(() => {});
+  const loadDevices = () => api.get('/api/net-devices').then(setDevices).catch(setNoDevices);
+  const loadNeighbors = () => api.get('/api/net-neighbors').then(setNeighbors).catch(setNoNeighbors);
   // keep the status fresh
   usePoll(() => { if (tab === 'devices' || tab === 'subnets' || tab === 'tools') loadDevices(); }, 30000, [tab]);
   usePoll(loadNeighbors, 60000, []);
 
   useEffect(() => {
-    api.get('/api/subnets').then(setSubnets).catch(() => {});
     api.get('/api/net-plans').then(setPlans).catch(() => {});
     api.get('/api/settings').then((s) => setLimits(s.alerts || {})).catch(() => {});
     api.get('/api/net-devices/unifi/ready').then((r) => setUnifi((u) => ({ ...u, ready: r.configured }))).catch(() => {});
@@ -60,10 +61,10 @@ export default function Network() {
     // the first check of a new device takes a moment
     setTimeout(loadDevices, 2500);
   };
-  const openProfiles = () => loadProfiles().then(setProfiles);
+  const openProfiles = () => api.get('/api/snmp-profiles').then(setProfiles).catch((e) => toast(e.message, true));
   const unknown = neighbors?.items.filter((n) => !n.ignored).length || 0;
 
-  const subnetStats = useMemo(() => Object.fromEntries(subnets.map((s) => [s.id, devices.filter((d) => ipInCidr(d.ip, s.cidr)).length])), [subnets, devices]);
+  const subnetStats = useMemo(() => Object.fromEntries((subnets || []).map((s) => [s.id, (devices || []).filter((d) => ipInCidr(d.ip, s.cidr)).length])), [subnets, devices]);
 
   const planName = (id) => plans.find((p) => p.id === id)?.name || null;
   const subnetColumns = [
@@ -113,16 +114,18 @@ export default function Network() {
           <button className={tab === 'tools' ? 'on' : ''} onClick={() => setTab('tools')}>Werkzeuge</button>
         </div>
       </div>
-      {tab === 'devices' ? (
+      {tab === 'internet' ? (
+        <NetInternet />
+      ) : tab === 'new' ? (
+        <NetNeighbors data={neighbors} error={noNeighbors} onRetry={() => { setNoNeighbors(null); loadNeighbors(); }} onData={setNeighbors} onAdd={setEditing} onImported={loadDevices} />
+      ) : !subnets || (!devices && tab !== 'plan') ? (
+        <div className="card card-pad"><Skeleton lines={5} error={noSubnets || noDevices} onRetry={() => { setNoDevices(null); loadDevices(); loadSubnets(); }} /></div>
+      ) : tab === 'devices' ? (
         <NetDevices devices={devices} subnets={subnets} switchLabel={switches.label} limits={limits}
           onEdit={setEditing} onProfiles={openProfiles} onChanged={changed} initialQuery={initialQuery} plans={plans}
           onUnifi={unifi.ready ? () => setUnifi((u) => ({ ...u, open: true })) : null} />
       ) : tab === 'plan' ? (
         <NetPlan subnets={subnets} version={version} onAddDevice={setEditing} onPlans={setPlans} />
-      ) : tab === 'internet' ? (
-        <NetInternet />
-      ) : tab === 'new' ? (
-        <NetNeighbors data={neighbors} onData={setNeighbors} onAdd={setEditing} onImported={loadDevices} />
       ) : tab === 'tools' ? (
         <NetTools devices={devices} subnets={subnets} onAdd={setEditing} onImported={() => { loadDevices(); setTab('devices'); }} />
       ) : (

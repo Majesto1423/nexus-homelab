@@ -4,7 +4,7 @@ import { Activity, AlertTriangle, Plus, X } from 'lucide-react';
 import { api } from '../api.js';
 import { canEdit } from '../access.js';
 import { relative } from '../format.js';
-import { toast } from './ui.jsx';
+import { LoadError, toast, useLoad } from './ui.jsx';
 
 // Which addresses of a subnet are taken, as a grid: one cell per address, sixteen to a row.
 
@@ -80,18 +80,11 @@ function Detail({ cell, onClose, onAdd, subnet }) {
 export default function SubnetAddresses({ subnets, onAdd, version }) {
   const valid = subnets.filter((s) => /\/(2[2-9]|3[0-2])$/.test(String(s.cidr || '').trim()));
   const [id, setId] = useState(null);
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
   const [picked, setPicked] = useState(null);
   const current = valid.find((s) => s.id === id) || valid[0];
 
-  useEffect(() => {
-    if (!current) return undefined;
-    const stop = new AbortController();
-    setError('');
-    api.get(`/api/subnets/${current.id}/addresses`, stop.signal).then(setData).catch((e) => { setData(null); setError(e.message); });
-    return () => stop.abort();
-  }, [current?.id, current?.cidr, current?.dhcp_range, current?.gateway, current?.dns, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data, error, reload } = useLoad(current?.id, (signal) => (current ? api.get(`/api/subnets/${current.id}/addresses`, signal) : null),
+    [current?.cidr, current?.dhcp_range, current?.gateway, current?.dns, version]);
   useEffect(() => { setPicked(null); }, [current?.id]);
 
   const cells = useMemo(() => {
@@ -130,7 +123,7 @@ export default function SubnetAddresses({ subnets, onAdd, version }) {
         )}
         <span className="faint mono">{current.cidr}{current.vlan != null && current.vlan !== '' ? ` · VLAN ${current.vlan}` : ''}</span>
       </div>
-      {error && <div className="card-body"><div className="error-box">{error}</div></div>}
+      {error && <LoadError error={error} onRetry={reload} />}
       {data && cells && (
         <>
           <div className="ipg-figs">

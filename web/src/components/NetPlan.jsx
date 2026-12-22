@@ -9,7 +9,7 @@ import { ipInCidr } from '../format.js';
 import { portList } from '../rackModels.js';
 import { H, MARGIN, W, labelAt, layoutPlan, pathOf, route } from '../netplanLayout.js';
 import { downloadPlan } from '../netplanExport.js';
-import { Field, Modal, PageSkeleton, toast, usePoll } from './ui.jsx';
+import { Field, LoadError, Modal, PageSkeleton, toast, usePoll } from './ui.jsx';
 import { KIND_ICONS } from './NetDevices.jsx';
 import { bits, speed } from './NetMonitor.jsx';
 import { wakeDevice } from './NetTools.jsx';
@@ -385,7 +385,7 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
   const wantRef = useRef(want);
   wantRef.current = want;
   const [planForm, setPlanForm] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
   const [opts, setOpts] = useState(() => ({ color: 'status', vms: true, services: true, clients: false, ...readOpts() }));
   const [sel, setSel] = useState(null);
   const [query, setQuery] = useState('');
@@ -409,8 +409,8 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
       // switched to another plan meanwhile
       if (wantRef.current !== asked) return;
       setData(d);
-      setError('');
-    }).catch((e) => setError(e.message));
+      setError(null);
+    }).catch((e) => { if (wantRef.current === asked) setError(e); });
   };
   usePoll(load, 30000, [version, want]);
   const choosePlan = (id) => {
@@ -716,7 +716,7 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     centerOn(hit.key);
   };
 
-  if (error && !data) return <div className={mini ? 'empty' : 'card empty'}>{error}</div>;
+  if (error && !data) return <LoadError error={error} onRetry={() => { setError(null); load(); }} />;
   if (!data) return mini ? <div className="np-mini-empty" /> : <PageSkeleton />;
 
   const selLinks = new Set(sel?.type === 'node' ? links.filter((l) => l.a === sel.key || l.b === sel.key).map((l) => l.id) : sel?.type === 'link' ? [sel.key] : []);

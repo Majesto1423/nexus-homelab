@@ -1,4 +1,4 @@
-import { Children, Suspense, createContext, lazy, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Children, Suspense, createContext, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Area, AreaChart, Bar as RBar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
@@ -11,7 +11,7 @@ import {
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { canEdit } from '../access.js';
-import { LoadError, Modal, Skeleton, toast, usePoll } from './ui.jsx';
+import { LoadError, Modal, Skeleton, toast, usePolled } from './ui.jsx';
 import { PingTool } from './NetDevices.jsx';
 import { bits } from './NetMonitor.jsx';
 import { bytes, date, money, pct, pctText, relative } from '../format.js';
@@ -97,19 +97,22 @@ export function CardHead({ icon: Icon, title, to, linkLabel, children }) {
   );
 }
 
-function Loading() {
-  return <Skeleton className="pad" />;
-}
+// what a module shows as long as it has nothing: placeholders, or why there is nothing
+const Loading = (props) => <Skeleton className="pad" {...props} />;
+
+// in place of what Proxmox delivers, until it is there
+export const PveWait = ({ error, onRetry }) => (error?.code === 'not_configured'
+  ? <div className="empty">Proxmox ist noch nicht verbunden. <Link to="/settings/proxmox">Jetzt einrichten</Link></div>
+  : <Loading error={error} onRetry={onRetry} />);
 
 // ---------- 1. Service uptime ----------
 
 export function UptimeWidget() {
-  const [list, setList] = useState(null);
-  usePoll(() => { api.get('/api/widgets/uptime').then(setList).catch(() => {}); }, 120000);
+  const { data: list, error, reload } = usePolled((signal) => api.get('/api/widgets/uptime', signal), 120000);
   return (
     <div className="card">
       <CardHead icon={Timer} title="Verfügbarkeit · 24 h" to="/services" linkLabel="Dienste" />
-      {!list ? <Loading /> : !list.length ? (
+      {!list ? <Loading error={error} onRetry={reload} /> : !list.length ? (
         <div className="empty">Noch keine Dienste mit Verfügbarkeits-Check. <Link to="/services">Dienst anlegen</Link></div>
       ) : (
         <div className="dash-list">
@@ -182,10 +185,7 @@ export function TrafficWidget() {
   const [device, setDevice] = useState(() => pref.get('traffic.device', ''));
   const [port, setPort] = useState(() => pref.get('traffic.port', 'auto'));
   const [hours, setHours] = useState(() => Number(pref.get('traffic.hours', 6)));
-  const [data, setData] = useState(null);
-
-  const load = (signal) => api.get(`/api/widgets/traffic?${new URLSearchParams({ device, port, hours })}`, signal).then(setData).catch(() => {});
-  usePoll(load, 60000, [device, port, hours]);
+  const { data, error, reload } = usePolled((signal) => api.get(`/api/widgets/traffic?${new URLSearchParams({ device, port, hours })}`, signal), 60000, [device, port, hours]);
 
   const choose = (k, v) => {
     if (k === 'device') { setDevice(v); setPort('auto'); pref.set('traffic.device', v); pref.set('traffic.port', 'auto'); }
@@ -205,7 +205,7 @@ export function TrafficWidget() {
           {[1, 6, 24].map((h) => <button key={h} className={hours === h ? 'on' : ''} onClick={() => choose('hours', h)}>{h} h</button>)}
         </div>
       </CardHead>
-      {!data ? <Loading /> : !data.devices.length ? (
+      {!data ? <Loading error={error} onRetry={reload} /> : !data.devices.length ? (
         <div className="empty">Kein Gerät mit SNMP-Überwachung. <Link to="/network">Im Netzwerk einrichten</Link></div>
       ) : (
         <div className="card-body stack">
@@ -326,17 +326,15 @@ function LocationSearch({ onPick, onCancel }) {
 }
 
 export function WeatherWidget({ size }) {
-  const [w, setW] = useState(null);
+  const { data: w, setData: setW, error, reload } = usePolled((signal) => api.get('/api/widgets/weather', signal), 10 * 60000);
   const [picking, setPicking] = useState(false);
-  const load = () => api.get('/api/widgets/weather').then(setW).catch((e) => setW({ error: e.message }));
-  usePoll(load, 10 * 60000);
 
   const pick = async (r) => {
     try {
       await api.put('/api/widgets/weather/location', { name: r.name, lat: r.lat, lon: r.lon });
       setPicking(false);
       setW(null);
-      load();
+      reload();
     } catch (e) {
       toast(e.message, true);
     }
@@ -362,7 +360,7 @@ export function WeatherWidget({ size }) {
       <CardHead icon={Sun} title={w?.location ? w.location.name : 'Wetter'}>
         {w?.location && !picking && <button className="btn sm icon ghost" onClick={() => setPicking(true)} aria-label="Ort ändern" title="Ort ändern"><Settings2 size={15} /></button>}
       </CardHead>
-      {!w ? <Loading /> : w.error ? <div className="empty">{w.error}</div> : picking || !w.location ? (
+      {!w ? <Loading error={error} onRetry={reload} /> : picking || !w.location ? (
         <>
           {!w.location && !picking && <div className="card-body muted" style={{ paddingBottom: 0 }}>Wähle den Ort für die Wettervorhersage.</div>}
           <LocationSearch onPick={pick} onCancel={w.location ? () => setPicking(false) : null} />
@@ -488,26 +486,45 @@ function HaPicker({ selected, onClose, onSaved }) {
   );
 }
 
+// The browser reconnects by itself when the line drops, but gives up when it gets an error for an answer, as while
+// Nexus restarts: then another try every ten seconds. `lost` as long as nothing arrives.
+function useStream(url, onData) {
+  const [lost, setLost] = useState(false);
+  const now = useRef({}).current;
+  now.onData = onData;
+  const connect = useCallback(() => {
+    clearTimeout(now.again);
+    now.es?.close();
+    const es = new EventSource(url);
+    now.es = es;
+    es.onmessage = (ev) => { setLost(false); now.onData(JSON.parse(ev.data)); };
+    es.onerror = () => {
+      setLost(true);
+      if (es.readyState === EventSource.CLOSED) now.again = setTimeout(connect, 10000);
+    };
+  }, [url, now]);
+  useEffect(() => {
+    connect();
+    return () => { clearTimeout(now.again); now.es.close(); };
+  }, [connect, now]);
+  return [lost, connect];
+}
+
 export function HaWidget() {
   const [data, setData] = useState(null);
   const [picking, setPicking] = useState(false);
   // entities switched here but not yet confirmed by Home Assistant
   const [pending, setPending] = useState({});
 
-  // live state from the server; EventSource reconnects on its own after network hiccups
-  useEffect(() => {
-    const es = new EventSource('/api/widgets/ha/stream');
-    es.onmessage = (ev) => {
-      const next = JSON.parse(ev.data);
-      setData(next);
-      setPending((p) => {
-        const left = { ...p };
-        for (const e of next.entities || []) if (left[e.entity_id] && left[e.entity_id] !== e.state) delete left[e.entity_id];
-        return left;
-      });
-    };
-    return () => es.close();
-  }, []);
+  // live state from the server
+  const [lost, connect] = useStream('/api/widgets/ha/stream', (next) => {
+    setData(next);
+    setPending((p) => {
+      const left = { ...p };
+      for (const e of next.entities || []) if (left[e.entity_id] && left[e.entity_id] !== e.state) delete left[e.entity_id];
+      return left;
+    });
+  });
 
   const toggle = async (e) => {
     setPending((p) => ({ ...p, [e.entity_id]: e.state }));
@@ -525,11 +542,12 @@ export function HaWidget() {
   return (
     <div className="card">
       <CardHead icon={House} title="Home Assistant">
+        {data && lost && <span className="faint dash-meta">Verbindung unterbrochen</span>}
         {data?.connected && canEdit('homeassistant') && (
           <button className="btn sm icon ghost" onClick={() => setPicking(true)} aria-label="Entitäten wählen" title="Entitäten wählen"><Settings2 size={15} /></button>
         )}
       </CardHead>
-      {!data ? <Loading /> : !data.configured ? (
+      {!data ? <Loading error={lost && new Error('Keine Verbindung zu Nexus')} onRetry={connect} /> : !data.configured ? (
         <div className="empty">Home Assistant ist noch nicht verbunden. <Link to="/settings/homeassistant">In den Einstellungen einrichten</Link></div>
       ) : !data.connected ? (
         <div className="empty">{data.error || 'Verbinde mit Home Assistant…'}</div>
@@ -565,17 +583,14 @@ export function HaWidget() {
 
 export function UpdatesWidget({ node, compact }) {
   const big = useDashZoom()?.open; // enlarged: the whole list
-  const [u, setU] = useState(null);
-  usePoll(() => {
-    api.get(`/api/widgets/updates${node ? `?node=${encodeURIComponent(node)}` : ''}`).then(setU).catch((e) => setU({ fatal: e.message, code: e.code }));
-  }, 30 * 60000, [node]);
+  const { data: u, error, reload } = usePolled((signal) => api.get(`/api/widgets/updates${node ? `?node=${encodeURIComponent(node)}` : ''}`, signal), 30 * 60000, [node]);
   const count = u?.updates?.length ?? null;
   return (
     <div className="card">
       <CardHead icon={PackageCheck} title={node ? `Updates · ${node}` : 'Updates'} />
-      {!u ? <Loading /> : u.fatal ? (
-        <div className="empty">{u.code === 'not_configured' ? <>Proxmox ist nicht verbunden. <Link to="/settings/proxmox">Einrichten</Link></> : u.fatal}</div>
-      ) : (
+      {!u && error?.code === 'not_configured' ? (
+        <div className="empty">Proxmox ist nicht verbunden. <Link to="/settings/proxmox">Einrichten</Link></div>
+      ) : !u ? <Loading error={error} onRetry={reload} /> : (
         <div className="card-body stack">
           <div className={`upd-summary ${count ? 'has' : count === 0 ? 'none' : ''}`}>
             <PackageCheck size={20} />
@@ -608,13 +623,12 @@ export function UpdatesWidget({ node, compact }) {
 // ---------- 14. Internet ----------
 
 export function InternetWidget() {
-  const [n, setN] = useState(null);
+  const { data: n, setData: setN, error, reload } = usePolled((signal) => api.get('/api/widgets/internet', signal), 60000);
   const [busy, setBusy] = useState(false);
-  const load = (refresh) => {
+  const check = async () => {
     setBusy(true);
-    return api.get(`/api/widgets/internet${refresh ? '?refresh=1' : ''}`).then(setN).catch((e) => setN({ error: e.message })).finally(() => setBusy(false));
+    try { setN(await api.get('/api/widgets/internet?refresh=1')); } catch (e) { toast(e.message, true); } finally { setBusy(false); }
   };
-  usePoll(() => load(false), 60000);
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(n.ip); toast('IP-Adresse kopiert'); } catch { toast('Kopieren nicht möglich', true); }
@@ -623,11 +637,11 @@ export function InternetWidget() {
   return (
     <div className="card">
       <CardHead icon={Globe} title="Internet">
-        <button className="btn sm icon ghost" onClick={() => load(true)} disabled={busy} aria-label="Neu prüfen" title="Neu prüfen">
+        <button className="btn sm icon ghost" onClick={check} disabled={busy} aria-label="Neu prüfen" title="Neu prüfen">
           <RefreshCw size={14} className={busy ? 'spin' : ''} />
         </button>
       </CardHead>
-      {!n ? <Loading /> : n.error ? <div className="empty">{n.error}</div> : (
+      {!n ? <Loading error={error} onRetry={reload} /> : (
         <div className="card-body stack">
           <div className={`net-state ${n.online ? 'up' : 'down'}`}>
             {n.online ? <Wifi size={20} /> : <WifiOff size={20} />}
@@ -667,13 +681,12 @@ export function InternetWidget() {
 // ---------- 15. Certificates ----------
 
 export function CertsWidget() {
-  const [c, setC] = useState(null);
-  usePoll(() => { api.get('/api/widgets/certs').then(setC).catch(() => {}); }, 10 * 60000);
+  const { data: c, error, reload } = usePolled((signal) => api.get('/api/widgets/certs', signal), 10 * 60000);
   const now = Date.now();
   return (
     <div className="card">
       <CardHead icon={ShieldCheck} title="Zertifikate" to="/services" linkLabel="Dienste" />
-      {!c ? <Loading /> : !c.services.length ? (
+      {!c ? <Loading error={error} onRetry={reload} /> : !c.services.length ? (
         <div className="empty">Noch keine HTTPS-Dienste mit geprüftem Zertifikat. Der Check läuft alle 6 Stunden.</div>
       ) : (
         <div className="dash-list">
@@ -699,7 +712,7 @@ export function CertsWidget() {
 
 // ---------- 16. Top guests by CPU or RAM ----------
 
-export function TopGuestsWidget({ pve, error }) {
+export function TopGuestsWidget({ pve, error, onRetry }) {
   const big = useDashZoom()?.open; // enlarged: the whole list
   const [by, setBy] = useState(() => pref.get('top.by', 'cpu'));
   const choose = (v) => { setBy(v); pref.set('top.by', v); };
@@ -714,9 +727,7 @@ export function TopGuestsWidget({ pve, error }) {
           <button className={by === 'mem' ? 'on' : ''} onClick={() => choose('mem')}>RAM</button>
         </div>
       </CardHead>
-      {!pve ? (
-        error ? <div className="empty">{error.code === 'not_configured' ? <>Proxmox ist nicht verbunden. <Link to="/settings/proxmox">Einrichten</Link></> : error.message}</div> : <Loading />
-      ) : !list.length ? <div className="empty">Keine laufenden VMs oder Container.</div> : (
+      {!pve ? <PveWait error={error} onRetry={onRetry} /> : !list.length ? <div className="empty">Keine laufenden VMs oder Container.</div> : (
         <div className="dash-list">
           {list.map((g) => (
             <Link key={g.vmid} to={`/proxmox/${g.type}/${g.vmid}`} className="dash-row top-row">
@@ -739,12 +750,11 @@ export function TopGuestsWidget({ pve, error }) {
 // ---------- 17. Recently edited docs ----------
 
 export function RecentDocsWidget() {
-  const [docs, setDocs] = useState(null);
-  usePoll(() => { api.get('/api/widgets/recent-docs').then(setDocs).catch(() => {}); }, 5 * 60000);
+  const { data: docs, error, reload } = usePolled((signal) => api.get('/api/widgets/recent-docs', signal), 5 * 60000);
   return (
     <div className="card">
       <CardHead icon={FileClock} title="Zuletzt bearbeitet" to="/docs" linkLabel="Dokumente" />
-      {!docs ? <Loading /> : !docs.length ? (
+      {!docs ? <Loading error={error} onRetry={reload} /> : !docs.length ? (
         <div className="empty">Noch keine Dokumente. <Link to="/docs">Dokument anlegen</Link></div>
       ) : (
         <div className="dash-list">
@@ -768,23 +778,21 @@ export function RecentDocsWidget() {
 
 export function WatchingWidget() {
   const big = useDashZoom()?.open; // enlarged: the whole list
-  const [list, setList] = useState(null);
+  const { data: list, error, reload } = usePolled((signal) => api.get('/api/media/watching', signal), 10 * 60000);
   const [busy, setBusy] = useState(0);
-  const load = () => api.get('/api/media/watching').then(setList).catch(() => setList((l) => l || []));
-  usePoll(load, 10 * 60000);
   const next = async (m) => {
     setBusy(m.id);
     try {
       await api.post(`/api/media/${m.id}/episodes`, { season: m.progress.next.season, episode: m.progress.next.episode, watched: true });
       toast(`${m.title}: ${epLabel(m.progress.next.season, m.progress.next.episode)} gesehen`);
-      await load();
+      await reload();
     } catch (e) { toast(e.message, true); } finally { setBusy(0); }
   };
   const shown = (list || []).slice(0, big ? 20 : 5);
   return (
     <div className="card">
       <CardHead icon={Clapperboard} title="Schaue ich gerade" to="/media" linkLabel="Alle" />
-      {!list ? <Loading /> : !shown.length ? (
+      {!list ? <Loading error={error} onRetry={reload} /> : !shown.length ? (
         <div className="empty">Gerade keine Serie. <Link to="/media">Etwas suchen</Link></div>
       ) : (
         <div className="dash-list">
@@ -821,13 +829,12 @@ export function WatchingWidget() {
 
 export function PlayingWidget() {
   const big = useDashZoom()?.open; // enlarged: the whole list
-  const [list, setList] = useState(null);
-  usePoll(() => { api.get('/api/games/playing').then(setList).catch(() => setList((l) => l || [])); }, 10 * 60000);
+  const { data: list, error, reload } = usePolled((signal) => api.get('/api/games/playing', signal), 10 * 60000);
   const shown = (list || []).slice(0, big ? 20 : 5);
   return (
     <div className="card">
       <CardHead icon={Gamepad2} title="Spiele ich gerade" to="/games" linkLabel="Alle" />
-      {!list ? <Loading /> : !shown.length ? (
+      {!list ? <Loading error={error} onRetry={reload} /> : !shown.length ? (
         <div className="empty">Gerade kein Spiel. <Link to="/games">Etwas suchen</Link></div>
       ) : (
         <div className="dash-list">
@@ -854,13 +861,12 @@ export function PlayingWidget() {
 // ---------- 18. Login security ----------
 
 export function SecurityWidget() {
-  const [s, setS] = useState(null);
-  usePoll(() => { api.get('/api/auth/security').then(setS).catch(() => {}); }, 5 * 60000);
+  const { data: s, error, reload } = usePolled((signal) => api.get('/api/auth/security', signal), 5 * 60000);
   const lastFail = s?.logins.find((l) => !l.ok);
   return (
     <div className="card">
       <CardHead icon={LockKeyhole} title="Sicherheit" to="/settings/security" linkLabel="Einstellungen" />
-      {!s ? <Loading /> : (
+      {!s ? <Loading error={error} onRetry={reload} /> : (
         <div className="dash-list">
           <div className="dash-row">
             {s.twofactor ? <ShieldCheck size={15} style={{ color: 'var(--ok)' }} /> : <ShieldAlert size={15} style={{ color: 'var(--warn)' }} />}
@@ -895,14 +901,13 @@ export function SecurityWidget() {
 // ---------- 19. Inventory value ----------
 
 export function InventoryValueWidget() {
-  const [boards, setBoards] = useState(null);
-  usePoll(() => { api.get('/api/inventory-boards').then(setBoards).catch(() => {}); }, 10 * 60000);
+  const { data: boards, error, reload } = usePolled((signal) => api.get('/api/inventory-boards', signal), 10 * 60000);
   const total = boards?.reduce((a, b) => a + (b.value || 0), 0) || 0;
   const count = boards?.reduce((a, b) => a + b.count, 0) || 0;
   return (
     <div className="card">
       <CardHead icon={Coins} title="Inventarwert" to="/inventory" linkLabel="Inventar" />
-      {!boards ? <Loading /> : !count ? (
+      {!boards ? <Loading error={error} onRetry={reload} /> : !count ? (
         <div className="empty">Noch keine Einträge im Inventar. <Link to="/inventory">Eintrag anlegen</Link></div>
       ) : (
         <div className="card-body stack">
@@ -930,15 +935,14 @@ export function InventoryValueWidget() {
 // ---------- 20. Immich statistics ----------
 
 export function ImmichStatsWidget() {
-  const [s, setS] = useState(null);
-  usePoll(() => { api.get('/api/widgets/immich').then(setS).catch((e) => setS({ error: e.message, code: e.code })); }, 10 * 60000);
+  const { data: s, error, reload } = usePolled((signal) => api.get('/api/widgets/immich', signal), 10 * 60000);
   const num = (v) => (v === null || v === undefined ? '–' : v.toLocaleString('de-DE'));
   return (
     <div className="card">
       <CardHead icon={Images} title="Immich" to="/photos" linkLabel="Fotos" />
-      {!s ? <Loading /> : s.error ? (
-        <div className="empty">{s.code === 'not_configured' ? <>Immich ist nicht verbunden. <Link to="/settings/immich">Einrichten</Link></> : s.error}</div>
-      ) : (
+      {!s && error?.code === 'not_configured' ? (
+        <div className="empty">Immich ist nicht verbunden. <Link to="/settings/immich">Einrichten</Link></div>
+      ) : !s ? <Loading error={error} onRetry={reload} /> : (
         <div className="card-body stack">
           <div className="mini-stats">
             <div><Images size={15} /><strong>{num(s.images)}</strong><small>Fotos</small></div>
@@ -1045,11 +1049,10 @@ export function BookmarksWidget() {
 // ---------- 22. Finances ----------
 
 export function FinanceWidget({ size }) {
-  const [f, setF] = useState(null);
+  const { data: f, error, reload } = usePolled((signal) => api.get('/api/finance/dashboard', signal), 5 * 60000);
   // amounts can be hidden, e.g. on a wall-mounted dashboard; remembered per browser
   const [hidden, setHidden] = useState(() => pref.get('fin-hidden', '0') === '1');
   const navigate = useNavigate();
-  usePoll(() => { api.get('/api/finance/dashboard').then(setF).catch((e) => setF({ error: e.message })); }, 5 * 60000);
   const toggle = () => setHidden((h) => { pref.set('fin-hidden', h ? '0' : '1'); return !h; });
   const eur = (v) => (hidden ? '•••• €' : money(v));
   const wide = size === 'm' || size === 'l';
@@ -1064,7 +1067,7 @@ export function FinanceWidget({ size }) {
         </button>
         {canEdit('finance') && <button className="btn sm icon ghost" onClick={() => navigate('/finance/transactions?add=1')} title="Ausgabe erfassen" aria-label="Ausgabe erfassen"><Plus size={16} /></button>}
       </CardHead>
-      {!f ? <Loading /> : f.error ? <div className="empty">{f.error}</div> : !f.total ? (
+      {!f ? <Loading error={error} onRetry={reload} /> : !f.total ? (
         <div className="empty">Noch keine Ausgaben erfasst. <Link to="/finance/transactions?add=1">Erste Ausgabe eintragen</Link></div>
       ) : (
         <div className={`card-body fin-w ${wide ? 'wide' : ''}`}>

@@ -8,13 +8,13 @@ import {
   Plane, Gamepad2, CalendarDays, NotebookPen, Gift, Mail, Search, Cpu, MemoryStick, HardDrive, Router,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Bar, LoadError, Modal, usePoll, toast } from '../components/ui.jsx';
+import { Bar, LoadError, Modal, Skeleton, usePolled, toast } from '../components/ui.jsx';
 import PhotoSlideshow from '../components/PhotoSlideshow.jsx';
 import { ServiceIcon, openService, isPaused } from './Services.jsx';
 import {
   CardHead, UptimeWidget, PingWidget, TrafficWidget, NotesWidget, WeatherWidget, HaWidget, UpdatesWidget, InternetWidget,
   CertsWidget, TopGuestsWidget, RecentDocsWidget, SecurityWidget, InventoryValueWidget, ImmichStatsWidget, BookmarksWidget,
-  WatchingWidget, FinanceWidget, PlayingWidget, NetPlanWidget, DashZoom, ZoomButton, FitList,
+  WatchingWidget, FinanceWidget, PlayingWidget, NetPlanWidget, DashZoom, ZoomButton, FitList, PveWait,
 } from '../components/DashWidgets.jsx';
 import { CpuKpi, RamKpi, StorageKpi, ServicesKpi, GuestsKpi, NetworkKpi } from '../components/DashKpi.jsx';
 import DashGrid, { COLS, freeSpot, pack, tidy } from '../components/DashGrid.jsx';
@@ -355,9 +355,8 @@ const BOARD_KEY = 'dash.board';
 export default function Dashboard() {
   const { user } = useOutletContext() || {};
   useModulesOff(); // render again when a module is switched
-  const [data, setData] = useState(null);
-  const [pve, setPve] = useState(null);
-  const [pveError, setPveError] = useState(null);
+  const { data, error: dataError, reload: reloadData } = usePolled((signal) => api.get('/api/dashboard', signal), 15000);
+  const { data: pve, error: pveError, reload: reloadPve } = usePolled(async (signal) => (moduleOn('proxmox') ? api.get('/api/proxmox/overview', signal) : null), 15000);
   const [now, setNow] = useState(() => new Date());
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -387,11 +386,6 @@ export default function Dashboard() {
     const t = setTimeout(loadBoards, 10000);
     return () => clearTimeout(t);
   }, [boardsError, loadBoards]);
-
-  usePoll(() => {
-    api.get('/api/dashboard').then(setData).catch(() => {});
-    if (moduleOn('proxmox')) api.get('/api/proxmox/overview').then((d) => { setPve(d); setPveError(null); }).catch((e) => setPveError(e));
-  }, 15000);
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 20000);
@@ -469,7 +463,7 @@ export default function Dashboard() {
   const clearAlerts = async () => {
     if (!window.confirm(isAdmin() ? 'Alle Meldungen löschen?' : 'Deine eigenen Meldungen löschen? Meldungen aus dem Homelab kann nur ein Admin löschen.')) return;
     await api.del('/api/alerts').catch((e) => toast(e.message, true));
-    api.get('/api/dashboard').then(setData).catch(() => {});
+    reloadData();
   };
 
   const guests = pve?.guests.filter((g) => !g.template) || [];
@@ -490,39 +484,42 @@ export default function Dashboard() {
     ...(pve?.health?.no_backup ? [{ text: `${pve.health.no_backup} ohne aktuelles Backup`, to: '/proxmox?tab=backups' }] : []),
     ...(pve?.health?.failed ? [{ text: `${pve.health.failed} Backup${pve.health.failed > 1 ? 's' : ''} fehlgeschlagen`, to: '/proxmox?tab=backups' }] : []),
     ...(pve?.health?.disks || []).map((d) => ({ text: `${d.name}: ${d.text}`, to: `/proxmox?tab=hardware&node=${encodeURIComponent(d.node)}` })),
-    ...(pveError && pveError.code !== 'not_configured' && moduleOn('proxmox') ? [{ text: 'Proxmox nicht erreichbar', to: isAdmin() ? '/settings/proxmox' : '/proxmox' }] : []),
+    ...(pveError && !dataError && pveError.code !== 'not_configured' && moduleOn('proxmox') ? [{ text: 'Proxmox nicht erreichbar', to: isAdmin() ? '/settings/proxmox' : '/proxmox' }] : []),
   ].filter((p) => urlOn(p.to));
 
   const alertCount = data?.alerts?.length ?? 0;
+  const waiting = <Skeleton className="pad" error={dataError} onRetry={reloadData} />;
   const more = (to, word = 'weitere') => (n) => <Link key="more" to={to} className="dash-more">+ {n} {word}</Link>;
 
   const widgets = {
-    'kpi-services': () => <ServicesKpi services={services} />,
+    'kpi-services': () => <ServicesKpi services={data?.services} error={dataError} />,
     'kpi-guests': () => <GuestsKpi pve={pve} error={pveError} />,
     'kpi-cpu': () => <CpuKpi pve={pve} error={pveError} />,
     'kpi-ram': () => <RamKpi pve={pve} error={pveError} />,
     'kpi-storage': () => <StorageKpi pve={pve} error={pveError} />,
-    'kpi-network': () => <NetworkKpi devices={netDevices} />,
+    'kpi-network': () => <NetworkKpi devices={data?.network} error={dataError} />,
 
     today: (size) => <TodayWidget size={size} hide={new Set((board?.items || []).map((w) => w.id))} />,
     journal: () => <JournalWidget />,
     wishlist: (size) => <WishlistWidget size={size} />,
     letters: () => <LettersWidget />,
-    cluster: (size) => <ClusterWidget pve={pve} error={pveError} size={size} />,
+    cluster: (size) => <ClusterWidget pve={pve} error={pveError} onRetry={reloadPve} size={size} />,
 
-    launch: () => services.length > 0 && (
+    launch: () => (!data || services.length > 0) && (
       <div className="card">
         <CardHead icon={Rocket} title="Schnellstart" to="/services" linkLabel="Alle Dienste" />
-        <div className="launch">
-          {services.map((s) => (
-            <button key={s.id} className="launch-item" title={s.url}
-              onClick={() => openService(s, navigate)}>
-              <ServiceIcon service={s} />
-              <span className="launch-name">{s.name}</span>
-              <span className={`dot ${isPaused(s) ? 'paused' : s.status}`} />
-            </button>
-          ))}
-        </div>
+        {!data ? waiting : (
+          <div className="launch">
+            {services.map((s) => (
+              <button key={s.id} className="launch-item" title={s.url}
+                onClick={() => openService(s, navigate)}>
+                <ServiceIcon service={s} />
+                <span className="launch-name">{s.name}</span>
+                <span className={`dot ${isPaused(s) ? 'paused' : s.status}`} />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     ),
 
@@ -536,7 +533,7 @@ export default function Dashboard() {
     guests: () => (
       <div className="card">
         <CardHead icon={Boxes} title="VMs & Container" to="/proxmox" linkLabel="Alle" />
-        {!pve ? <div className="empty">Keine Daten</div> : !guests.length ? <div className="empty">Keine VMs oder Container</div> : (
+        {!pve ? <PveWait error={pveError} onRetry={reloadPve} /> : !guests.length ? <div className="empty">Keine VMs oder Container</div> : (
           <FitList className="dash-list" more={more('/proxmox')}>
             {[...guests].sort((a, b) => (a.status === 'running' ? 0 : 1) - (b.status === 'running' ? 0 : 1) || a.vmid - b.vmid).map((g) => (
               <Link key={g.vmid} to={`/proxmox/${g.type}/${g.vmid}`} className="dash-row">
@@ -558,7 +555,7 @@ export default function Dashboard() {
     network: () => (
       <div className="card">
         <CardHead icon={Activity} title="Netzwerk" to="/network" linkLabel="Geräte" />
-        {!netDevices.length ? (
+        {!data ? waiting : !netDevices.length ? (
           <div className="empty">Noch keine überwachten Geräte. <Link to="/network">Überwachung einrichten</Link></div>
         ) : (
           <FitList className="dash-list" more={more('/network')}>
@@ -587,7 +584,7 @@ export default function Dashboard() {
         <CardHead icon={Bell} title="Meldungen">
           {alertCount > 0 && <button className="btn sm ghost" onClick={clearAlerts}><Trash2 size={14} /> Leeren</button>}
         </CardHead>
-        {!alertCount ? (
+        {!data ? waiting : !alertCount ? (
           <div className="empty dash-calm"><CheckCircle2 size={26} /><div>Keine Meldungen – alles ruhig.</div></div>
         ) : (
           <FitList className="dash-list dash-events" more={more('/settings/alerts', 'ältere')}>
@@ -609,6 +606,7 @@ export default function Dashboard() {
     storage: () => (
       <div className="card">
         <CardHead icon={Database} title="Speicher & Garantie" to="/proxmox" linkLabel="Proxmox" />
+        {!pve && <PveWait error={pveError} onRetry={reloadPve} />}
         <div className="dash-list">
           {pve?.storage.map((s) => {
             const p = pct(s.disk, s.maxdisk);
@@ -633,7 +631,8 @@ export default function Dashboard() {
             );
           })}
         </div>
-        {!pve?.storage?.length && !data?.warranty?.length && <div className="empty">Keine Daten</div>}
+        {pve && data && !pve.storage?.length && !data.warranty?.length && <div className="empty">Keine Daten</div>}
+        {pve && !data && dataError && <LoadError error={dataError} onRetry={reloadData} />}
       </div>
     ),
 
@@ -647,7 +646,7 @@ export default function Dashboard() {
     updates: () => <UpdatesWidget compact />,
     internet: () => <InternetWidget />,
     certs: () => <CertsWidget />,
-    'top-guests': () => <TopGuestsWidget pve={pve} error={pveError} />,
+    'top-guests': () => <TopGuestsWidget pve={pve} error={pveError} onRetry={reloadPve} />,
     'recent-docs': () => <RecentDocsWidget />,
     security: () => <SecurityWidget />,
     'inventory-value': () => <InventoryValueWidget />,
@@ -728,8 +727,10 @@ export default function Dashboard() {
           <button className="btn sm" onClick={cancelEdit}>Abbrechen</button>
           <button className="btn sm primary" onClick={save} disabled={saving}>{saving ? 'Speichere…' : 'Speichern'}</button>
         </div>
-      ) : problems.length > 0 && (
+      ) : (dataError || problems.length > 0) && (
         <div className="dash-problems">
+          {/* what is on screen gets old then */}
+          {dataError && <button className="dash-problem" onClick={() => { reloadData(); reloadPve(); }} title="Erneut versuchen"><AlertTriangle size={14} /> {dataError.message}</button>}
           {problems.map((p, i) => (
             <Link key={i} to={p.to} className="dash-problem"><AlertTriangle size={14} /> {p.text}</Link>
           ))}

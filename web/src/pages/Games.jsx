@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { parseAmount } from '../format.js';
-import { Modal, PageSkeleton, toast } from '../components/ui.jsx';
+import { Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
 import { stars } from '../components/RatingPicker.jsx';
 import { GAME_STATUS as STATUS, ago, hours, hoursNum, scoreTone } from '../games.js';
 import { todayIso } from '../planner.js';
@@ -539,8 +539,7 @@ export default function Games() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
+  const { data, error, reload: load, setData } = useLoad('games', (signal) => api.get('/api/games', signal));
   const [tab, setTab] = usePref(pref, 'tab', '');
   const [sort, setSort] = usePref(pref, 'sort', 'recent');
   const [q, setQ] = useState('');
@@ -551,8 +550,6 @@ export default function Games() {
   const showImport = params.get('import') === '1';
   const setShowImport = (v) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set('import', '1'); else n.delete('import'); return n; }, { replace: true });
 
-  const load = useCallback(() => api.get('/api/games').then(setData).catch((e) => setError(e.message)), []);
-  useEffect(() => { load(); }, [load]);
 
   // IGDB search, debounced
   const term = q.trim();
@@ -610,8 +607,7 @@ export default function Games() {
       <SearchBar q={q} setQ={setQ} searching={searching} placeholder={igdb ? 'Spiele suchen …' : 'In deiner Liste suchen …'}
         sorts={SORTS} sort={sort} setSort={setSort} showSort={!term} />
 
-      {error && <div className="error-box">{error}</div>}
-      {!data && !error && <PageSkeleton />}
+      {!data && <PageSkeleton compact error={error} onRetry={load} />}
 
       {data && !igdb && (
         <div className="card mv-setup">

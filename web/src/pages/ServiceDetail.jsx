@@ -28,25 +28,26 @@ export default function ServiceDetail() {
   const navigate = useNavigate();
   const [service, setService] = useState(null);
   const [categories, setCategories] = useState([]);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
   const [tf, setTf] = useState('day');
   const [stats, setStats] = useState(null);
+  const [noStats, setNoStats] = useState(null); // why they are missing
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = (signal) => api.get('/api/services', signal).then((list) => {
     const s = list.find((x) => String(x.id) === id);
     setCategories([...new Set(list.map((x) => x.category).filter(Boolean))]);
-    if (s) { setService(s); setError(''); } else setError('Dienst nicht gefunden');
-  }).catch((e) => setError(e.message));
-  const loadStats = (signal) => api.get(`/api/services/${id}/stats?range=${tf}`, signal).then(setStats).catch(() => {});
+    setService(s || null);
+    setError(s ? null : { status: 404, message: 'Dienst nicht gefunden' });
+  }).catch(setError);
+  const loadStats = (signal) => api.get(`/api/services/${id}/stats?range=${tf}`, signal).then((x) => { setStats(x); setNoStats(null); }).catch(setNoStats);
 
   usePoll(load, 20000, [id]);
   usePoll(loadStats, 60000, [id, tf]);
   useEffect(() => setStats(null), [id]);
 
-  if (error) return <div className="empty">{error}. <Link to="/services">Zurück zu den Diensten</Link></div>;
-  if (!service) return <PageSkeleton />;
+  if (!service) return <PageSkeleton error={error} onRetry={() => { setError(null); load(); }}><Link className="btn sm" to="/services">Zurück zu den Diensten</Link></PageSkeleton>;
 
   const s = service;
   const st = serviceState(s);
@@ -182,7 +183,7 @@ export default function ServiceDetail() {
               <AlertTriangle size={16} className="faint" /><h2>Ausfälle · 30 Tage</h2>
               {stats && <span className="badge">{stats.incidentCount}</span>}
             </div>
-            {!stats ? <Skeleton className="pad" /> : !stats.incidents.length ? (
+            {!stats ? <Skeleton className="pad" error={noStats} onRetry={() => { setNoStats(null); loadStats(); }} /> : !stats.incidents.length ? (
               <div className="empty dash-calm"><CheckCircle2 size={26} /><div>Keine Ausfälle in den letzten 30 Tagen.</div></div>
             ) : (
               <div className="dash-list">

@@ -276,7 +276,8 @@ function pushSoon() {
   if (isLocalOnly()) return;
   clearTimeout(pushTimer);
   pushTimer = setTimeout(() => {
-    api.put('/api/appearance', { design: getDesign(), custom: cleanCustom(getCustom()) }).catch(() => {});
+    api.put('/api/appearance', { design: getDesign(), custom: cleanCustom(getCustom()) })
+      .catch((e) => { e.message = `Das Aussehen ist nur in diesem Browser gespeichert: ${e.message}`; throw e; }); // shown by main.jsx
   }, 600);
 }
 

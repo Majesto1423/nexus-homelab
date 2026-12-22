@@ -11,7 +11,7 @@ const kindOf = (n) => (n.mac.startsWith('bc:24:11') ? 'VM' : '');
 const nameOf = (n) => n.name?.split('.')[0] || '';
 
 // devices the router knows but the documentation doesn't
-export default function NetNeighbors({ data, onData, onAdd, onImported }) {
+export default function NetNeighbors({ data, error, onRetry, onData, onAdd, onImported }) {
   const [ignored, setIgnored] = useState(false);
   const [selected, setSelected] = useState(new Set());
   const [monitor, setMonitor] = useState('none');
@@ -51,7 +51,7 @@ export default function NetNeighbors({ data, onData, onAdd, onImported }) {
     }
   });
 
-  if (!data) return <PageSkeleton />;
+  if (!data) return <PageSkeleton compact error={error} onRetry={onRetry} />;
   if (!data.available) {
     return <div className="card empty">Dafür braucht Nexus ein Gerät mit SNMP, am besten deinen Router: Er kennt alle Geräte im Netz. Lege ihn unter „Geräte“ mit der Überwachung „Ping und SNMP“ an.</div>;
   }
@@ -91,7 +91,11 @@ export default function NetNeighbors({ data, onData, onAdd, onImported }) {
         </div>
       )}
       {!list.length ? (
-        <div className="empty">{ignored ? 'Keine ignorierten Geräte.' : 'Alle Geräte, die der Router kennt, sind erfasst.'}</div>
+        <div className="empty">
+          {ignored ? 'Keine ignorierten Geräte.'
+            : status.error || !status.ts ? 'Neue Geräte erscheinen hier, sobald der Router gelesen werden konnte.'
+              : 'Alle Geräte, die der Router kennt, sind erfasst.'}
+        </div>
       ) : (
         <div className="table-wrap">
           <table className="table net-new">

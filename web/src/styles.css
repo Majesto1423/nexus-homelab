@@ -1613,7 +1613,7 @@ div.field > span:first-child { font-size: calc(13px * var(--fs, 1)); font-weight
 .dash-health.good { background: var(--ok-soft); color: var(--ok); }
 .dash-health.bad { background: var(--warn-soft); color: var(--warn); }
 .dash-problems { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.dash-problem { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: calc(8px * var(--round)); background: var(--err-soft); color: var(--err); font-size: calc(13px * var(--fs, 1)); font-weight: 500; text-decoration: none !important; }
+.dash-problem { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border: 0; font-family: inherit; cursor: pointer; border-radius: calc(8px * var(--round)); background: var(--err-soft); color: var(--err); font-size: calc(13px * var(--fs, 1)); font-weight: 500; text-decoration: none !important; }
 .dash-problem:hover { filter: brightness(.97); }
 
 .dash-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; grid-auto-flow: row dense; }

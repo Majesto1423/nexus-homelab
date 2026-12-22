@@ -146,15 +146,18 @@ function nodeAverage(pve, f) {
   return on.length ? on.reduce((t, n) => t + f(n.status), 0) / on.length : null;
 }
 
-function NoPve({ label, error }) {
+function NoData({ to, label, children }) {
   return (
-    <Link to="/proxmox" className="dk">
+    <Link to={to} className="dk">
       <span className="dk-label">{label}</span>
       <strong className="dk-value">–</strong>
-      <span className="dk-sub">{error?.code === 'not_configured' ? 'Proxmox nicht verbunden' : error ? 'Proxmox nicht erreichbar' : 'lädt…'}</span>
+      <span className="dk-sub">{children || 'lädt…'}</span>
     </Link>
   );
 }
+const NoPve = ({ label, error }) => (
+  <NoData to="/proxmox" label={label}>{error?.code === 'not_configured' ? 'Proxmox nicht verbunden' : error?.status ? 'Proxmox nicht erreichbar' : error?.message}</NoData>
+);
 
 export function CpuKpi({ pve, error }) {
   const h = useNodeHistory(pve);
@@ -208,7 +211,8 @@ export function StorageKpi({ pve, error }) {
   );
 }
 
-export function ServicesKpi({ services }) {
+export function ServicesKpi({ services, error }) {
+  if (!services) return <NoData to="/services" label="Dienste">{error?.message}</NoData>;
   const checked = services.filter((s) => s.status !== 'unknown' && !isPaused(s));
   const up = checked.filter((s) => s.status === 'up').length;
   const down = checked.length - up;
@@ -230,7 +234,8 @@ export function GuestsKpi({ pve, error }) {
   );
 }
 
-export function NetworkKpi({ devices }) {
+export function NetworkKpi({ devices, error }) {
+  if (!devices) return <NoData to="/network" label="Netzwerkgeräte">{error?.message}</NoData>;
   const watched = devices.filter((d) => !(d.status === 'down' && d.may_be_off));
   const down = watched.filter((d) => d.status === 'down').length;
   const ms = devices.filter((d) => d.status === 'up' && d.latency !== null && d.latency !== undefined);

@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { money } from '../format.js';
-import { PageSkeleton, Skeleton, toast, usePoll } from './ui.jsx';
+import { PageSkeleton, Skeleton, toast, usePolled } from './ui.jsx';
 import { CardHead, weatherInfo } from './DashWidgets.jsx';
 
 // "Today" during a trip: plan of the day, what comes next (flight, check-in, car), weather at the destination, money spent.
@@ -125,11 +125,7 @@ function headline(d) {
   return d.startsIn === 1 ? "Morgen geht's los" : `In ${d.startsIn} Tagen geht's los`;
 }
 
-function useToday() {
-  const [d, setD] = useState(null);
-  usePoll(() => { api.get('/api/travel/today').then(setD).catch((e) => setD({ error: e.message })); }, 5 * 60000);
-  return [d, setD];
-}
+const useToday = () => usePolled((signal) => api.get('/api/travel/today', signal), 5 * 60000);
 
 // the panel itself; d / setD come from useToday() of whoever shows it
 function Panel({ d, setD, full = false }) {
@@ -166,16 +162,15 @@ function Panel({ d, setD, full = false }) {
 
 // on the Reisen page: only while a trip runs or is about to start; `fallback` shows while loading or when it fails
 export function TodayPanel({ fallback = null }) {
-  const [d, setD] = useToday();
-  if (!d || d.error || !d.trip) return fallback;
+  const { data: d, setData: setD } = useToday();
+  if (!d?.trip) return fallback;
   return <Panel d={d} setD={setD} />;
 }
 
 export function TodayPage() {
-  const [d, setD] = useToday();
+  const { data: d, setData: setD, error, reload } = useToday();
   useEffect(() => { document.title = 'Reise heute · Nexus'; }, []);
-  if (!d) return <PageSkeleton />;
-  if (d.error) return <div className="tr-page"><div className="error-box">{d.error}</div></div>;
+  if (!d) return <PageSkeleton error={error} onRetry={reload}><Link className="btn sm" to="/travel">Zu den Reisen</Link></PageSkeleton>;
   if (!d.trip) {
     return (
       <div className="tr-page">
@@ -188,10 +183,10 @@ export function TodayPage() {
 
 // dashboard card
 export default function TravelTodayWidget() {
-  const [d, setD] = useToday();
+  const { data: d, setData: setD, error, reload } = useToday();
   const [next, setNext] = useState(null);
   useEffect(() => {
-    if (d && !d.error && !d.trip) {
+    if (d && !d.trip) {
       api.get('/api/travel/trips').then((list) => {
         const t = new Date();
         const today = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
@@ -202,7 +197,7 @@ export default function TravelTodayWidget() {
   return (
     <div className="card">
       <CardHead icon={Plane} title="Reise" to={d?.trip ? `/travel/${d.trip.id}` : '/travel'} linkLabel="Öffnen" />
-      {!d ? <Skeleton className="pad" /> : d.error ? <div className="empty">{d.error}</div> : d.trip ? (
+      {!d ? <Skeleton className="pad" error={error} onRetry={reload} /> : d.trip ? (
         <div className="card-body"><Panel d={d} setD={setD} /></div>
       ) : (
         <div className="empty">

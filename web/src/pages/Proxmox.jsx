@@ -5,7 +5,7 @@ import {
   ArrowDownUp, Network as NetworkIcon, Plus, CheckSquare, X, Gauge, Server, PackageCheck, Cable, Archive, ShieldCheck, Package, Tag, Wrench,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Bar, Modal, PageSkeleton, Skeleton, StatusBadge, toast, usePoll } from '../components/ui.jsx';
+import { Bar, Modal, PageSkeleton, Skeleton, StatusBadge, toast, useLoad, usePoll } from '../components/ui.jsx';
 import MetricChart, { SERIES_COLORS as C } from '../components/MetricChart.jsx';
 import { UpdatesWidget } from '../components/DashWidgets.jsx';
 import { bytes, rate, pct, pctText, duration, ipInCidr, relative } from '../format.js';
@@ -321,11 +321,10 @@ function GuestBoard({ ov, reload }) {
 // ---------- Node: hardware ----------
 
 function SmartModal({ disk, node, onClose }) {
-  const [data, setData] = useState(null);
-  useEffect(() => { api.get(`/api/proxmox/smart?${new URLSearchParams({ disk: disk.devpath, node })}`).then(setData).catch((e) => setData({ error: e.message })); }, [disk, node]);
+  const { data, error, reload } = useLoad(disk.devpath, (signal) => api.get(`/api/proxmox/smart?${new URLSearchParams({ disk: disk.devpath, node })}`, signal));
   return (
     <Modal wide title={`SMART · ${disk.devpath} (${disk.model || 'Disk'})`} onClose={onClose}>
-      {!data ? <Skeleton className="pad" /> : data.error ? <div className="error-box">{data.error}</div> : (
+      {!data ? <Skeleton className="pad" error={error} onRetry={reload} /> : (
         <div className="stack">
           <div className={data.health === 'PASSED' || data.health === 'OK' ? 'ok-box' : 'error-box'}>Gesamtzustand: {data.health}</div>
           {data.attributes?.length > 0 ? (
@@ -350,16 +349,14 @@ function SmartModal({ disk, node, onClose }) {
 }
 
 function HardwareTab({ ov, node }) {
-  const [hw, setHw] = useState(null);
   const [smartOf, setSmartOf] = useState(null);
   const [inventory, setInventory] = useState([]);
   const [meta, setMeta] = useState({ inventory_id: null });
   const q = `node=${encodeURIComponent(node)}`;
+  const { data: hw, stale, error, reload, setData: setHw } = useLoad(q, (signal) => api.get(`/api/proxmox/hardware?${q}`, signal));
   useEffect(() => { api.get('/api/inventory').then(setInventory).catch(() => {}); }, []);
   useEffect(() => {
     const stop = new AbortController();
-    setHw(null);
-    api.get(`/api/proxmox/hardware?${q}`, stop.signal).then(setHw).catch((e) => setHw({ error: e.message }));
     api.get(`/api/proxmox/meta?${q}`, stop.signal).then(setMeta).catch(() => {});
     return () => stop.abort();
   }, [q]);
@@ -375,8 +372,7 @@ function HardwareTab({ ov, node }) {
   const storage = ov.storage.filter((s) => s.node === node || s.shared);
   const item = inventory.find((i) => i.id === meta.inventory_id);
 
-  if (!hw) return <div className="card card-pad"><Skeleton /></div>;
-  if (hw.error) return <div className="card card-pad"><div className="error-box">{hw.error}</div></div>;
+  if (!hw || stale) return <div className="card card-pad"><Skeleton error={error} onRetry={reload} /></div>;
 
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -505,17 +501,10 @@ function HardwareTab({ ov, node }) {
 const IFACE_TYPES = { bridge: 'Bridge', OVSBridge: 'OVS-Bridge', bond: 'Bond', eth: 'Netzwerkkarte', vlan: 'VLAN', alias: 'Alias' };
 
 function NetworkTab({ node }) {
-  const [net, setNet] = useState(null);
+  const { data: net, stale, error, reload } = useLoad(node, (signal) => api.get(`/api/proxmox/network?node=${encodeURIComponent(node)}`, signal));
   const [subnets, setSubnets] = useState([]);
   useEffect(() => { api.get('/api/subnets').then(setSubnets).catch(() => {}); }, []);
-  useEffect(() => {
-    const stop = new AbortController();
-    setNet(null);
-    api.get(`/api/proxmox/network?node=${encodeURIComponent(node)}`, stop.signal).then(setNet).catch((e) => setNet({ error: e.message }));
-    return () => stop.abort();
-  }, [node]);
-  if (!net) return <div className="card card-pad"><Skeleton /></div>;
-  if (net.error) return <div className="card card-pad"><div className="error-box">{net.error}</div></div>;
+  if (!net || stale) return <div className="card card-pad"><Skeleton error={error} onRetry={reload} /></div>;
 
   const subnetOf = (cidr) => (cidr ? subnets.find((s) => ipInCidr(cidr.split('/')[0], s.cidr)) : null);
   const order = { bridge: 0, OVSBridge: 0, bond: 1, vlan: 2, eth: 3 };
@@ -778,10 +767,10 @@ function parseConfig(type, c) {
   return { general: general.filter(([, v]) => v), nics, disks, description: c.description ? decode(c.description) : null };
 }
 
-function GuestOverview({ guest, config, ifaces, devices }) {
+function GuestOverview({ guest, config, error, onRetry, ifaces, devices }) {
   const [raw, setRaw] = useState(false);
   const parsed = useMemo(() => (config ? parseConfig(guest.type, config) : null), [guest.type, config]);
-  if (!config) return <div className="card card-pad"><Skeleton /></div>;
+  if (!config) return <div className="card card-pad"><Skeleton error={error} onRetry={onRetry} /></div>;
 
   const byMac = new Map((ifaces?.interfaces || []).map((i) => [i.mac, i]));
   const deviceFor = (ip) => devices.find((d) => d.ip && d.ip.trim() === ip);
@@ -884,17 +873,13 @@ function GuestOverview({ guest, config, ifaces, devices }) {
 function GuestView({ ov, type, vmid, reload }) {
   const [tab, setTab] = useTab('overview');
   const [tf, setTf] = useState('hour');
-  const [config, setConfig] = useState(null);
+  const { data: config, error, reload: loadConfig } = useLoad(`${type}/${vmid}`, (signal) => api.get(`/api/proxmox/config/${type}/${vmid}`, signal));
   const [ifaces, setIfaces] = useState(null);
   const [devices, setDevices] = useState([]);
   const guest = ov.guests.find((g) => g.type === type && String(g.vmid) === vmid);
   const rrd = useRrd(type, vmid, tf, tab === 'performance');
 
-  useEffect(() => {
-    setConfig(null);
-    api.get(`/api/proxmox/config/${type}/${vmid}`).then(setConfig).catch(() => setConfig({}));
-    api.get('/api/net-devices').then(setDevices).catch(() => {});
-  }, [type, vmid]);
+  useEffect(() => { api.get('/api/net-devices').then(setDevices).catch(() => {}); }, []);
   usePoll(() => {
     if (guest?.status === 'running') api.get(`/api/proxmox/interfaces/${type}/${vmid}`).then(setIfaces).catch(() => {});
     else setIfaces(null);
@@ -950,7 +935,7 @@ function GuestView({ ov, type, vmid, reload }) {
 
       <Tabs value={tab} onChange={setTab} tabs={[['overview', 'Übersicht', Server], ['performance', 'Leistung', Gauge], ['console', 'Konsole', Monitor]]} />
 
-      {tab === 'overview' && <GuestOverview guest={guest} config={config} ifaces={ifaces} devices={devices} />}
+      {tab === 'overview' && <GuestOverview guest={guest} config={config} error={error} onRetry={loadConfig} ifaces={ifaces} devices={devices} />}
       {tab === 'performance' && (
         <>
           <div className="row wrap" style={{ marginBottom: 12, justifyContent: 'flex-end' }}><Timeframe value={tf} onChange={setTf} /></div>
@@ -979,17 +964,17 @@ export default function Proxmox() {
   const load = () => api.get('/api/proxmox/overview').then((d) => { setOv(d); setError(null); }).catch(setError);
   usePoll(load, 10000);
 
-  if (error && !ov) {
+  if (!ov && error?.code === 'not_configured') {
     return (
       <>
         <div className="page-head"><h1>Proxmox</h1></div>
         <div className="card card-pad stack">
-          <div className={error.code === 'not_configured' ? 'info-box' : 'error-box'}>{error.message}</div>
+          <div className="info-box">{error.message}</div>
           <div><Link to="/settings/proxmox" className="btn primary">Zu den Einstellungen</Link></div>
         </div>
       </>
     );
   }
-  if (!ov) return <PageSkeleton />;
+  if (!ov) return <PageSkeleton error={error} onRetry={() => { setError(null); load(); }}><Link to="/settings/proxmox" className="btn sm">Zu den Einstellungen</Link></PageSkeleton>;
   return type ? <GuestView key={`${type}-${vmid}`} ov={ov} type={type} vmid={vmid} reload={load} /> : <NodeView ov={ov} reload={load} />;
 }

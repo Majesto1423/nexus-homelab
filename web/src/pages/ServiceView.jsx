@@ -1,27 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
 import { api } from '../api.js';
-import { PageSkeleton } from '../components/ui.jsx';
+import { PageSkeleton, useLoad } from '../components/ui.jsx';
 
 export default function ServiceView() {
   const { id } = useParams();
-  const [service, setService] = useState(null);
-  const [error, setError] = useState('');
+  const { data: list, error, reload } = useLoad('services', (signal) => api.get('/api/services', signal));
+  const service = list?.find((x) => String(x.id) === id);
   const frame = useRef();
 
-  useEffect(() => {
-    api.get('/api/services')
-      .then((list) => {
-        const s = list.find((x) => String(x.id) === id);
-        if (s) setService(s);
-        else setError('Dienst nicht gefunden');
-      })
-      .catch((e) => setError(e.message));
-  }, [id]);
-
-  if (error) return <div className="empty">{error}. <Link to="/services">Zurück</Link></div>;
-  if (!service) return <PageSkeleton />;
+  if (!service) return <PageSkeleton error={list ? { status: 404, message: 'Dienst nicht gefunden' } : error} onRetry={reload}><Link className="btn sm" to="/services">Zurück zu den Diensten</Link></PageSkeleton>;
 
   // browsers block http pages inside an https page; the Android app allows it
   const mixed = window.location.protocol === 'https:' && service.url?.startsWith('http:') && !window.HomelabApp;

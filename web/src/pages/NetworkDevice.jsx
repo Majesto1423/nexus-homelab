@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Bell, BellOff, CheckCircle2, CircleHelp, Pencil, Power, RefreshCw, Wrench } from 'lucide-react';
 import { canEdit } from '../access.js';
 import { wakeDevice } from '../components/NetTools.jsx';
 import { api } from '../api.js';
-import { PageSkeleton, toast, usePoll } from '../components/ui.jsx';
+import { PageSkeleton, toast, usePoll, usePolled } from '../components/ui.jsx';
 import MetricChart, { SERIES_COLORS as C } from '../components/MetricChart.jsx';
 import PrinterPanel from '../components/PrinterPanel.jsx';
 import Related from '../components/Related.jsx';
@@ -112,24 +112,23 @@ function Ports({ d, range, onWatched }) {
 
 export default function NetworkDevice() {
   const { id } = useParams();
+  return <Device key={id} id={id} />;
+}
+
+function Device({ id }) {
   const navigate = useNavigate();
   const switches = useSwitches();
-  const [d, setD] = useState(null);
+  const { data: d, setData: setD, error, reload: load } = usePolled((signal) => api.get(`/api/net-devices/${id}`, signal), 30000);
   const [stats, setStats] = useState(null);
   const [range, setRange] = useState('day');
-  const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [waking, setWaking] = useState(null); // seconds since the wake-up packet, null when not waiting
 
-  const load = (signal) => api.get(`/api/net-devices/${id}`, signal).then((x) => { setD(x); setError(''); }).catch((e) => setError(e.message));
   const loadStats = (signal) => api.get(`/api/net-devices/${id}/stats?range=${range}`, signal).then(setStats).catch(() => {});
-  useEffect(() => { setD(null); setStats(null); }, [id]);
-  usePoll(load, 30000, [id]);
-  usePoll(loadStats, 60000, [id, range]);
+  usePoll(loadStats, 60000, [range]);
 
-  if (error && !d) return <div className="empty">{error}. <Link to="/network">Zurück zum Netzwerk</Link></div>;
-  if (!d) return <PageSkeleton />;
+  if (!d) return <PageSkeleton error={error} onRetry={load}><Link className="btn sm" to="/network">Zurück zum Netzwerk</Link></PageSkeleton>;
 
   const Icon = KIND_ICONS[d.kind] || CircleHelp;
   const state = stateOf(d);

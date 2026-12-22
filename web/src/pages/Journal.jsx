@@ -8,7 +8,7 @@ import { api, downloadBlob } from '../api.js';
 import { canEdit } from '../access.js';
 import { useAutosave } from '../autosave.js';
 import Editor from '../components/Editor.jsx';
-import { LoadError, Modal, toast } from '../components/ui.jsx';
+import { LoadError, Modal, toast, useLoad } from '../components/ui.jsx';
 import { money, parseAmount, relative } from '../format.js';
 import { moduleOn } from '../modules.js';
 import { addDays, isoOf, monthStart, pad, parseIso, todayIso, weekStart } from '../planner.js';
@@ -233,7 +233,9 @@ function WorkExport({ date, onClose }) {
   const [to, setTo] = useState(date);
   const [format, setFormat] = useState('pdf');
   const [title, setTitle] = useState('Arbeitsbericht');
-  const [days, setDays] = useState(null);
+  const valid = validIso(from) && validIso(to) && from <= to;
+  const { data, stale, error, reload } = useLoad(`${from} ${to}`, (signal) => (valid ? api.get(`/api/journal/work?from=${from}&to=${to}`, signal) : null));
+  const days = stale ? null : data;
   const [busy, setBusy] = useState(false);
 
   const pick = (key) => {
@@ -241,13 +243,6 @@ function WorkExport({ date, onClose }) {
     const p = presets.find((x) => x[0] === key);
     if (p[2]) { setFrom(p[2]); setTo(p[3]); }
   };
-
-  useEffect(() => {
-    if (!validIso(from) || !validIso(to) || to < from) { setDays(null); return undefined; }
-    let alive = true;
-    api.get(`/api/journal/work?from=${from}&to=${to}`).then((r) => alive && setDays(r)).catch((e) => alive && toast(e.message, true));
-    return () => { alive = false; };
-  }, [from, to]);
 
   const total = days?.reduce((a, d) => a + (d.minutes || 0), 0) || 0;
   const name = `${(title || 'Arbeitsbericht').trim()} ${from === to ? from : `${from} bis ${to}`}`.replace(/[^\wäöüÄÖÜß\- ]/g, '').trim();
@@ -315,15 +310,17 @@ function WorkExport({ date, onClose }) {
         </div>
         <div className="jr-export-sum">
           {to < from ? <span className="err-text">Das Enddatum liegt vor dem Startdatum.</span>
-            : days == null ? <span className="faint">Lade…</span>
-              : days.length === 0 ? <span className="faint">In diesem Zeitraum gibt es keinen Tag mit aktivierter Arbeit.</span>
-                : (
-                  <>
-                    <strong>{days.length} {days.length === 1 ? 'Arbeitstag' : 'Arbeitstage'}</strong>
-                    {total > 0 && <span> · {hoursText(total)} gesamt</span>}
-                    <span className="faint"> · {from === to ? shortDay(from) : `${shortDay(from)} – ${shortDay(to)}`}</span>
-                  </>
-                )}
+            : !valid ? <span className="faint">Wähle Anfang und Ende.</span>
+              : error ? <span className="err-text">{error.message} <button type="button" className="btn sm" onClick={reload}>Erneut versuchen</button></span>
+                : days == null ? <span className="faint">Lade…</span>
+                  : days.length === 0 ? <span className="faint">In diesem Zeitraum gibt es keinen Tag mit aktivierter Arbeit.</span>
+                    : (
+                      <>
+                        <strong>{days.length} {days.length === 1 ? 'Arbeitstag' : 'Arbeitstage'}</strong>
+                        {total > 0 && <span> · {hoursText(total)} gesamt</span>}
+                        <span className="faint"> · {from === to ? shortDay(from) : `${shortDay(from)} – ${shortDay(to)}`}</span>
+                      </>
+                    )}
         </div>
       </div>
     </Modal>

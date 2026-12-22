@@ -10,7 +10,7 @@ import { isAdmin } from '../access.js';
 import UserSettings from '../components/UserSettings.jsx';
 import { SOURCE_URL } from '../source.js';
 import { MODULES, isDisabled, moduleOn, saveModules, useModulesOff } from '../modules.js';
-import { copyText, Field, PageSkeleton, Skeleton, toast } from '../components/ui.jsx';
+import { copyText, Field, LoadError, PageSkeleton, Skeleton, toast, useLoad } from '../components/ui.jsx';
 import { TwoFactorSection, SessionsSection } from '../components/SecuritySettings.jsx';
 import { DESIGNS, getDesign, getMode, setMode, effectiveTheme, getCustom, setCustom, chooseDesign, isCustomized, isLocalOnly, setLocalOnly, SWATCHES, validHex, contrast, onColor, fitContrast } from '../theme.js';
 
@@ -227,8 +227,8 @@ const LAYER_TAB = { food: ['food'], trips: ['travel'], warranty: ['inventory'], 
 const layerOn = (k) => !LAYER_TAB[k] || LAYER_TAB[k].some(moduleOn);
 
 function PlannerSettings() {
-  const [p, setP] = useState(null);
-  const [types, setTypes] = useState([]);
+  const { data: p, error, reload, setData: setP } = useLoad('planner', (signal) => api.get('/api/planner/settings', signal));
+  const { data: types, error: noTypes, reload: loadTypes } = useLoad('waste types', (signal) => api.get('/api/planner/waste/types', signal));
   const [busy, setBusy] = useState('');
   const [res, setRes] = useState(null);
   const [streetQ, setStreetQ] = useState('');
@@ -237,11 +237,6 @@ function PlannerSettings() {
   const [cities, setCities] = useState(null);
   const [preview, setPreview] = useState(null);
 
-  const loadTypes = () => api.get('/api/planner/waste/types').then(setTypes).catch(() => setTypes([]));
-  useEffect(() => {
-    api.get('/api/planner/settings').then(setP).catch((e) => toast(e.message, true));
-    loadTypes();
-  }, []);
   // street search, debounced
   useEffect(() => {
     if (!p || streetQ.trim().length < 2) { setStreets(null); return undefined; }
@@ -256,7 +251,7 @@ function PlannerSettings() {
     return () => { clearTimeout(t); stop.abort(); };
   }, [cityQ]);
 
-  if (!p) return <PageSkeleton />;
+  if (!p) return <PageSkeleton error={error} onRetry={() => { reload(); loadTypes(); }} />;
 
   const save = async (patch, key = 'save', ok) => {
     setBusy(key);
@@ -265,8 +260,9 @@ function PlannerSettings() {
       setP(next);
       if (ok) setRes({ ok: true, text: ok });
       return next;
-    } catch (e) { setRes({ ok: false, text: e.message }); return null; } finally { setBusy(''); }
+    } catch (e) { toast(e.message, true); return null; } finally { setBusy(''); }
   };
+  const setIcs = (body) => api.post('/api/planner/ics/token', body).then(setP).catch((e) => toast(e.message, true));
   const ws = p.wasteState || {};
   const icsUrl = p.ics ? `${window.location.origin}${p.ics}` : '';
   const pickStreet = async (s) => {
@@ -336,7 +332,8 @@ function PlannerSettings() {
               }}>{busy === 'refresh' ? 'Lade…' : 'Jetzt aktualisieren'}</button>
             </SetRow>
           )}
-          {types.map((t) => (
+          {noTypes && <LoadError error={noTypes} onRetry={loadTypes} />}
+          {types?.map((t) => (
             <ToggleRow key={t.type} title={<span className="row" style={{ gap: 8 }}><i className="pl-bin" style={{ background: t.color }} />{t.title}</span>} label={t.title} value={t.on}
               onChange={async (v) => { await save({ waste: { bins: { ...p.waste.bins, [t.type]: v } } }); loadTypes(); }} />
           ))}
@@ -379,12 +376,12 @@ function PlannerSettings() {
               Google Kalender im Browser kann sie nicht abonnieren, weil Google das Portal im Heimnetz nicht erreicht. Die Adresse ist der Schlüssel: nicht weitergeben.
             </p>
             <div className="row wrap" style={{ gap: 8 }}>
-              <button className="btn sm" onClick={() => window.confirm('Neue Adresse erzeugen? Die alte funktioniert dann nicht mehr.') && api.post('/api/planner/ics/token', {}).then(setP)}>Neue Adresse erzeugen</button>
-              <button className="btn sm danger" onClick={() => api.post('/api/planner/ics/token', { off: true }).then(setP)}>Abo abschalten</button>
+              <button className="btn sm" onClick={() => window.confirm('Neue Adresse erzeugen? Die alte funktioniert dann nicht mehr.') && setIcs({})}>Neue Adresse erzeugen</button>
+              <button className="btn sm danger" onClick={() => setIcs({ off: true })}>Abo abschalten</button>
             </div>
           </div>
         ) : (
-          <button className="btn primary" onClick={() => api.post('/api/planner/ics/token', {}).then(setP).catch((e) => toast(e.message, true))}>Abo-Adresse erzeugen</button>
+          <button className="btn primary" onClick={() => setIcs({})}>Abo-Adresse erzeugen</button>
         )}
       </SetCard>
     </>
@@ -1028,18 +1025,12 @@ function Overview({ saved, sec, onSaved }) {
 
 // the streaming services the user subscribes to; TMDB lists the ones of the selected region
 function ServicePicker({ value, onChange, enabled }) {
-  const [list, setList] = useState(null);
-  const [err, setErr] = useState('');
+  const { data: list, error, reload } = useLoad(enabled, (signal) => (enabled ? api.get('/api/media/services', signal) : null));
   const [all, setAll] = useState(false);
-  useEffect(() => {
-    if (!enabled) return;
-    api.get('/api/media/services').then(setList).catch((e) => setErr(e.message));
-  }, [enabled]);
   const chosen = new Set(value || []);
   const toggle = (id) => onChange(chosen.has(id) ? [...chosen].filter((x) => x !== id) : [...chosen, id]);
   if (!enabled) return <p className="faint set-small">Erst den Token speichern, dann kannst du hier deine Dienste auswählen.</p>;
-  if (err) return <div className="error-box">{err}</div>;
-  if (!list) return <div className="spinner sm" />;
+  if (!list) return <Skeleton error={error} onRetry={reload} />;
   const shown = all ? list.services : list.services.filter((x, i) => i < 24 || chosen.has(x.id));
   return (
     <div className="set-services">
@@ -1061,7 +1052,8 @@ function ServicePicker({ value, onChange, enabled }) {
 // state of the daily IMDb ratings download
 function ImdbCard() {
   const [st, setSt] = useState(null);
-  const load = () => api.get('/api/settings/imdb').then(setSt).catch(() => {});
+  const [error, setError] = useState(null);
+  const load = () => api.get('/api/settings/imdb').then(setSt).catch(setError);
   useEffect(() => { load(); }, []);
   useEffect(() => {
     if (!st?.running) return undefined;
@@ -1079,7 +1071,7 @@ function ImdbCard() {
           <button className="btn" onClick={refresh} disabled={!st || st.running}>{st?.running ? 'Lädt…' : 'Jetzt aktualisieren'}</button>
         </>
       )}>
-      {!st ? <Skeleton /> : (
+      {!st ? <Skeleton error={error} onRetry={() => { setError(null); load(); }} /> : (
         <div className="set-rows">
           <SetRow title="Titel mit Bewertung" description={st.running ? 'Wird gerade heruntergeladen (etwa 8 MB) …' : undefined}>
             <span className="badge">{st.count ? st.count.toLocaleString('de-DE') : '–'}</span>
@@ -1097,8 +1089,9 @@ function ImdbCard() {
 // state of the Steam sync, with a button to run it now
 function SteamSyncCard({ enabled }) {
   const [st, setSt] = useState(null);
+  const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const load = () => api.get('/api/games/steam/library').then(setSt).catch(() => {});
+  const load = () => api.get('/api/games/steam/library').then(setSt).catch(setError);
   useEffect(() => { if (enabled) load(); }, [enabled]);
   useEffect(() => {
     if (!st?.running) return undefined;
@@ -1121,7 +1114,7 @@ function SteamSyncCard({ enabled }) {
           <button className="btn" onClick={sync} disabled={busy || !st || st.running}>{busy || st?.running ? 'Gleiche ab…' : 'Jetzt abgleichen'}</button>
         </>
       )}>
-      {!st ? <Skeleton /> : (
+      {!st ? <Skeleton error={error} onRetry={() => { setError(null); load(); }} /> : (
         <div className="set-rows">
           <SetRow title="Spiele bei Steam"><span className="badge">{st.count.toLocaleString('de-DE')}</span></SetRow>
           <SetRow title="Noch nicht in der Liste"><span className="badge">{st.items.length.toLocaleString('de-DE')}</span></SetRow>
@@ -1276,8 +1269,9 @@ function JellyfinOwn({ saved, onSaved }) {
 // state of the Jellyfin sync, with buttons to run it now and to send the portal's history over once
 function JellyfinSyncCard({ enabled }) {
   const [st, setSt] = useState(null);
+  const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const load = () => api.get('/api/media/jellyfin').then(setSt).catch(() => {});
+  const load = () => api.get('/api/media/jellyfin').then(setSt).catch(setError);
   useEffect(() => { if (enabled) load(); }, [enabled]);
   useEffect(() => {
     if (!st?.running && !st?.pushing) return undefined;
@@ -1305,7 +1299,7 @@ function JellyfinSyncCard({ enabled }) {
           <button className="btn" onClick={sync} disabled={busy || !st || st.running}>{busy || st?.running ? 'Gleiche ab…' : 'Jetzt abgleichen'}</button>
         </>
       )}>
-      {!st ? <Skeleton /> : (
+      {!st ? <Skeleton error={error} onRetry={() => { setError(null); load(); }} /> : (
         <div className="set-rows">
           <SetRow title="In der Bibliothek"><span className="badge">{st.movies.toLocaleString('de-DE')} Filme · {st.series.toLocaleString('de-DE')} Serien</span></SetRow>
           <SetRow title="Davon in deiner Liste"><span className="badge">{st.listed.toLocaleString('de-DE')}</span></SetRow>
@@ -1609,6 +1603,7 @@ export default function Settings() {
   useModulesOff(); // the index and the pages follow the switches
   const [saved, setSaved] = useState(null); // last state from the server
   const [s, setS] = useState(null); // edited state
+  const [error, setError] = useState(null); // why there is none
   const [result, setResult] = useState({});
   const [pw, setPw] = useState({ current: '', next: '', repeat: '' });
   const [busy, setBusy] = useState('');
@@ -1620,13 +1615,12 @@ export default function Settings() {
     setS((prev) => ({ ...(prev || {}), ...x, ntfy: x.ntfy.topic ? x.ntfy : { ...x.ntfy, topic: prev?.ntfy?.topic || randomTopic() } }));
   };
 
-  useEffect(() => {
-    api.get('/api/settings').then(apply).catch((e) => toast(e.message, true));
-  }, []);
+  const load = () => { setError(null); api.get('/api/settings').then(apply).catch(setError); };
+  useEffect(load, []);
   useEffect(() => { setResult({}); if (!window.location.hash) window.scrollTo(0, 0); }, [section]);
   useEffect(() => { api.get('/api/auth/security').then(setSec).catch(() => {}); }, [section]);
 
-  if (!s) return <PageSkeleton />;
+  if (!s) return <PageSkeleton error={error} onRetry={load} />;
   if (!section) return <Overview saved={saved} sec={sec} onSaved={apply} />;
   if (!ITEMS[section] || (ITEMS[section].admin && !isAdmin())) return <div className="error-box">{ITEMS[section] ? 'Diese Einstellung kann nur ein Admin öffnen.' : 'Diese Einstellung gibt es nicht.'} <Link to="/settings">Zur Übersicht</Link></div>;
 

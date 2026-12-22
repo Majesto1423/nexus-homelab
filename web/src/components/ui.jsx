@@ -148,19 +148,22 @@ export function SaveState({ state }) {
 
 // loading failed: says so and offers another try, instead of looking empty or loading forever
 export function LoadError({ error, onRetry, children }) {
+  const final = [403, 404].includes(error?.status); // no right to see it, or it is gone: trying again does not help
   return (
     <div className="empty load-error" role="alert">
-      <div>{error?.status === 404 ? error.message : `Das ließ sich nicht laden: ${error?.message || 'unbekannter Fehler'}`}</div>
+      <div>{final ? error.message : `Das ließ sich nicht laden: ${error?.message || 'unbekannter Fehler'}`}</div>
       <div className="btn-group">
-        {onRetry && error?.status !== 404 && <button className="btn sm" onClick={onRetry}><RefreshCw size={14} /> Erneut versuchen</button>}
+        {onRetry && !final && <button className="btn sm" onClick={onRetry}><RefreshCw size={14} /> Erneut versuchen</button>}
         {children}
       </div>
     </div>
   );
 }
 
-// placeholders while something loads: grey blocks in roughly the shape of what comes, shown after a short pause
-export function Skeleton({ lines = 3, className = '' }) {
+// Placeholders while something loads: grey blocks in roughly the shape of what comes, shown after a short pause.
+// With `error` they say what went wrong instead; `children` are more ways out, such as a link back.
+export function Skeleton({ lines = 3, className = '', error, onRetry, children }) {
+  if (error) return <LoadError error={error} onRetry={onRetry}>{children}</LoadError>;
   return (
     <div className={`skel-lines ${className}`} aria-busy="true" aria-label="Lädt">
       {Array.from({ length: lines }, (_, i) => <i key={i} className="skel" style={{ width: `${[92, 78, 64, 84, 70][i % 5]}%` }} />)}
@@ -168,7 +171,8 @@ export function Skeleton({ lines = 3, className = '' }) {
   );
 }
 
-export function PageSkeleton({ compact = false }) {
+export function PageSkeleton({ compact = false, error, onRetry, children }) {
+  if (error) return <LoadError error={error} onRetry={onRetry}>{children}</LoadError>;
   return (
     <div className={`skel-page ${compact ? 'compact' : ''}`} aria-busy="true" aria-label="Lädt">
       {!compact && <i className="skel skel-title" />}
@@ -179,15 +183,30 @@ export function PageSkeleton({ compact = false }) {
 }
 
 // Runs `fn` now and every `ms`. It gets a signal for api.get(): when something else is chosen (`deps`) or the page is
-// left, answers to the old question are dropped.
+// left, answers to the old question are dropped. Nothing runs in the background, coming back makes up for it.
 export function usePoll(fn, ms, deps = []) {
   useEffect(() => {
     const stop = new AbortController();
+    let missed = false;
+    const run = () => { missed = document.visibilityState === 'hidden'; if (!missed) fn(stop.signal); };
+    const back = () => missed && run();
     fn(stop.signal);
-    const id = setInterval(() => document.visibilityState !== 'hidden' && fn(stop.signal), ms);
-    return () => { stop.abort(); clearInterval(id); };
+    const id = setInterval(run, ms);
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('online', run);
+    return () => { stop.abort(); clearInterval(id); document.removeEventListener('visibilitychange', back); window.removeEventListener('online', run); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+}
+
+// For what changes by itself: loads now and every `ms`, `load` gets the signal of usePoll. When that fails, what is
+// there stays without a word; `error` says why there is nothing yet.
+export function usePolled(load, ms, deps = []) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const ask = (signal) => load(signal).then((d) => { setData(d); setError(null); }, setError);
+  usePoll(ask, ms, deps);
+  return { data, setData, error, reload: () => { setError(null); return ask(); } };
 }
 
 // Loads what belongs to `key` (a month, a folder …): `load` gets a signal for api.get(). Whatever arrives after another

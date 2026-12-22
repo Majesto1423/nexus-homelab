@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Settings, LogOut, Sun, Moon, Menu, PanelLeftClose, PanelLeftOpen, Search, ChevronDown,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { PageSkeleton, ToastHost } from './ui.jsx';
+import { PageSkeleton, toast, ToastHost } from './ui.jsx';
 import { usePageEnter } from '../motion.jsx';
 import CommandPalette from './CommandPalette.jsx';
 import NexusLogo from './NexusLogo.jsx';
@@ -130,7 +130,9 @@ export default function Layout({ user, onLogout }) {
 
   const logout = async () => {
     await saveNow();
-    await api.post('/api/auth/logout').catch(() => {});
+    try {
+      await api.post('/api/auth/logout');
+    } catch (e) { toast(`Du bist noch angemeldet: ${e.message}`, true); return; }
     onLogout();
   };
 

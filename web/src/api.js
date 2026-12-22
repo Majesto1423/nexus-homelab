@@ -4,6 +4,11 @@ import { currentUser } from './access.js';
 // refuses, instead of mixing the two accounts.
 const headersOf = () => ({ 'X-HL': '1', ...(currentUser() && { 'X-HL-User': String(currentUser().id) }) });
 
+// Errors of a request carry `request`, so that main.jsx can show the ones nobody else shows; no `status` = no answer at all.
+const failure = (message, more) => Object.assign(new Error(message), { request: true }, more);
+const OFFLINE = 'Keine Verbindung zu Nexus';
+const refusal = (status, data) => failure(data?.error || (status >= 502 && status <= 504 ? `Nexus antwortet gerade nicht (Fehler ${status})` : `Fehler ${status}`), { status, code: data?.code });
+
 // an answer nobody waits for any more (`signal` was aborted) never arrives: neither then() nor catch() runs
 async function request(method, url, body, signal) {
   const headers = headersOf();
@@ -19,15 +24,10 @@ async function request(method, url, body, signal) {
     data = (res.headers.get('content-type') || '').includes('application/json') ? await res.json() : await res.text();
   } catch (e) {
     if (signal?.aborted) return new Promise(() => {});
-    throw e;
+    throw failure(e instanceof SyntaxError ? 'Die Antwort von Nexus war unvollständig' : OFFLINE);
   }
   if (res.status === 401 && !url.startsWith('/api/auth')) window.dispatchEvent(new Event('hl:unauthorized'));
-  if (!res.ok) {
-    const err = new Error(data?.error || `Fehler ${res.status}`);
-    err.code = data?.code;
-    err.status = res.status;
-    throw err;
-  }
+  if (!res.ok) throw refusal(res.status, data);
   return data;
 }
 
@@ -50,9 +50,9 @@ export function uploadWithProgress(url, formData, onProgress) {
       try { data = JSON.parse(xhr.responseText); } catch {}
       if (xhr.status === 401) window.dispatchEvent(new Event('hl:unauthorized'));
       if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-      else reject(new Error(data.error || `Fehler ${xhr.status}`));
+      else reject(refusal(xhr.status, data));
     };
-    xhr.onerror = () => reject(new Error('Keine Verbindung zu Nexus'));
+    xhr.onerror = () => reject(failure(OFFLINE));
     xhr.send(formData);
   });
 }

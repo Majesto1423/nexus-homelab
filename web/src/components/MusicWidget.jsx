@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Heart, Music } from 'lucide-react';
 import { api } from '../api.js';
 import { ZoomButton } from './DashWidgets.jsx';
+import { LoadError, usePoll } from './ui.jsx';
 import {
   Controls, DeviceButton, Seek, Stars, command, loadStatus, ratingOf, saveRating, setHeroVisible, useCoverColor, useMusic,
   usePlayerPolling, useProgress,
@@ -11,9 +12,11 @@ import {
 // Dashboard card "Läuft gerade": same dark look as the music page, accent from the cover.
 // While it is on screen the floating mini player stays hidden.
 export default function NowPlayingWidget({ size = 's' }) {
-  const { status, player, ratings } = useMusic();
+  const { status, player, ratings, error } = useMusic();
   const ref = useRef(null);
-  useEffect(() => { loadStatus().catch(() => {}); }, []);
+  const [offline, setOffline] = useState(null);
+  const connect = () => loadStatus().then(() => setOffline(null), setOffline);
+  usePoll(connect, 30000); // asks only until there is an answer
   usePlayerPolling(Boolean(status?.connected));
   const t = player?.track;
   const { progress, duration } = useProgress(player);
@@ -33,13 +36,14 @@ export default function NowPlayingWidget({ size = 's' }) {
     <div className="mu-dash-head">
       <span className="mu-eyebrow">
         {player?.playing && <span className="mu-eq"><i /><i /><i /></span>}
-        {!status?.connected ? 'Musik' : !player ? 'Verbinde …' : !player.active || !t ? 'Gerade läuft nichts' : player.playing ? 'Läuft gerade' : 'Pausiert'}
+        {!status?.connected ? 'Musik' : !player ? (error ? 'Keine Antwort' : 'Verbinde …') : !player.active || !t ? 'Gerade läuft nichts' : player.playing ? 'Läuft gerade' : 'Pausiert'}
       </span>
       <Link to="/music" className="mu-dash-link">Musik <ChevronRight size={14} /></Link>
       <ZoomButton className="on-dark" />
     </div>
   );
 
+  if (!status && offline) return <div className="card mu-dash" ref={ref}>{head}<LoadError error={offline} onRetry={connect} /></div>;
   if (status && !status.connected) {
     return (
       <div className="card mu-dash" ref={ref}>
@@ -82,7 +86,7 @@ export default function NowPlayingWidget({ size = 's' }) {
           ) : (
             <>
               <strong className="mu-dash-title">{player?.episode ? player.episode.name : 'Stille'}</strong>
-              <span className="mu-dash-sub">{player?.episode ? player.episode.show : 'Wähle ein Gerät oder starte in der Musik einen Song.'}</span>
+              <span className="mu-dash-sub">{player?.episode ? player.episode.show : (!player && error) || 'Wähle ein Gerät oder starte in der Musik einen Song.'}</span>
             </>
           )}
         </div>

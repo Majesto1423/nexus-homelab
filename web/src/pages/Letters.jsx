@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
-import { copyText, PageSkeleton, Skeleton, toast } from '../components/ui.jsx';
+import { copyText, PageSkeleton, Skeleton, toast, useLoad } from '../components/ui.jsx';
 import { relative, daysUntil } from '../format.js';
 import LetterScanner, { REMIND } from '../components/LetterScanner.jsx';
 import DocsTabs from '../components/DocsTabs.jsx';
@@ -67,7 +67,9 @@ function LetterDetail({ id, letters, categories, onChanged, onDeleted }) {
     },
   });
 
-  useEffect(() => { load().then(setL).catch((e) => toast(e.message, true)); }, []);
+  const [error, setError] = useState(null);
+  const open = () => { setError(null); load().then(setL).catch(setError); };
+  useEffect(open, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the OCR runs in the background; check back until it is through
   useEffect(() => {
@@ -94,7 +96,7 @@ function LetterDetail({ id, letters, categories, onChanged, onDeleted }) {
   };
   const copyOcr = () => copyText(l.ocr_text || '', 'Text kopiert');
 
-  if (!l) return <div className="card card-pad"><Skeleton /></div>;
+  if (!l) return <div className="card card-pad"><Skeleton error={error} onRetry={open}><Link className="btn sm" to="/docs/briefe">Alle Briefe</Link></Skeleton></div>;
 
   const status = state === 'saving' ? ['', 'Speichert…'] : state === 'dirty' ? ['warn', 'Ungespeichert'] : state === 'error' ? ['err', 'Fehler beim Speichern'] : ['ok', 'Gespeichert'];
   const raw = `/api/files/raw?path=${encodeURIComponent(l.file || '')}`;
@@ -218,15 +220,16 @@ export default function Letters() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [data, setData] = useState(null);
+  const { data, error, reload: load, setData } = useLoad('letters', (signal) => api.get('/api/letters', signal));
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState(null);
   const [cat, setCat] = useState('');
   const [show, setShow] = useState('all');
   const [scanning, setScanning] = useState(false);
 
-  const load = () => api.get('/api/letters').then(setData).catch((e) => toast(e.message, true));
-  useEffect(() => { if (!id || !data) load(); }, [id]);
+  // back from a letter: fresh list
+  const before = useRef(id);
+  useEffect(() => { if (before.current && !id) load(); before.current = id; }, [id, load]);
 
   // homelab://open/docs/briefe?scan=1 (launcher shortcut "Brief scannen")
   useEffect(() => {
@@ -286,7 +289,7 @@ export default function Letters() {
       {id ? (
         <LetterDetail key={id} id={id} letters={all} categories={categories} onChanged={onChanged} onDeleted={() => { load(); navigate('/docs/briefe'); }} />
       ) : !data ? (
-        <PageSkeleton />
+        <PageSkeleton error={error} onRetry={load} />
       ) : !all.length ? (
         <div className="card lt-empty">
           <Mail size={34} />

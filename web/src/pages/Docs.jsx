@@ -8,7 +8,7 @@ import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { canEdit } from '../access.js';
 import Editor from '../components/Editor.jsx';
-import { Skeleton, toast } from '../components/ui.jsx';
+import { LoadError, Skeleton, toast, useLoad } from '../components/ui.jsx';
 import { relative, dateTime } from '../format.js';
 import Related from '../components/Related.jsx';
 import DocsTabs from '../components/DocsTabs.jsx';
@@ -64,7 +64,9 @@ function DocEditor({ id, folders, onSaved, onDeleted }) {
   const { state, change: save, flush, load, remove: del } = useAutosave(`/api/docs/${id}`, { name: `„${doc?.title || 'Dokument'}“`, onSaved });
   const body = useRef();
 
-  useEffect(() => { load().then(setDoc).catch((e) => toast(e.message, true)); }, []);
+  const [error, setError] = useState(null);
+  const open = () => { setError(null); load().then(setDoc).catch(setError); };
+  useEffect(open, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const change = (patch) => {
     setDoc((d) => ({ ...d, ...patch }));
@@ -98,7 +100,7 @@ function DocEditor({ id, folders, onSaved, onDeleted }) {
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  if (!doc) return <div className="card card-pad"><Skeleton /></div>;
+  if (!doc) return <div className="card card-pad"><Skeleton error={error} onRetry={open}><Link className="btn sm" to="/docs">Alle Dokumente</Link></Skeleton></div>;
 
   const status = state === 'saving' ? ['', 'Speichert…'] : state === 'dirty' ? ['warn', 'Ungespeichert'] : state === 'error' ? ['err', 'Fehler beim Speichern'] : ['ok', `Gespeichert ${relative(doc.updated_at)}`];
 
@@ -219,16 +221,16 @@ function DocsHome({ docs, onCreate }) {
 export default function Docs() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [docs, setDocs] = useState(null);
+  const { data: docs, error, reload: load, setData: setDocs } = useLoad('docs', (signal) => api.get('/api/docs', signal));
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
   const [exportingAll, setExportingAll] = useState(false);
   const [closed, setClosedState] = useState(() => pref.get('closed', {}));
   const toggleFolder = (f) => setClosedState((c) => { const n = { ...c, [f]: !c[f] }; pref.set('closed', n); return n; });
 
-  const load = () => api.get('/api/docs').then(setDocs).catch((e) => toast(e.message, true));
   // back on the overview: refresh previews and word counts of edited docs
-  useEffect(() => { if (!id || !docs) load(); }, [id]);
+  const before = useRef(id);
+  useEffect(() => { if (before.current && !id) load(); before.current = id; }, [id, load]);
 
   useEffect(() => {
     if (!query.trim()) return setResults(null);
@@ -272,7 +274,7 @@ export default function Docs() {
     }
   };
 
-  const onSaved = (saved) => setDocs((ds) => ds.map((d) => (d.id === saved.id ? {
+  const onSaved = (saved) => setDocs((ds) => ds?.map((d) => (d.id === saved.id ? {
     ...d, title: saved.title, folder: saved.folder, updated_at: saved.updated_at,
   } : d)));
 
@@ -323,9 +325,9 @@ export default function Docs() {
         <div style={{ minWidth: 0 }}>
           {id ? (
             <DocEditor key={id} id={id} folders={folders} onSaved={onSaved} onDeleted={() => { load(); navigate('/docs'); }} />
-          ) : docs && (
+          ) : docs ? (
             <DocsHome docs={all} onCreate={create} />
-          )}
+          ) : error && <div className="card"><LoadError error={error} onRetry={load} /></div>}
         </div>
       </div>
     </>

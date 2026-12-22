@@ -85,7 +85,7 @@ function TxModal({ tx, categories, onClose, onSaved }) {
   };
   const remove = async () => {
     if (!window.confirm('Ausgabe wirklich löschen?')) return;
-    await api.del(`/api/finance/transactions/${v.id}`);
+    try { await api.del(`/api/finance/transactions/${v.id}`); } catch (err) { setError(err.message); return; }
     onSaved('Gelöscht');
   };
 

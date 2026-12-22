@@ -11,7 +11,7 @@ import {
 import { api, uploadWithProgress } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { amountInput, money, parseAmount } from '../format.js';
-import { Bar, copyText, Field, Modal, PageSkeleton, toast } from '../components/ui.jsx';
+import { Bar, copyText, Field, LoadError, Modal, PageSkeleton, Skeleton, toast, useLoad } from '../components/ui.jsx';
 import { useTheme } from '../components/Layout.jsx';
 import { Viewer } from './Photos.jsx';
 import { TodayPanel, TodayPage } from '../components/TravelToday.jsx';
@@ -483,12 +483,12 @@ function BookingModal({ trip, booking, onClose, onSaved }) {
     else if (window.confirm(`„${booking.title}“ löschen?`)) del();
   };
   const detach = async () => {
-    await api.del(`/api/travel/bookings/${v.id}/file`);
+    try { await api.del(`/api/travel/bookings/${v.id}/file`); } catch (err) { setError(err.message); return; }
     set('file', null);
   };
   const unlink = async () => {
     if (!window.confirm('Verknüpfung mit AirTrail lösen? Der Flug bleibt in AirTrail gespeichert.')) return;
-    await api.del(`/api/travel/bookings/${v.id}/airtrail`);
+    try { await api.del(`/api/travel/bookings/${v.id}/airtrail`); } catch (err) { setError(err.message); return; }
     set('airtrail_id', null);
   };
   if (asking) return <DeleteBooked title={`„${booking.title}“ löschen`} rows={booked} onDelete={del} onClose={() => setAsking(false)} />;
@@ -685,7 +685,7 @@ function CoverModal({ trip, onClose, onSaved }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = async (asset) => {
-    await api.put(`/api/travel/trips/${trip.id}/cover`, { asset });
+    try { await api.put(`/api/travel/trips/${trip.id}/cover`, { asset }); } catch (err) { toast(err.message, true); return; }
     onSaved(asset ? 'Titelbild gesetzt' : 'Titelbild entfernt');
   };
 
@@ -820,11 +820,10 @@ function AirStats() {
 }
 
 function TripList() {
-  const [trips, setTrips] = useState(null);
+  const { data: trips, error, reload } = useLoad('trips', (signal) => api.get('/api/travel/trips', signal));
   const [modal, setModal] = useState(false);
   const navigate = useNavigate();
-  useEffect(() => { api.get('/api/travel/trips').then(setTrips).catch((e) => { toast(e.message, true); setTrips([]); }); }, []);
-  if (!trips) return <PageSkeleton />;
+  if (!trips) return <PageSkeleton error={error} onRetry={reload} />;
   const t = todayIso();
   const upcoming = trips.filter((x) => x.end_date >= t).sort((a, b) => a.start_date.localeCompare(b.start_date));
   const [next, ...later] = upcoming;
@@ -2203,7 +2202,7 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
   };
   const remove = async () => {
     if (!window.confirm(`„${v.title}“ löschen?${v.fin_tx_id ? ' Die Buchung in Finanzen wird ebenfalls gelöscht.' : ''}`)) return;
-    await api.del(`/api/travel/expenses/${v.id}`);
+    try { await api.del(`/api/travel/expenses/${v.id}`); } catch (err) { setError(err.message); return; }
     onSaved('Gelöscht');
   };
   const curOptions = [...new Set(['EUR', localCur, ...COMMON_CURRENCIES].filter(Boolean))];
@@ -2337,7 +2336,7 @@ function CostsView({ trip, onEdit, reload, openExpense }) {
   const openCount = rows.filter((r) => !r.fin).length;
   const unlink = async (r) => {
     if (!window.confirm(`Die Ausgabe „${r.title}“ wieder aus Finanzen löschen?`)) return;
-    await api.del(`/api/travel/finance/${r.type}/${r.id}`);
+    try { await api.del(`/api/travel/finance/${r.type}/${r.id}`); } catch (err) { toast(err.message, true); return; }
     toast('Aus Finanzen entfernt');
     reload();
   };
@@ -2411,17 +2410,19 @@ function CostsView({ trip, onEdit, reload, openExpense }) {
 
 function PhotosView({ trip, reload }) {
   const [data, setData] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
+  const [tries, setTries] = useState(0);
   const [open, setOpen] = useState(null);
   const [picking, setPicking] = useState(false);
 
   useEffect(() => {
     let alive = true;
+    setError(null);
     (async () => {
+      let first;
       try {
         let page = 1;
         let items = [];
-        let first;
         // a trip rarely has more than a few thousand photos; load them all, page by page
         for (let i = 0; i < 12 && page; i++) {
           const r = await api.get(`/api/travel/trips/${trip.id}/photos?page=${page}`);
@@ -2430,12 +2431,17 @@ function PhotosView({ trip, reload }) {
           page = r.nextPage;
           if (alive) setData({ ...first, items, loading: !!page });
         }
-      } catch (e) { if (alive) setError(e.message); }
+      } catch (e) {
+        if (!alive) return;
+        if (!first) { setError(e); return; }
+        setData((d) => ({ ...d, loading: false }));
+        toast(`Es sind noch nicht alle Fotos da: ${e.message}`, true);
+      }
     })();
     return () => { alive = false; };
-  }, [trip.id]);
+  }, [trip.id, tries]);
 
-  if (error) return <div className="error-box">{error}</div>;
+  if (error) return <LoadError error={error} onRetry={() => setTries((n) => n + 1)} />;
   if (!data) return <div className="center-screen" style={{ minHeight: 200 }}><div className="spinner" /></div>;
   if (!data.configured) {
     return (
@@ -2466,7 +2472,7 @@ function PhotosView({ trip, reload }) {
     byDay.get(d).push({ p, i });
   });
   const setCover = async (p) => {
-    await api.put(`/api/travel/trips/${trip.id}/cover`, { asset: p.id });
+    try { await api.put(`/api/travel/trips/${trip.id}/cover`, { asset: p.id }); } catch (err) { toast(err.message, true); return; }
     toast('Titelbild gesetzt');
     setPicking(false);
     reload();
@@ -2508,9 +2514,8 @@ const MOODS = { 1: ['Schlecht', Frown], 2: ['Mäßig', Annoyed], 3: ['Okay', Meh
 const fmtKm = (n) => `${Math.round(n).toLocaleString('de-DE')} km`;
 
 function ReviewView({ trip }) {
-  const [r, setR] = useState(null);
+  const { data: r, error, reload } = useLoad(trip.id, (signal) => api.get(`/api/travel/trips/${trip.id}/review`, signal));
   const [open, setOpen] = useState(null);
-  useEffect(() => { api.get(`/api/travel/trips/${trip.id}/review`).then(setR).catch((e) => setR({ error: e.message })); }, [trip.id]);
   const days = dayList(trip);
   const status = tripStatus(trip);
 
@@ -2572,7 +2577,7 @@ function ReviewView({ trip }) {
         <div className="tr-rv-map"><TripMap points={points} lines={lines} fitKey={`rv-${trip.id}-${points.length}`} fitTo={points.filter((p) => !p.svg)} /></div>
       )}
 
-      {!r ? <div className="center-screen" style={{ minHeight: 120 }}><div className="spinner" /></div> : r.error ? <div className="error-box">{r.error}</div> : (
+      {!r ? <Skeleton error={error} onRetry={reload} /> : (
         <>
           {photoItems.length > 0 && (
             <>
@@ -2626,11 +2631,11 @@ const TABS = [['plan', 'Plan', CalendarDays], ['bookings', 'Buchungen', Ticket],
 
 function TripDetail({ id, tab }) {
   const navigate = useNavigate();
-  const [trip, setTrip] = useState(null);
-  const [error, setError] = useState('');
+  const { data: trip, error, reload: loadTrip, setData: setTrip } = useLoad(id, (signal) => api.get(`/api/travel/trips/${id}`, signal));
+  const { data: air, reload: loadAir } = useLoad(id, (signal) => api.get(`/api/travel/trips/${id}/flights`, signal).catch(() => null));
+  const reload = useCallback(() => { loadTrip(); loadAir(); }, [loadTrip, loadAir]);
   const [modal, setModal] = useState(null);
 
-  const [air, setAir] = useState(null);
   const [params, setParams] = useSearchParams();
 
   // /travel/<id>/costs?expense=1 (from the "today" card) opens the expense dialog right away
@@ -2641,14 +2646,7 @@ function TripDetail({ id, tab }) {
     setParams(params, { replace: true });
   }, [trip?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const reload = useCallback(() => {
-    api.get(`/api/travel/trips/${id}`).then(setTrip).catch((e) => setError(e.message));
-    api.get(`/api/travel/trips/${id}/flights`).then(setAir).catch(() => setAir(null));
-  }, [id]);
-  useEffect(() => { setTrip(null); setAir(null); setError(''); reload(); }, [reload]);
-
-  if (error) return <div className="tr-empty-state"><strong>{error}</strong><Link className="btn sm" to="/travel">Zu den Reisen</Link></div>;
-  if (!trip) return <PageSkeleton />;
+  if (!trip) return <PageSkeleton error={error} onRetry={reload}><Link className="btn sm" to="/travel">Zu den Reisen</Link></PageSkeleton>;
 
   const current = TABS.some(([k]) => k === tab) ? tab : 'plan';
   const close = () => setModal(null);

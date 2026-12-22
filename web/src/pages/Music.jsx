@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Clock, Disc3, ExternalLink, Heart, ListMusic, ListOrdered, ListPlus, MessageSquare, Mic, Music, Play, Trophy, RefreshCw, Search, Sparkles, Star, User, X,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, toast } from '../components/ui.jsx';
+import { Modal, toast, useLoad } from '../components/ui.jsx';
 import {
   Controls, DeviceButton, Seek, Stars, VolumeSlider, artistsText, command, control, loadQueue, loadStatus, mmss, playContext, playTracks, queueTrack,
   ratingOf, saveRating, setHeroVisible, starText, useCoverColor, useMusic, useProgress,
@@ -18,19 +18,18 @@ const pref = {
 };
 const one = (v) => starText(Math.round(v * 10) / 10);
 
-function useLoad(url) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
-  const load = useCallback(() => {
-    if (!url) return;
-    setError('');
-    api.get(url).then(setData).catch((e) => setError(e.message));
-  }, [url]);
-  useEffect(() => { setData(null); load(); }, [load]);
-  return [data, error, load, setData];
-}
+const useGet = (url) => useLoad(url, (signal) => api.get(url, signal));
 
-const Loading = () => <div className="mu-loading"><div className="spinner" /></div>;
+// as long as there is nothing to show: a spinner, or what went wrong and the ways out
+const Loading = ({ error, onRetry, children }) => (error ? (
+  <div className="mu-error" role="alert">
+    {error.message}
+    <div className="btn-group">
+      {error.status !== 404 && <button className="btn sm" onClick={onRetry}>Erneut versuchen</button>}
+      {children}
+    </div>
+  </div>
+) : <div className="mu-loading"><div className="spinner" /></div>);
 const Cover = ({ src, round, icon: Icon = Disc3, size = 28 }) => (
   <span className={`mu-cover ${round ? 'round' : ''}`}>{src ? <img src={src} alt="" loading="lazy" /> : <Icon size={size} />}</span>
 );
@@ -42,7 +41,7 @@ const RatingBadge = ({ value }) => (value == null ? null : <span className="mu-b
 /* ---------- now playing ---------- */
 
 function NowPlaying() {
-  const { player, ratings, queue } = useMusic();
+  const { player, ratings, queue, error } = useMusic();
   const [queueOpen, setQueueOpen] = useState(false);
   const ref = useRef(null);
   const t = player?.track;
@@ -82,7 +81,7 @@ function NowPlaying() {
         <div className="mu-now-body">
           <span className="mu-eyebrow">
             {player?.playing && <span className="mu-eq"><i /><i /><i /></span>}
-            {!player ? 'Verbinde …' : !player.active ? 'Gerade läuft nichts' : player.playing ? 'Läuft gerade' : 'Pausiert'}
+            {!player ? (error ? 'Keine Antwort' : 'Verbinde …') : !player.active ? 'Gerade läuft nichts' : player.playing ? 'Läuft gerade' : 'Pausiert'}
           </span>
           {t ? (
             <>
@@ -102,7 +101,7 @@ function NowPlaying() {
           ) : (
             <>
               <h2 className="mu-now-title">{player?.episode ? player.episode.name : 'Bereit, wenn du es bist'}</h2>
-              <div className="mu-now-sub">{player?.episode ? player.episode.show : 'Wähle ein Gerät oder starte unten einen Song. Läuft Spotify nirgends, öffne die App kurz auf Handy oder PC.'}</div>
+              <div className="mu-now-sub">{player?.episode ? player.episode.show : (!player && error) || 'Wähle ein Gerät oder starte unten einen Song. Läuft Spotify nirgends, öffne die App kurz auf Handy oder PC.'}</div>
             </>
           )}
           <div className="mu-now-player">
@@ -465,13 +464,12 @@ const RANGES = [['short_term', '4 Wochen'], ['medium_term', '6 Monate'], ['long_
 function Home() {
   const [range, setRangeState] = useState(() => pref.get('range', 'short_term'));
   const setRange = (v) => { setRangeState(v); pref.set('range', v); };
-  const [data, error, load] = useLoad(`/api/spotify/home?range=${range}`);
+  const { data, stale, error, reload } = useGet(`/api/spotify/home?range=${range}`);
   const { ratings } = useMusic();
   return (
     <>
       <NowPlaying />
-      {error && <div className="mu-error">{error} <button className="btn sm" onClick={load}>Erneut versuchen</button></div>}
-      {!data && !error && <Loading />}
+      {!data && <Loading error={error} onRetry={reload} />}
       {data && (() => {
         // keep the cards that were unrated when the page loaded, so a fresh rating does not make them jump away
         const unrated = data.recent.filter((t) => t.rating == null).slice(0, 10);
@@ -493,7 +491,7 @@ function Home() {
                 <div className="spacer" />
                 <Pills value={range} onChange={setRange} options={RANGES} label="Zeitraum" />
               </div>
-              <SongGrid tracks={data.top} ranked empty="Für diesen Zeitraum hat Spotify noch keine Top-Songs." />
+              <div className={stale ? 'stale' : ''}><SongGrid tracks={data.top} ranked empty="Für diesen Zeitraum hat Spotify noch keine Top-Songs." /></div>
             </section>
           </>
         );
@@ -532,7 +530,8 @@ function SearchTab() {
   const more = () => {
     setBusy(true);
     api.get(`/api/spotify/search?type=${type}&q=${encodeURIComponent(term)}&offset=${res.next}`)
-      .then((r) => setRes((old) => ({ ...r, items: [...old.items, ...r.items.filter((x) => !old.items.some((o) => o.id === x.id))] })))
+      .then((r) => setRes((old) => (old !== res ? old // something else was searched meanwhile
+        : { ...r, items: [...old.items, ...r.items.filter((x) => !old.items.some((o) => o.id === x.id))] })))
       .catch((e) => toast(e.message, true)).finally(() => setBusy(false));
   };
 
@@ -568,18 +567,16 @@ function Library() {
 }
 
 function Playlists() {
-  const [data, error] = useLoad('/api/spotify/playlists');
-  if (error) return <div className="mu-error">{error}</div>;
-  if (!data) return <Loading />;
+  const { data, error, reload } = useGet('/api/spotify/playlists');
+  if (!data) return <Loading error={error} onRetry={reload} />;
   if (!data.length) return <div className="mu-hint-big"><ListMusic size={26} /><span>Du hast noch keine Playlists.</span></div>;
   return <TileGrid items={data} kind="playlist" />;
 }
 
 function Saved() {
-  const [data, error, , setData] = useLoad('/api/spotify/saved');
+  const { data, error, reload, setData } = useGet('/api/spotify/saved');
   const [busy, setBusy] = useState(false);
-  if (error) return <div className="mu-error">{error}</div>;
-  if (!data) return <Loading />;
+  if (!data) return <Loading error={error} onRetry={reload} />;
   const more = () => {
     setBusy(true);
     api.get(`/api/spotify/saved?offset=${data.next}`).then((r) => setData({ ...r, items: [...data.items, ...r.items] }))
@@ -647,7 +644,7 @@ function BestPlaylist({ info, onChange }) {
 }
 
 function Ratings() {
-  const [data, error, load, setData] = useLoad('/api/spotify/ratings');
+  const { data, error, reload: load, setData } = useGet('/api/spotify/ratings');
   const { ratings: local } = useMusic();
   const [q, setQ] = useState('');
   const [min, setMinState] = useState(() => Number(pref.get('min', 0)));
@@ -680,8 +677,7 @@ function Ratings() {
     return { dist, avg, artists, tens, covers };
   }, [rated]);
 
-  if (error) return <div className="mu-error">{error}</div>;
-  if (!data) return <Loading />;
+  if (!data) return <Loading error={error} onRetry={load} />;
 
   if (!items.length) {
     return (
@@ -758,7 +754,7 @@ function Ratings() {
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
 function Review({ year: yearParam }) {
-  const [data, error, , setData] = useLoad('/api/spotify/ratings');
+  const { data, error, reload, setData } = useGet('/api/spotify/ratings');
   const { ratings: local } = useMusic();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -788,8 +784,7 @@ function Review({ year: yearParam }) {
     return { list, topArtists, months, minutes, avg, artistCount: artists.size, bestMonth: list.length ? best : null };
   }, [all, year]);
 
-  if (error) return <div className="mu-error">{error}</div>;
-  if (!data) return <Loading />;
+  if (!data) return <Loading error={error} onRetry={reload} />;
   if (!all.length) {
     return <div className="mu-hint-big"><Trophy size={28} /><span>Noch kein Rückblick.</span><small>Bewerte Songs, dann entsteht hier dein Musikjahr.</small></div>;
   }
@@ -916,6 +911,8 @@ function Review({ year: yearParam }) {
 
 /* ---------- detail pages ---------- */
 
+const TO_MUSIC = <Link className="btn sm" to="/music">Zur Musik</Link>;
+
 function DetailHero({ image, round, kind, title, sub, onPlay, url, children }) {
   const navigate = useNavigate();
   return (
@@ -982,11 +979,10 @@ function avgOf(tracks, local) {
 const longDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? new Date(d).toLocaleDateString('de-DE', { dateStyle: 'long' }) : d);
 
 function AlbumView({ id, onCover }) {
-  const [a, error] = useLoad(`/api/spotify/album/${id}`);
+  const { data: a, error, reload } = useGet(`/api/spotify/album/${id}`);
   const { ratings } = useMusic();
   useEffect(() => { onCover(a?.image || null); }, [a, onCover]);
-  if (error) return <div className="mu-error">{error}</div>;
-  if (!a) return <Loading />;
+  if (!a) return <Loading error={error} onRetry={reload}>{TO_MUSIC}</Loading>;
   const total = a.tracks.reduce((s, t) => s + (t.duration_ms || 0), 0);
   const avg = avgOf(a.tracks, ratings);
   return (
@@ -1003,10 +999,9 @@ function AlbumView({ id, onCover }) {
 }
 
 function ArtistView({ id, onCover }) {
-  const [a, error] = useLoad(`/api/spotify/artist/${id}`);
+  const { data: a, error, reload } = useGet(`/api/spotify/artist/${id}`);
   useEffect(() => { onCover(a?.image || null); }, [a, onCover]);
-  if (error) return <div className="mu-error">{error}</div>;
-  if (!a) return <Loading />;
+  if (!a) return <Loading error={error} onRetry={reload}>{TO_MUSIC}</Loading>;
   return (
     <>
       <DetailHero image={a.image} round kind="Künstler" title={a.name} sub={a.genres.slice(0, 3).join(' · ')}
@@ -1024,11 +1019,10 @@ function ArtistView({ id, onCover }) {
 const plainText = (html) => new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
 
 function PlaylistView({ id, onCover }) {
-  const [p, error] = useLoad(`/api/spotify/playlist/${id}`);
+  const { data: p, error, reload } = useGet(`/api/spotify/playlist/${id}`);
   const { ratings } = useMusic();
   useEffect(() => { onCover(p?.image || null); }, [p, onCover]);
-  if (error) return <div className="mu-error">{error}</div>;
-  if (!p) return <Loading />;
+  if (!p) return <Loading error={error} onRetry={reload}>{TO_MUSIC}</Loading>;
   const avg = avgOf(p.tracks, ratings);
   return (
     <>
@@ -1050,9 +1044,10 @@ export default function MusicPage() {
   const { tab = 'home', id } = useParams();
   const navigate = useNavigate();
   const { status, player } = useMusic();
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
   const [detailCover, setDetailCover] = useState(null);
-  useEffect(() => { loadStatus().catch((e) => setError(e.message)); }, []);
+  const load = () => { setError(null); loadStatus().catch(setError); };
+  useEffect(load, []);
 
   const detail = { album: AlbumView, artist: ArtistView, playlist: PlaylistView }[tab];
   const isDetail = Boolean(detail && id);
@@ -1061,8 +1056,7 @@ export default function MusicPage() {
   const tint = useCoverColor(isDetail ? detailCover : player?.track?.album?.image);
   const style = tint ? { '--tint': tint } : undefined;
 
-  if (error) return <div className="mu-page"><div className="mu-error">{error}</div></div>;
-  if (!status) return <div className="mu-page"><Loading /></div>;
+  if (!status) return <div className="mu-page"><Loading error={error} onRetry={load} /></div>;
 
   if (!status.connected) {
     return (

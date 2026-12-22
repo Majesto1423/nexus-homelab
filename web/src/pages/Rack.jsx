@@ -6,7 +6,7 @@ import {
 import { api, downloadBlob } from '../api.js';
 import { canEdit } from '../access.js';
 import { useAutosave } from '../autosave.js';
-import { Field, Modal, PageSkeleton, toast, usePoll } from '../components/ui.jsx';
+import { Field, Modal, PageSkeleton, toast, useLoad, usePoll } from '../components/ui.jsx';
 import { RelatedList, useRelated } from '../components/Related.jsx';
 import { MODELS, MODEL_GROUPS, CABLE_COLORS, DEFAULT_PORTS, LEGACY_COLORS, portGroups, portList, isLight } from '../rackModels.js';
 
@@ -553,7 +553,7 @@ function CableLabel({ cable, onSaved }) {
 }
 
 export default function Rack() {
-  const [racks, setRacks] = useState(null);
+  const { data: racks, error: noRacks, reload: load, setData: setRacks } = useLoad('racks', (signal) => api.get('/api/racks', signal));
   const [rackId, setRackId] = useState(() => { try { return Number(localStorage.getItem('hl-rack')) || null; } catch { return null; } });
   const [selectedId, setSelectedId] = useState(null);
   const [cableId, setCableId] = useState(null);
@@ -579,12 +579,10 @@ export default function Rack() {
   const exportRef = useRef();
   const layerRef = useRef();
 
-  const load = () => api.get('/api/racks').then(setRacks).catch((e) => toast(e.message, true));
   const loadNetDevices = () => api.get('/api/net-devices').then(setNetDevices).catch(() => {});
   const [rackLive, setRackLive] = useState({});
   usePoll(() => api.get('/api/rack-live').then(setRackLive).catch(() => {}), 30000, []);
   useEffect(() => {
-    load();
     loadNetDevices();
     api.get('/api/inventory').then(setInventory).catch(() => {});
   }, []);
@@ -846,7 +844,7 @@ export default function Rack() {
 
   const deleteDevice = async (d) => {
     if (!window.confirm(`"${d.name}" aus dem Rack entfernen?`)) return;
-    await api.del(`/api/rack-devices/${d.id}`);
+    try { await api.del(`/api/rack-devices/${d.id}`); } catch (err) { toast(err.message, true); return; }
     setSelectedId(null);
     setEditDevice(null);
     load();
@@ -867,7 +865,7 @@ export default function Rack() {
 
   const deleteRack = async () => {
     if (!window.confirm(`Rack "${editRack.name}" mit allen Geräten löschen?`)) return;
-    await api.del(`/api/racks/${editRack.id}`);
+    try { await api.del(`/api/racks/${editRack.id}`); } catch (err) { setError(err.message); return; }
     setEditRack(null);
     setRackId(null);
     load();
@@ -900,7 +898,7 @@ export default function Rack() {
 
   const selectedRelated = useRelated(selected ? 'rackdevice' : null, selected?.id);
 
-  if (!racks) return <PageSkeleton />;
+  if (!racks) return <PageSkeleton error={noRacks} onRetry={load} />;
 
   const selectedLinks = selected ? portList(selected).map((p) => ({ port: p, link: links.get(portKey(selected.id, p.index)) })) : [];
   const usedPorts = selectedLinks.filter((x) => x.link).length;
@@ -1014,7 +1012,7 @@ export default function Rack() {
             )}
             <div>
               <div className="hint" style={{ marginBottom: 4 }}>Verknüpft mit</div>
-              <RelatedList list={selectedRelated} compact />
+              <RelatedList {...selectedRelated} compact />
             </div>
             {selected.ports && <div><div className="hint" style={{ marginBottom: 4 }}>Notizen zur Verkabelung</div><pre className="mono" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{selected.ports}</pre></div>}
             {selected.notes && <div><div className="hint" style={{ marginBottom: 4 }}>Notizen</div><div style={{ whiteSpace: 'pre-wrap' }}>{selected.notes}</div></div>}

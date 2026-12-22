@@ -13,7 +13,11 @@ import '@fontsource/b612/latin-400.css';
 import '@fontsource/b612/latin-700.css';
 import '@fontsource/b612-mono/latin-400.css';
 import './styles.css';
+import { toast } from './components/ui.jsx';
 import { installTabSlides } from './motion.jsx';
+
+// The last resort: a request failed and no page said so. Better a message than a button that seems to do nothing.
+window.addEventListener('unhandledrejection', ({ reason: e }) => { if (e?.request && e.status !== 401) toast(e.message, true); });
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

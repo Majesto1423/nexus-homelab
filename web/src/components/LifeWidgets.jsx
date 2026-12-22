@@ -8,16 +8,14 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { canEdit } from '../access.js';
-import { Skeleton, toast, usePoll } from './ui.jsx';
+import { LoadError, Skeleton, toast, usePoll, usePolled } from './ui.jsx';
 import { Count } from '../motion.jsx';
-import { CardHead, FitList } from './DashWidgets.jsx';
+import { CardHead, FitList, PveWait } from './DashWidgets.jsx';
 import { bytes, date, duration, money, pct, pctText } from '../format.js';
 import { todayIso } from '../planner.js';
 import { moduleOn } from '../modules.js';
 
-function Loading() {
-  return <Skeleton className="pad" />;
-}
+const Loading = (props) => <Skeleton className="pad" {...props} />;
 
 const inDays = (d) => (d < 0 ? `seit ${-d} ${-d === 1 ? 'Tag' : 'Tagen'}` : d === 0 ? 'heute' : d === 1 ? 'morgen' : `in ${d} Tagen`);
 const shortDays = (d) => (d < 0 ? 'überfällig' : d === 0 ? 'heute' : d === 1 ? 'morgen' : `in ${d} T`);
@@ -34,9 +32,9 @@ function loadToday(force) {
 }
 function useToday(withReload) {
   const [t, setT] = useState(null);
-  usePoll(() => { loadToday().then(setT).catch((e) => setT((x) => x || { error: e.message })); }, 3 * 60000);
-  if (!withReload) return t;
-  return [t, () => loadToday(true).then(setT).catch(() => {})];
+  const load = (force) => loadToday(force).then(setT, (error) => setT((x) => (x && !x.error ? x : { error })));
+  usePoll(() => load(false), 3 * 60000);
+  return withReload ? [t, () => load(true)] : t;
 }
 
 // ---------- Heute: the day as one agenda, with the small facts of the day beside it ----------
@@ -77,7 +75,7 @@ export function TodayWidget({ size, hide }) {
   const [t, reload] = useToday(true);
   const cell = size === 's';
   if (!t) return <div className="card"><CardHead icon={CalendarDays} title="Heute" /><Loading /></div>;
-  if (t.error) return <div className="card"><CardHead icon={CalendarDays} title="Heute" /><div className="empty">{t.error}</div></div>;
+  if (t.error) return <div className="card"><CardHead icon={CalendarDays} title="Heute" /><LoadError error={t.error} onRetry={reload} /></div>;
 
   const onToggle = async (it) => {
     try {
@@ -163,7 +161,7 @@ const MOOD_ICON = { 1: Frown, 2: Annoyed, 3: Meh, 4: Smile, 5: Laugh };
 const MOOD_LABEL = { 1: 'Schlecht', 2: 'Mäßig', 3: 'Okay', 4: 'Gut', 5: 'Super' };
 
 export function JournalWidget() {
-  const t = useToday();
+  const [t, reload] = useToday(true);
   const [last, setLast] = useState(null);
   usePoll(() => { api.get('/api/journal').then((l) => setLast(l.find((e) => e.preview || e.title) || null)).catch(() => {}); }, 10 * 60000);
   const j = t?.journal;
@@ -171,7 +169,7 @@ export function JournalWidget() {
   return (
     <div className="card">
       <CardHead icon={NotebookPen} title="Tagebuch" to="/journal" linkLabel="Öffnen" />
-      {!t ? <Loading /> : !j ? <div className="empty">Tagebuch nicht verfügbar.</div> : (
+      {!t || t.error ? <Loading error={t?.error} onRetry={reload} /> : !j ? <div className="empty">Tagebuch nicht verfügbar.</div> : (
         <div className="card-body stack jw">
           <div className={`jw-today ${j.written ? 'done' : ''}`}>
             <div className="jw-today-text">
@@ -212,8 +210,7 @@ export function JournalWidget() {
 // ---------- Wunschliste ----------
 
 export function WishlistWidget({ size }) {
-  const [d, setD] = useState(null);
-  usePoll(() => { api.get('/api/wishlist').then(setD).catch((e) => setD({ error: e.message })); }, 15 * 60000);
+  const { data: d, error, reload } = usePolled((signal) => api.get('/api/wishlist', signal), 15 * 60000);
   const list = useMemo(() => (d?.wishes || []).filter((w) => w.status === 'open').map((w) => ({
     ...w, drop: w.first_price && w.price != null ? (w.first_price - w.price) / w.first_price : 0,
   })).sort((a, b) => Number(b.reached) - Number(a.reached) || a.priority - b.priority || b.drop - a.drop), [d]);
@@ -221,7 +218,7 @@ export function WishlistWidget({ size }) {
   return (
     <div className="card">
       <CardHead icon={Gift} title="Wunschliste" to="/wishlist" linkLabel="Alle" />
-      {!d ? <Loading /> : d.error ? <div className="empty">{d.error}</div> : !list.length ? (
+      {!d ? <Loading error={error} onRetry={reload} /> : !list.length ? (
         <div className="empty">Keine offenen Wünsche. <Link to="/wishlist?add=1">Wunsch hinzufügen</Link></div>
       ) : (
         <>
@@ -256,9 +253,8 @@ export function WishlistWidget({ size }) {
 // ---------- Briefe ----------
 
 export function LettersWidget() {
-  const [d, setD] = useState(null);
+  const { data: d, error, reload } = usePolled((signal) => api.get('/api/letters', signal), 10 * 60000);
   const navigate = useNavigate();
-  usePoll(() => { api.get('/api/letters').then(setD).catch((e) => setD({ error: e.message })); }, 10 * 60000);
   const today = todayIso();
   const days = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
   const letters = d?.letters || [];
@@ -271,7 +267,7 @@ export function LettersWidget() {
       <CardHead icon={Mail} title="Briefe" to="/docs/briefe" linkLabel="Alle">
         {canEdit('letters') && <button className="btn sm ghost" onClick={() => navigate('/docs/briefe?scan=1')} title="Brief scannen"><ScanLine size={14} /> Scannen</button>}
       </CardHead>
-      {!d ? <Loading /> : d.error ? <div className="empty">{d.error}</div> : !letters.length ? (
+      {!d ? <Loading error={error} onRetry={reload} /> : !letters.length ? (
         <div className="empty">Noch keine Briefe. Scanne den ersten mit dem Handy.</div>
       ) : (
         <>
@@ -414,7 +410,7 @@ function ClusterTable({ nodes }) {
   );
 }
 
-export function ClusterWidget({ pve, error, size }) {
+export function ClusterWidget({ pve, error, onRetry, size }) {
   const nodes = pve?.nodes || [];
   const versions = [...new Set(nodes.map((n) => n.status?.pveversion?.split('/')[1]).filter(Boolean))];
   const online = nodes.filter((n) => n.online).length;
@@ -424,13 +420,7 @@ export function ClusterWidget({ pve, error, size }) {
       <CardHead icon={Server} title={pve?.cluster ? `Cluster ${pve.cluster}` : nodes.length === 1 ? nodes[0].node : 'Proxmox'} to="/proxmox" linkLabel={cell ? 'Alle' : 'Proxmox'}>
         {nodes.length > 0 && <span className="faint dash-meta">{cell ? (nodes.length > 1 ? `${online}/${nodes.length} online` : '') : `${nodes.length > 1 ? `${online}/${nodes.length} Nodes online · ` : ''}PVE ${versions.join(', ') || '–'}`}</span>}
       </CardHead>
-      {!pve ? (
-        <div className="empty">
-          {error?.code === 'not_configured'
-            ? <>Proxmox ist noch nicht verbunden. <Link to="/settings/proxmox">Jetzt einrichten</Link></>
-            : error ? `Proxmox: ${error.message}` : <div className="spinner" style={{ margin: '0 auto' }} />}
-        </div>
-      ) : cell ? <ClusterTable nodes={nodes} /> : (
+      {!pve ? <PveWait error={error} onRetry={onRetry} /> : cell ? <ClusterTable nodes={nodes} /> : (
         <div className={`cl-nodes n${Math.min(nodes.length, 3)} size-${size}`}>
           {nodes.map((n) => <NodeBlock key={n.node} n={n} compact={false} />)}
         </div>

@@ -5,7 +5,7 @@ import {
   ArrowUpDown, GripVertical, ArrowUp, ArrowDown, ShieldCheck, Wrench, X,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Field, Modal, toast, usePoll } from '../components/ui.jsx';
+import { Field, Modal, PageSkeleton, toast, usePolled } from '../components/ui.jsx';
 import { relative, daysUntil } from '../format.js';
 import { Count } from '../motion.jsx';
 
@@ -170,7 +170,7 @@ export function ServiceEditor({ service, categories, onClose, onSaved, onDeleted
   };
   const remove = async () => {
     if (!window.confirm(`Dienst "${v.name}" löschen?`)) return;
-    await api.del(`/api/services/${v.id}`);
+    try { await api.del(`/api/services/${v.id}`); } catch (err) { setError(err.message); return; }
     onDeleted?.();
   };
   const fields = FIELDS.filter((f) => !f.http || v.check_type === 'http');
@@ -371,7 +371,7 @@ function SortList({ services, onCancel, onSaved }) {
 }
 
 export default function Services() {
-  const [services, setServices] = useState(null);
+  const { data: services, error, reload: load } = usePolled((signal) => api.get('/api/services', signal), 20000);
   const [editing, setEditing] = useState(null);
   const [sorting, setSorting] = useState(false);
   const [query, setQuery] = useState('');
@@ -380,9 +380,6 @@ export default function Services() {
   const [view, setViewState] = useState(() => pref.get('view', 'grid'));
   const setView = (v) => { setViewState(v); pref.set('view', v); };
   const navigate = useNavigate();
-
-  const load = () => api.get('/api/services').then(setServices).catch((e) => toast(e.message, true));
-  usePoll(load, 20000);
 
   const checkNow = async (s, e) => {
     e?.stopPropagation();
@@ -452,6 +449,7 @@ export default function Services() {
         </button>
       </div>
 
+      {!services && <PageSkeleton compact error={error} onRetry={load} />}
       {services && all.length === 0 && (
         <div className="card empty">
           <Globe size={36} />

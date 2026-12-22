@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ShieldCheck, MonitorSmartphone, Copy, Download, LogOut, CheckCircle2, XCircle } from 'lucide-react';
 import { api, downloadBlob } from '../api.js';
-import { Field, Modal, Skeleton, toast } from './ui.jsx';
+import { Field, Modal, Skeleton, toast, useLoad } from './ui.jsx';
 import { dateTime, relative } from '../format.js';
 
 const REASON = { password: 'falsches Passwort', '2fa': 'falscher Code', setup: 'Konto angelegt' };
@@ -34,13 +34,11 @@ function RecoveryCodes({ codes }) {
 }
 
 export function TwoFactorSection({ Section }) {
-  const [info, setInfo] = useState(null);
+  const { data: info, error: noInfo, reload: load } = useLoad('security', (signal) => api.get('/api/auth/security', signal));
   const [step, setStep] = useState(null);
   const [form, setForm] = useState({ password: '', code: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const load = () => api.get('/api/auth/security').then(setInfo).catch(() => {});
-  useEffect(() => { load(); }, []);
   const f = (k, v) => setForm((x) => ({ ...x, [k]: v }));
   const close = () => { setStep(null); setForm({ password: '', code: '' }); setError(''); load(); };
 
@@ -57,7 +55,7 @@ export function TwoFactorSection({ Section }) {
   return (
     <Section icon={ShieldCheck} title="Zwei-Faktor-Anmeldung"
       description="Zusätzlich zum Passwort fragt das Portal nach einem Code aus einer Authenticator-App (z. B. Aegis, Google Authenticator, 1Password, Bitwarden).">
-      {!info ? <Skeleton /> : info.twofactor ? (
+      {!info ? <Skeleton error={noInfo} onRetry={load} /> : info.twofactor ? (
         <>
           <div className="ok-box row" style={{ gap: 8 }}><CheckCircle2 size={16} /> Eingeschaltet · noch {info.recoveryLeft} Wiederherstellungscodes</div>
           <div className="row wrap">
@@ -131,22 +129,24 @@ export function TwoFactorSection({ Section }) {
 }
 
 export function SessionsSection({ Section }) {
-  const [info, setInfo] = useState(null);
-  const load = () => api.get('/api/auth/security').then(setInfo).catch(() => {});
-  useEffect(() => { load(); }, []);
+  const { data: info, error, reload: load } = useLoad('security', (signal) => api.get('/api/auth/security', signal));
 
-  const end = async (id) => { await api.del(`/api/auth/sessions/${id}`); load(); };
+  const end = async (id) => {
+    try { await api.del(`/api/auth/sessions/${id}`); load(); } catch (e) { toast(`Das Gerät ist noch angemeldet: ${e.message}`, true); }
+  };
   const endOthers = async () => {
     if (!window.confirm('Alle anderen Geräte abmelden?')) return;
-    const r = await api.del('/api/auth/sessions');
-    toast(`${r.removed} ${r.removed === 1 ? 'Sitzung' : 'Sitzungen'} beendet`);
-    load();
+    try {
+      const r = await api.del('/api/auth/sessions');
+      toast(`${r.removed} ${r.removed === 1 ? 'Sitzung' : 'Sitzungen'} beendet`);
+      load();
+    } catch (e) { toast(`Die anderen Geräte sind noch angemeldet: ${e.message}`, true); }
   };
 
   return (
     <Section icon={MonitorSmartphone} title="Sitzungen und Anmeldungen"
       description={info ? `Nach ${info.lockout.perIp} Fehlversuchen von einer IP-Adresse oder ${info.lockout.perUser} für ein Konto wird die Anmeldung für ${info.lockout.minutes} Minuten gesperrt. Adressen, von denen du dich schon angemeldet hast, sperrt nur der IP-Zähler.` : null}>
-      {!info ? <Skeleton /> : (
+      {!info ? <Skeleton error={error} onRetry={load} /> : (
         <div className="grid grid-2">
           <div>
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   BellRing, Check, Copy, ExternalLink, Gift, Link2, Loader2, MoreHorizontal, Package, RefreshCw, RotateCcw, Search, Share2, ShoppingBag, Trash2, TrendingDown, TrendingUp, Undo2,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { copyText, Modal, PageSkeleton, toast } from '../components/ui.jsx';
+import { copyText, Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import { amountInput, parseAmount } from '../format.js';
 import { moduleOn } from '../modules.js';
@@ -173,7 +173,7 @@ function WishModal({ wish, meta, onClose, onSaved, onDeleted, onBought }) {
   };
   const remove = async () => {
     if (!window.confirm(`„${wish.title}“ löschen? Der Preisverlauf geht verloren.`)) return;
-    await api.del(`/api/wishlist/${wish.id}`);
+    try { await api.del(`/api/wishlist/${wish.id}`); } catch (e) { toast(e.message, true); return; }
     onDeleted(wish.id); onClose();
   };
 
@@ -361,7 +361,7 @@ function WishCard({ w, onOpen, onBought, onReopen }) {
 
 export default function Wishlist() {
   const [params, setParams] = useSearchParams();
-  const [data, setData] = useState(null);
+  const { data, error, reload: load, setData } = useLoad('wishlist', (signal) => api.get('/api/wishlist', signal));
   const [status, setStatus] = useState('open');
   const [cat, setCat] = useState('');
   const [gifts, setGifts] = useState(false);
@@ -374,8 +374,6 @@ export default function Wishlist() {
   const [share, setShare] = useState(false);
   const inputRef = useRef();
 
-  const load = useCallback(() => api.get('/api/wishlist').then(setData).catch((e) => toast(e.message, true)), []);
-  useEffect(() => { load(); }, [load]);
   // deep links: ?wish=id from the search and the price message, ?add=1 from the command palette
   useEffect(() => {
     if (!data) return;
@@ -419,7 +417,7 @@ export default function Wishlist() {
       .sort(status === 'open' ? SORTS[sort][1] : (a, b) => String(b.bought_at || b.updated_at).localeCompare(String(a.bought_at || a.updated_at)));
   }, [data, status, cat, gifts, q, sort]);
 
-  if (!data) return <PageSkeleton />;
+  if (!data) return <PageSkeleton error={error} onRetry={load} />;
   const s = data.stats;
   const counts = { open: 0, bought: 0, dropped: 0 };
   for (const w of data.wishes) counts[w.status]++;

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { bytes, duration, relative } from '../format.js';
-import { Skeleton, toast } from './ui.jsx';
+import { Skeleton, toast, usePolled } from './ui.jsx';
 
 const STATE = {
   ok: ['up', 'aktuell'], old: ['warn', 'zu alt'], none: ['warn', 'kein Backup'], failed: ['down', 'fehlgeschlagen'], ignored: ['', 'nicht nötig'],
@@ -19,13 +19,10 @@ function jobGuests(j, guests) {
 }
 
 export default function PveBackups() {
-  const [data, setData] = useState(null);
+  const { data, setData, error, reload } = usePolled((signal) => api.get('/api/proxmox/backups', signal), 60000);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => api.get('/api/proxmox/backups').then(setData).catch((e) => setData((d) => d || { failed: e.message })), []);
-  useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
 
-  if (!data) return <div className="card card-pad"><Skeleton /></div>;
-  if (data.failed) return <div className="card card-pad"><div className="error-box">{data.failed}</div></div>;
+  if (!data) return <div className="card card-pad"><Skeleton error={error} onRetry={reload} /></div>;
 
   const check = async () => {
     setBusy(true);

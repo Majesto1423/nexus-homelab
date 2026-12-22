@@ -5,7 +5,7 @@ import { canEdit } from '../access.js';
 import { dateTime, relative } from '../format.js';
 import MetricChart, { SERIES_COLORS as C } from './MetricChart.jsx';
 import { availability, ms, percent } from './NetDevices.jsx';
-import { toast, usePoll } from './ui.jsx';
+import { Skeleton, toast, usePoll, usePolled } from './ui.jsx';
 
 // The internet line: is it up, how fast does it answer, when was it gone, which public address it had, and
 // (if switched on) how fast it is.
@@ -141,13 +141,11 @@ function Speed({ data, onChanged }) {
 }
 
 export default function NetInternet() {
-  const [data, setData] = useState(null);
+  const { data, setData, error, reload: load } = usePolled((signal) => api.get('/api/wan', signal), 60000);
   const [series, setSeries] = useState([]);
   const [range, setRange] = useState('day');
   const [checking, setChecking] = useState(false);
-  const load = () => api.get('/api/wan').then(setData).catch((e) => toast(e.message, true));
   const loadSeries = (signal) => api.get(`/api/wan/series?range=${range}`, signal).then(setSeries).catch(() => {});
-  usePoll(load, 60000, []);
   usePoll(loadSeries, 60000, [range]);
 
   const checkNow = async () => {
@@ -155,7 +153,7 @@ export default function NetInternet() {
     try { setData(await api.post('/api/wan/check')); loadSeries(); } catch (e) { toast(e.message, true); } finally { setChecking(false); }
   };
 
-  if (!data) return <div className="card card-pad"><div className="spinner" /></div>;
+  if (!data) return <div className="card card-pad"><Skeleton error={error} onRetry={load} /></div>;
   const sum = data.summary;
   const [stText, stTone] = STATUS[sum.status] || STATUS.none;
   const open = data.outages.find((o) => !o.end);

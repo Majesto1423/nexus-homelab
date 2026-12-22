@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   BarChart3, Check, ChevronDown, ChevronRight, Clapperboard, ExternalLink, Film, MonitorPlay, ListChecks, Plus, RefreshCw, Star, Trash2, Tv,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, PageSkeleton, toast } from '../components/ui.jsx';
+import { Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
 import { img, epLabel } from '../media.js';
 import { stars } from '../components/RatingPicker.jsx';
 import {
@@ -485,8 +485,7 @@ function MediaStats({ onClose }) {
 export default function Media() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
+  const { data, error, reload: load, setData } = useLoad('media', (signal) => api.get('/api/media', signal));
   const [tab, setTab] = usePref(pref, 'tab', '');
   const [kind, setKind] = usePref(pref, 'kind', 'all');
   const [sort, setSort] = usePref(pref, 'sort', 'recent');
@@ -499,8 +498,6 @@ export default function Media() {
   const onlyMine = onlyMinePref === '1';
   const setOnlyMine = (v) => setOnlyMinePref(v ? '1' : '0');
 
-  const load = useCallback(() => api.get('/api/media').then(setData).catch((e) => setError(e.message)), []);
-  useEffect(() => { load(); }, [load]);
 
   // TMDB search, debounced
   const term = q.trim();
@@ -573,8 +570,7 @@ export default function Media() {
         )}
       </SearchBar>
 
-      {error && <div className="error-box">{error}</div>}
-      {!data && !error && <PageSkeleton />}
+      {!data && <PageSkeleton compact error={error} onRetry={load} />}
 
       {data && !configured && (
         <div className="card mv-setup">

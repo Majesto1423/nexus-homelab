@@ -64,7 +64,7 @@ export default function CrudTable({
 
   const remove = async () => {
     if (!window.confirm(`"${editing[columns[0].key]}" wirklich löschen?`)) return;
-    await api.del(`${endpoint}/${editing.id}`);
+    try { await api.del(`${endpoint}/${editing.id}`); } catch (err) { setError(err.message); return; }
     setEditing(null);
     load();
   };

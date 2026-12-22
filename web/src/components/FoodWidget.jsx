@@ -1,8 +1,7 @@
-import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, CookingPot, ShoppingCart } from 'lucide-react';
 import { api } from '../api.js';
-import { Skeleton, toast, usePoll } from './ui.jsx';
+import { Skeleton, toast, usePolled } from './ui.jsx';
 import { CardHead } from './DashWidgets.jsx';
 import { addDays, todayIso } from '../planner.js';
 
@@ -12,15 +11,15 @@ const MEAL = { breakfast: 'Frühstück', lunch: 'Mittag', dinner: 'Abend', snack
 const ORDER = ['breakfast', 'lunch', 'snack', 'dinner'];
 
 export default function FoodWidget({ size }) {
-  const [d, setD] = useState(null);
   const navigate = useNavigate();
   const today = todayIso();
   const wide = size === 'm' || size === 'l';
-  const load = () => Promise.all([api.get(`/api/food/plan?from=${today}&to=${addDays(today, 1)}`), api.get('/api/food/meta')])
-    .then(([plan, meta]) => setD({ plan, open: meta.lists.reduce((s, l) => s + l.open, 0) })).catch((e) => setD({ error: e.message }));
-  usePoll(load, 5 * 60000);
+  const { data: d, error, reload } = usePolled(async (signal) => {
+    const [plan, meta] = await Promise.all([api.get(`/api/food/plan?from=${today}&to=${addDays(today, 1)}`, signal), api.get('/api/food/meta', signal)]);
+    return { plan, open: meta.lists.reduce((s, l) => s + l.open, 0) };
+  }, 5 * 60000, [today]);
   const cooked = async (p) => {
-    try { await api.post(`/api/food/plan/${p.id}/cooked`, { cooked: !p.cooked }); toast(p.cooked ? 'Zurückgenommen' : 'Gekocht – im Tagebuch eingetragen'); load(); } catch (e) { toast(e.message, true); }
+    try { await api.post(`/api/food/plan/${p.id}/cooked`, { cooked: !p.cooked }); toast(p.cooked ? 'Zurückgenommen' : 'Gekocht – im Tagebuch eingetragen'); reload(); } catch (e) { toast(e.message, true); }
   };
   const day = (iso) => (d?.plan || []).filter((p) => p.date === iso).sort((a, b) => ORDER.indexOf(a.meal) - ORDER.indexOf(b.meal));
   const col = (iso, label) => (
@@ -39,7 +38,7 @@ export default function FoodWidget({ size }) {
   return (
     <div className="card">
       <CardHead icon={CookingPot} title="Essen" to="/food" linkLabel="Wochenplan" />
-      {!d ? <Skeleton className="pad" /> : d.error ? <div className="empty">{d.error}</div> : (
+      {!d ? <Skeleton className="pad" error={error} onRetry={reload} /> : (
         <div className="card-body plw">
           <div className={`plw-cols ${wide ? 'wide' : ''}`}>
             {col(today, 'Heute')}

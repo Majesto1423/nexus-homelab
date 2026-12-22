@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, ImageOff, Images, Pause, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImageOff, Images, Pause, Play, RefreshCw } from 'lucide-react';
 import { api } from '../api.js';
 
 const preview = (id) => `/api/immich/thumb/${id}?size=preview`;
@@ -28,6 +28,7 @@ export default function PhotoSlideshow({ height = 240 }) {
   const [front, setFront] = useState(0);
   const [paused, setPaused] = useState(false);
   const [hover, setHover] = useState(false);
+  const [tries, setTries] = useState(0);
   const busy = useRef(false);
 
   const loadBatch = useCallback(() => api.get('/api/immich/random?count=30').then((d) => {
@@ -47,7 +48,13 @@ export default function PhotoSlideshow({ height = 240 }) {
       })
       .catch((e) => alive && setState({ error: e }));
     return () => { alive = false; };
-  }, [loadBatch]);
+  }, [loadBatch, tries]);
+  // mostly Immich is just restarting
+  useEffect(() => {
+    if (!state.error || state.error.code === 'not_configured') return undefined;
+    const id = setTimeout(() => setTries((n) => n + 1), 60000);
+    return () => clearTimeout(id);
+  }, [state.error]);
 
   const show = useCallback(async (dir) => {
     if (busy.current || !photos.length) return;
@@ -85,8 +92,11 @@ export default function PhotoSlideshow({ height = 240 }) {
     return (
       <div className="slideshow empty-map" style={{ height }}>
         {notConfigured ? <Images size={34} /> : <ImageOff size={34} />}
-        <div>{notConfigured ? 'Verbinde Immich, um hier deine Fotos zu sehen.' : state.error.message}</div>
-        <Link className="btn sm" to="/settings/immich">Zu den Einstellungen</Link>
+        <div>{notConfigured ? 'Verbinde Immich, um hier deine Fotos zu sehen.' : `Das ließ sich nicht laden: ${state.error.message}`}</div>
+        <div className="btn-group">
+          {!notConfigured && <button className="btn sm" onClick={() => { setState({ loading: true }); setTries((n) => n + 1); }}><RefreshCw size={14} /> Erneut versuchen</button>}
+          <Link className="btn sm" to="/settings/immich">Zu den Einstellungen</Link>
+        </div>
       </div>
     );
   }

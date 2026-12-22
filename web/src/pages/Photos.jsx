@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ChevronLeft, ChevronRight, ExternalLink, ImageOff, Images, Play, Pause, X, Search, Heart, Film, Image as ImageIcon,
+  ChevronLeft, ChevronRight, ExternalLink, Images, Play, Pause, X, Search, Heart, Film, Image as ImageIcon,
   CalendarRange, Info, Camera, MapPin, Users, FileImage, Sparkles, RotateCcw,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { bytes } from '../format.js';
 import { Count } from '../motion.jsx';
+import { LoadError, useLoad } from '../components/ui.jsx';
 
 const pref = {
   get: (k, d) => { try { return localStorage.getItem(`photos.${k}`) ?? d; } catch { return d; } },
@@ -211,7 +212,7 @@ export function Viewer({ items, index, webUrl, onClose, onIndex, autoplay, slide
 // ---------- Page ----------
 
 export default function Photos() {
-  const [ov, setOv] = useState(null);
+  const { data: ov, error: overviewError, reload: reloadOverview } = useLoad('overview', (signal) => api.get('/api/immich/overview', signal));
   const [kind, setKind] = useState('');
   const [order, setOrder] = useState('desc');
   const [person, setPerson] = useState('');
@@ -232,8 +233,6 @@ export default function Photos() {
   const requested = useRef(null);
   const sentinel = useRef();
   const wrap = useRef();
-
-  useEffect(() => { api.get('/api/immich/overview').then(setOv).catch(() => setOv({})); }, []);
 
   useLayoutEffect(() => {
     if (!wrap.current) return undefined;
@@ -297,8 +296,8 @@ export default function Photos() {
 
   // paging through the viewer near the end loads more
   useEffect(() => {
-    if (open && open.mem === undefined && open.index >= items.length - 3 && nextPage && !loading) load(nextPage, false);
-  }, [open, items.length, nextPage, loading, load]);
+    if (open && open.mem === undefined && open.index >= items.length - 3 && nextPage && !loading && !error) load(nextPage, false);
+  }, [open, items.length, nextPage, loading, error, load]);
 
   const monthCount = useMemo(() => new Map((ov?.months || []).map((m) => [m.month, m.count])), [ov]);
   const unfiltered = !kind && !person && !query;
@@ -325,6 +324,7 @@ export default function Photos() {
   ].filter(Boolean);
   const reset = () => { setKind(''); setPerson(''); setYear(null); setInput(''); setQuery(''); };
   const notConfigured = error?.code === 'not_configured';
+  const retry = () => { setError(null); load(1, true); if (!ov) reloadOverview(); };
 
   const viewer = open && (open.mem !== undefined
     ? { items: memories[open.mem]?.items || [], title: `Vor ${new Date().getFullYear() - memories[open.mem]?.year} ${new Date().getFullYear() - memories[open.mem]?.year === 1 ? 'Jahr' : 'Jahren'}` }
@@ -365,6 +365,10 @@ export default function Photos() {
             <div className="kpi-sub">{ov.months?.length ? `${ov.months.length} Monate mit Aufnahmen` : 'keine Zeitleiste'}</div>
           </div>
         </div>
+      )}
+
+      {overviewError && !error && (
+        <div className="empty">Zahlen, Personen und Jahre fehlen gerade: {overviewError.message} <button className="btn sm" onClick={reloadOverview}>Erneut versuchen</button></div>
       )}
 
       {memories.length > 0 && (
@@ -446,11 +450,15 @@ export default function Photos() {
       )}
 
       <div ref={wrap} className="ph-wrap">
-        {error && !items.length ? (
+        {error && !items.length && notConfigured ? (
           <div className="card empty">
-            {notConfigured ? <Images size={34} /> : <ImageOff size={34} />}
-            <div>{notConfigured ? 'Verbinde Immich, um hier deine Fotos zu sehen.' : error.message}</div>
+            <Images size={34} />
+            <div>Verbinde Immich, um hier deine Fotos zu sehen.</div>
             <Link className="btn sm" to="/settings/immich" style={{ marginTop: 12 }}>Zu den Einstellungen</Link>
+          </div>
+        ) : error && !items.length ? (
+          <div className="card">
+            <LoadError error={error} onRetry={retry}><Link className="btn sm" to="/settings/immich">Zu den Einstellungen</Link></LoadError>
           </div>
         ) : !items.length && !loading ? (
           <div className="card empty">

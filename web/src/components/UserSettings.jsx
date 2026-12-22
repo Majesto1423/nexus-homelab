@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronRight, KeyRound, Trash2, UserPlus } from 'lucide-react';
 import { api } from '../api.js';
 import { currentUser, setUser } from '../access.js';
 import { EXTRA_AREAS, MODULES, isDisabled } from '../modules.js';
 import { relative } from '../format.js';
-import { Modal, Skeleton, toast } from './ui.jsx';
+import { Modal, Skeleton, toast, useLoad } from './ui.jsx';
 
 // Einstellungen → Benutzer (admins only): accounts, and for each of them what they may see and change
 
@@ -126,9 +126,8 @@ function DeleteDialog({ user, onDone, onClose }) {
 }
 
 export default function UserSettings({ SetCard }) {
-  const [users, setUsers] = useState(null);
+  const { data: users, error, reload, setData: setUsers } = useLoad('users', (signal) => api.get('/api/users', signal).then((r) => r.users));
   const [dialog, setDialog] = useState(null); // { kind, user }
-  useEffect(() => { api.get('/api/users').then((r) => setUsers(r.users)).catch((e) => toast(e.message, true)); }, []);
   const close = () => setDialog(null);
   const done = (r) => {
     setUsers(r.users);
@@ -143,7 +142,7 @@ export default function UserSettings({ SetCard }) {
     <>
       <SetCard title="Konten" description="Jeder meldet sich mit einem eigenen Konto an. Was jemand sehen und ändern darf, stellst du pro Modul ein."
         actions={<><div className="spacer" /><button type="button" className="btn primary" onClick={() => setDialog({ kind: 'edit' })}><UserPlus size={15} /> Benutzer anlegen</button></>}>
-        {!users ? <Skeleton /> : (
+        {!users ? <Skeleton error={error} onRetry={reload} /> : (
           <div className="set-rows">
             {users.map((u) => (
               <div key={u.id} className="set-row us-row">
