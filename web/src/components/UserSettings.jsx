@@ -100,7 +100,7 @@ function ResetDialog({ user, onDone, onClose }) {
       footer={<><div className="spacer" /><button type="button" className="btn" onClick={onClose}>Abbrechen</button><button type="button" className="btn primary" onClick={save} disabled={busy || (!password && !twofactor) || (password && password.length < 8)}>Zurücksetzen</button></>}>
       <div className="stack">
         {error && <div className="error-box">{error}</div>}
-        <label className="field"><span>Neues Passwort</span><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" autoFocus /><small className="hint">Mindestens 8 Zeichen. Leer lassen, wenn es bleiben soll.</small></label>
+        <label className="field"><span>Neues Passwort</span><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" autoFocus /><small className="hint">Mindestens 8 Zeichen.{user.twofactor && ' Leer lassen, wenn es bleiben soll.'}</small></label>
         {user.twofactor && <label className="check"><input type="checkbox" checked={twofactor} onChange={(e) => setTwofactor(e.target.checked)} /> Zwei-Faktor-Anmeldung ausschalten</label>}
         <p className="hint">Alle Geräte von {user.username} werden dabei abgemeldet.</p>
       </div>
