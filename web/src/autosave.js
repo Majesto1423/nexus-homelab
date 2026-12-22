@@ -32,6 +32,7 @@ function flush(box) {
   clearTimeout(box.timer);
   return inTurn(box.url, async () => {
     if (!some(box.pending)) return;
+    if (box.user !== userId()) return box.open ? undefined : keep(box); // never into the account of somebody else
     const changes = box.pending;
     box.pending = {};
     box.show('saving');
@@ -54,19 +55,19 @@ function flush(box) {
 
 function failed(box, e) {
   box.show('error');
-  if (!box.failed) toast(`Speichern fehlgeschlagen: ${e.message}`, true);
+  if (!box.failed && e.status !== 401) toast(`Speichern fehlgeschlagen: ${e.message}`, true); // 401: the sign-in covers the page
   box.failed = true;
   if (isRefused(e)) return;
   clearTimeout(box.timer);
   box.timer = setTimeout(() => flush(box), AGAIN_AFTER);
 }
 
-// the page is closed and its last changes are not saved
+// the page is closed and its last changes are not saved; without an error there is nobody to tell: they signed out
 function keep({ url, user, name, pending }, e) {
-  if (e.status === 404) return toast(`${name} gibt es nicht mehr, die letzte Änderung ließ sich nicht speichern`, true);
+  if (e?.status === 404) return toast(`${name} gibt es nicht mehr, die letzte Änderung ließ sich nicht speichern`, true);
   const key = `${user} ${url}`;
-  left.set(key, { key, url, user, name, changes: { ...left.get(key)?.changes, ...pending }, refused: isRefused(e) });
-  toast(isRefused(e)
+  left.set(key, { key, url, user, name, changes: { ...left.get(key)?.changes, ...pending }, refused: Boolean(e) && isRefused(e) });
+  if (e) toast(isRefused(e)
     ? `${name} wurde nicht gespeichert: ${e.message}. Beim nächsten Öffnen ist dein Text noch da.`
     : `${name} ist noch nicht gespeichert: ${e.message}. Nexus versucht es weiter, bitte diesen Tab offen lassen.`, true);
   sendLeftSoon();
@@ -95,13 +96,17 @@ async function sendLeft() {
   sendLeftSoon();
 }
 
-onUser(() => { if (left.size) sendLeft(); }); // signed in again
-window.addEventListener('online', () => { open.forEach((box) => box.failed && flush(box)); sendLeft(); });
+const retry = () => { open.forEach((box) => box.failed && flush(box)); sendLeft(); };
+onUser(() => { if (currentUser()) retry(); }); // signed in again
+window.addEventListener('online', retry);
 window.addEventListener('beforeunload', (e) => {
   if (!running && !left.size && ![...open].some((box) => some(box.pending))) return;
   e.preventDefault();
   e.returnValue = '';
 });
+
+/** before signing out: what was typed in the last second is not saved yet */
+export const saveNow = () => Promise.all([...open].map(flush));
 
 /**
  * state: saved, dirty, saving or error. name appears in messages („Titel“), onSaved gets the answer and what was typed.

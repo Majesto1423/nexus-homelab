@@ -49,23 +49,33 @@ export default function App() {
   const [auth, setAuth] = useState(null);
 
   const refresh = useCallback(() => {
-    api.get('/api/auth/status').then((a) => { setUser(a.user); setAuth(a); }).catch(() => setAuth({ user: null, setupRequired: false, offline: true }));
+    api.get('/api/auth/status').then((a) => { setUser(a.user); setAuth(a); })
+      .catch(() => setAuth((a) => (a?.expired ? { ...a, offline: true } : { user: null, setupRequired: false, offline: true })));
   }, []);
 
   useEffect(() => {
     refresh();
-    const onUnauthorized = () => setAuth((a) => (a ? { ...a, user: null } : a));
+    const onUnauthorized = () => setAuth((a) => (a?.user ? { ...a, expired: true } : a));
     window.addEventListener('hl:unauthorized', onUnauthorized);
     return () => window.removeEventListener('hl:unauthorized', onUnauthorized);
   }, [refresh]);
 
   if (!auth) return <div className="center-screen"><div className="spinner" /></div>;
   if (!auth.user) return <Login setup={auth.setupRequired} offline={auth.offline} onDone={refresh} />;
-  if (auth.chooseModules) return <Welcome onDone={refresh} />;
 
+  // signed out while a page is open: it stays underneath, so nothing typed is lost, and goes on after signing in again
+  return (
+    <>
+      {auth.expired && <Login again={auth.user.username} offline={auth.offline} onDone={refresh} />}
+      {auth.chooseModules ? <Welcome onDone={refresh} /> : <Pages user={auth.user} onLogout={refresh} />}
+    </>
+  );
+}
+
+function Pages({ user, onLogout }) {
   return (
     <Routes>
-      <Route element={<Layout key={auth.user.id} user={auth.user} onLogout={refresh} />}>
+      <Route element={<Layout key={user.id} user={user} onLogout={onLogout} />}>
         <Route index element={<Dashboard />} />
         <Route path="proxmox" element={<Proxmox />} />
         <Route path="proxmox/:type/:vmid" element={<Proxmox />} />

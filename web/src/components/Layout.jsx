@@ -8,6 +8,7 @@ import { PageSkeleton, ToastHost } from './ui.jsx';
 import { usePageEnter } from '../motion.jsx';
 import CommandPalette from './CommandPalette.jsx';
 import NexusLogo from './NexusLogo.jsx';
+import { saveNow } from '../autosave.js';
 import { EXTRA_AREAS, MODULE, MODULES, loadModules, moduleOfUrl, useModulesOff } from '../modules.js';
 import { can, canEdit, isAdmin } from '../access.js';
 import { effectiveTheme, setMode, syncAppearance } from '../theme.js';
@@ -128,6 +129,7 @@ export default function Layout({ user, onLogout }) {
   });
 
   const logout = async () => {
+    await saveNow();
     await api.post('/api/auth/logout').catch(() => {});
     onLogout();
   };

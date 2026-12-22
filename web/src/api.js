@@ -42,6 +42,7 @@ export function uploadWithProgress(url, formData, onProgress) {
     xhr.onload = () => {
       let data = {};
       try { data = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status === 401) window.dispatchEvent(new Event('hl:unauthorized'));
       if (xhr.status >= 200 && xhr.status < 300) resolve(data);
       else reject(new Error(data.error || `Fehler ${xhr.status}`));
     };

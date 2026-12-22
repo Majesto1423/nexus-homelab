@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ShieldCheck, ArrowLeft } from 'lucide-react';
 import { SOURCE_URL } from '../source.js';
 import NexusLogo from '../components/NexusLogo.jsx';
 import { api } from '../api.js';
 
-export default function Login({ setup, offline, onDone }) {
-  const [username, setUsername] = useState(setup ? 'admin' : '');
+// again: the name of the person whose page is still open underneath, their session ended
+export default function Login({ setup, offline, again, onDone }) {
+  const [username, setUsername] = useState(setup ? 'admin' : again || '');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [ticket, setTicket] = useState(null);
@@ -46,9 +47,22 @@ export default function Login({ setup, offline, onDone }) {
 
   const back = () => { setTicket(null); setCode(''); setRecovery(false); setError(''); };
 
+  // the page underneath can't be seen or used meanwhile: no shortcuts either, Escape would close its windows
+  useEffect(() => {
+    if (!again) return undefined;
+    const hold = (e) => e.stopImmediatePropagation();
+    document.documentElement.classList.add('signed-out');
+    window.addEventListener('keydown', hold, true);
+    return () => {
+      document.documentElement.classList.remove('signed-out');
+      window.removeEventListener('keydown', hold, true);
+    };
+  }, [again]);
+  const screen = `center-screen ${again ? 'sign-in-again' : ''}`;
+
   if (ticket) {
     return (
-      <div className="center-screen">
+      <div className={screen}>
         <form className="card login-card stack" onSubmit={submit}>
           <div>
             <div className="brand-logo" style={{ width: 42, height: 42, borderRadius: 'calc(11px * var(--round))' }}><ShieldCheck size={22} /></div>
@@ -77,19 +91,23 @@ export default function Login({ setup, offline, onDone }) {
   }
 
   return (
-    <div className="center-screen">
+    <div className={screen}>
       <form className="card login-card stack" onSubmit={submit}>
         <div>
           <div className="brand-logo" style={{ width: 42, height: 42, borderRadius: 'calc(11px * var(--round))' }}><NexusLogo size={26} /></div>
-          <h1>{setup ? 'Willkommen bei Nexus' : 'Anmelden'}</h1>
-          <div className="muted">{setup ? 'Lege zuerst dein Admin-Konto an.' : 'Melde dich mit deinem Benutzerkonto an.'}</div>
+          <h1>{setup ? 'Willkommen bei Nexus' : again ? 'Bitte neu anmelden' : 'Anmelden'}</h1>
+          <div className="muted">
+            {setup ? 'Lege zuerst dein Admin-Konto an.'
+              : again ? 'Deine Anmeldung ist abgelaufen oder wurde beendet. Danach geht es an derselben Stelle weiter, und was du geschrieben hast, ist noch da.'
+                : 'Melde dich mit deinem Benutzerkonto an.'}
+          </div>
         </div>
         {offline && <div className="error-box">Server nicht erreichbar.</div>}
         <label className="field">Benutzername
-          <input autoFocus value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
+          <input autoFocus={!again} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
         </label>
         <label className="field">Passwort
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={setup ? 'new-password' : 'current-password'} required />
+          <input type="password" autoFocus={Boolean(again)} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={setup ? 'new-password' : 'current-password'} required />
           {setup && <span className="hint">Mindestens 8 Zeichen</span>}
         </label>
         {setup && (
