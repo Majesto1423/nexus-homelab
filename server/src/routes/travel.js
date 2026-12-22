@@ -526,10 +526,15 @@ travelRouter.post('/travel/trips/:id/packing/reset', (req, res) => {
 const geoCache = new Map();
 let lastGeo = 0;
 
-// one request at a time, at most one per second, for every Nominatim call of the portal
+// one request at a time, at most one per second, for every Nominatim call of the portal; whoever would have to wait longer than
+// about 25 seconds is told so, instead of the queue growing without end
 let geoQueue = Promise.resolve();
-function nominatim(pathAndQuery) {
+let geoWaiting = 0;
+async function nominatim(pathAndQuery) {
+  if (geoWaiting >= 20) throw new HttpError(429, 'Gerade laufen zu viele Ortssuchen. Bitte gleich noch einmal versuchen.');
+  geoWaiting++;
   const run = geoQueue.then(async () => {
+    geoWaiting--;
     const wait = lastGeo + 1100 - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     lastGeo = Date.now();
