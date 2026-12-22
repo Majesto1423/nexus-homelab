@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { TYPE_META } from './Related.jsx';
 import { moduleOn, urlOn } from '../modules.js';
 import { isAdmin } from '../access.js';
-import { mayLeave, useLayer } from '../leave.js';
+import { mayLeave, useFocusInside, useLayer } from '../leave.js';
 import { LoadError, useDialogExit } from './ui.jsx';
 
 const PAGES = [
@@ -37,6 +37,7 @@ export default function CommandPalette({ onClose }) {
   const bgRef = useRef(null);
   useDialogExit(bgRef, '.cmdk');
   useLayer(onClose);
+  useFocusInside(bgRef);
 
   useEffect(() => {
     const term = q.trim();

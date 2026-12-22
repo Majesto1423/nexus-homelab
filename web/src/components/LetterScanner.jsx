@@ -3,7 +3,7 @@ import {
   Camera, ImagePlus, X, RotateCcw, RotateCw, Sparkles, Maximize2, Trash2, Check, ChevronLeft, ChevronRight, FileText, ArrowRight, Plus,
 } from 'lucide-react';
 import { uploadWithProgress } from '../api.js';
-import { dismiss, useLayer } from '../leave.js';
+import { dismiss, useFocusInside, useLayer } from '../leave.js';
 import { toast } from './ui.jsx';
 import { loadSource, detectCorners, rotateCanvas, rotateCorners, renderPage, FILTERS, FULL } from '../scan.js';
 import { todayIso } from '../planner.js';
@@ -202,6 +202,8 @@ export default function LetterScanner({ mode = 'new', letter, letters = [], cate
   const changed = pdf || pages.length !== had || pages.some((p, i) => !p.kept || p.id < pages[i - 1]?.id);
   const layer = useLayer(onClose, changed && !loading ? 'Der Brief ist noch nicht gespeichert. Seiten verwerfen?' : '');
   useLayer(() => setStep('pages'), '', step === 'details');
+  const box = useRef(null);
+  useFocusInside(box);
 
   const addFiles = async (files, edit) => {
     const list = [...files];
@@ -288,7 +290,7 @@ export default function LetterScanner({ mode = 'new', letter, letters = [], cate
 
   return (<>
     <div className="lt-scan-bg" onMouseDown={() => dismiss(layer)} />
-    <div className="lt-scan" role="dialog" aria-modal="true" aria-label="Brief scannen">
+    <div ref={box} className="lt-scan" role="dialog" aria-modal="true" aria-label="Brief scannen" tabIndex={-1}>
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files, true); e.target.value = ''; }} />
       <input ref={picker} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { addFiles(e.target.files, false); e.target.value = ''; }} />
 

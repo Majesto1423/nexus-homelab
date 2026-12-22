@@ -7,6 +7,7 @@ import {
 import { api, downloadBlob } from '../api.js';
 import { canEdit } from '../access.js';
 import { useAutosave } from '../autosave.js';
+import { useFocusInside, useLayer } from '../leave.js';
 import Editor from '../components/Editor.jsx';
 import { Conflict, LoadError, Modal, toast, useLoad } from '../components/ui.jsx';
 import { money, parseAmount, relative } from '../format.js';
@@ -62,15 +63,14 @@ function streakOf(entries) {
   return n;
 }
 
-// closes a popover or drawer on Escape and on a click outside of it
+// closes a popover or drawer on Escape, on Back and on a click outside of it
 function useDismiss(open, onClose, ref) {
+  useLayer(onClose, '', open);
   useEffect(() => {
     if (!open) return undefined;
-    const key = (e) => e.key === 'Escape' && onClose();
     const down = (e) => { if (ref.current && !ref.current.contains(e.target) && !e.target.closest?.('[data-jr-toggle]')) onClose(); };
-    window.addEventListener('keydown', key);
     document.addEventListener('mousedown', down);
-    return () => { window.removeEventListener('keydown', key); document.removeEventListener('mousedown', down); };
+    return () => document.removeEventListener('mousedown', down);
   }, [open, onClose, ref]);
 }
 
@@ -140,6 +140,7 @@ function MonthCalendar({ selected, byDate, onPick }) {
 function EntriesDrawer({ entries, date, onClose }) {
   const ref = useRef();
   useDismiss(true, onClose, ref);
+  useFocusInside(ref);
   const [q, setQ] = useState('');
   const [hits, setHits] = useState(null);
   useEffect(() => {
@@ -166,7 +167,7 @@ function EntriesDrawer({ entries, date, onClose }) {
   return (
     <>
       <div className="jr-scrim" />
-      <aside className="jr-drawer" ref={ref} role="dialog" aria-label="Alle Einträge">
+      <aside className="jr-drawer" ref={ref} role="dialog" aria-modal="true" aria-label="Alle Einträge" tabIndex={-1}>
         <div className="jr-drawer-head">
           <strong>Alle Einträge</strong>
           <button className="btn icon ghost sm" onClick={onClose} aria-label="Schließen"><X size={17} /></button>

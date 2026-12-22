@@ -6,6 +6,7 @@ import {
 import { api } from '../api.js';
 import { canEdit } from '../access.js';
 import { ipInCidr } from '../format.js';
+import { useLayer } from '../leave.js';
 import { portList } from '../rackModels.js';
 import { H, MARGIN, W, labelAt, layoutPlan, pathOf, route } from '../netplanLayout.js';
 import { downloadPlan } from '../netplanExport.js';
@@ -675,11 +676,7 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     }
   };
 
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && !linkForm) setSel(null); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [linkForm]);
+  useLayer(() => setSel(null), '', !!sel); // its details lie above the plan
   // the selection disappears with its node, e.g. after hiding the VMs
   useEffect(() => {
     if (sel?.type === 'node' && !byKey.has(sel.key)) setSel(null);

@@ -1,7 +1,7 @@
 // What lies above a page (dialogs, the letter scanner, the search) and what is typed on a page but not saved yet.
 // Escape and Back on the phone close the topmost of these instead of leaving the page. Whatever would get lost asks
 // first, also when a link is clicked or the window is closed.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export const UNSAVED = 'Nicht gespeicherte Eingaben verwerfen?';
 
@@ -33,6 +33,39 @@ export function useLayer(close, question = '', on = true) {
     };
   }, [layer, on]);
   return layer;
+}
+
+// ---------- Tab ----------
+
+const CAN_FOCUS = 'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]';
+const dialogs = []; // their boxes, the topmost last
+
+/**
+ * For the box of a dialog (with tabIndex -1): the focus goes into it, Tab stays inside while it is the topmost, and when
+ * it closes the focus returns to where it was.
+ */
+export function useFocusInside(ref) {
+  const [before] = useState(() => document.activeElement); // now, because a field with autoFocus takes it at once
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return undefined;
+    dialogs.push(box);
+    if (!box.contains(document.activeElement)) box.focus({ preventScroll: true });
+    const onKey = (e) => {
+      if (e.key !== 'Tab' || e.defaultPrevented || dialogs.at(-1) !== box) return;
+      const all = [...box.querySelectorAll(CAN_FOCUS)].filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+      const here = document.activeElement;
+      if (box.contains(here) && here !== box && here !== (e.shiftKey ? all[0] : all.at(-1))) return;
+      e.preventDefault();
+      (e.shiftKey ? all.at(-1) : all[0])?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      dialogs.splice(dialogs.indexOf(box), 1);
+      document.removeEventListener('keydown', onKey);
+      if (before?.isConnected && (!document.activeElement || document.activeElement === document.body)) before.focus({ preventScroll: true });
+    };
+  }, [ref, before]);
 }
 
 // ---------- Back ----------

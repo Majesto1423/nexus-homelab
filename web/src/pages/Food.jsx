@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
-import { mayLeave, UNSAVED, useLayer } from '../leave.js';
+import { mayLeave, UNSAVED, useFocusInside, useLayer } from '../leave.js';
 import { onTicked, sendTicks, tick, useTicks } from '../ticks.js';
 import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, opens, toast, useBusy, useLoad, usePoll } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
@@ -576,20 +576,22 @@ function CookMode({ r, start = 0, servings, factor, onClose }) {
   const { steps, chapters } = useMemo(() => cookChapters(r.steps), [r.steps]);
   const [i, setI] = useState(() => Math.min(Math.max(0, start), Math.max(0, steps.length - 1)));
   const [showIngs, setShowIngs] = useState(false);
+  const box = useRef(null);
+  useLayer(onClose);
+  useFocusInside(box);
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); setI((x) => Math.min(steps.length - 1, x + 1)); }
+      if (e.key === 'ArrowRight' || (e.key === ' ' && !e.target.closest('button'))) { e.preventDefault(); setI((x) => Math.min(steps.length - 1, x + 1)); }
       if (e.key === 'ArrowLeft') setI((x) => Math.max(0, x - 1));
-      if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     // keep the screen on where the browser allows it (needs https, so mostly in the app)
     let lock = null;
     navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
     return () => { window.removeEventListener('keydown', onKey); lock?.release().catch(() => {}); };
-  }, [steps.length, onClose]);
+  }, [steps.length]);
   return (
-    <div className="fd-cook" role="dialog" aria-label="Koch-Modus">
+    <div ref={box} className="fd-cook" role="dialog" aria-modal="true" aria-label="Koch-Modus" tabIndex={-1}>
       <div className="fd-cook-top">
         <b>{r.title}</b><span className="faint">{fmtNum(servings)} {servings === 1 ? 'Portion' : 'Portionen'}</span>
         <div className="spacer" />

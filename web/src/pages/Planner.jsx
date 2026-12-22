@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
-import { stepBack } from '../leave.js';
+import { stepBack, useFocusInside, useLayer } from '../leave.js';
 import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, opens, toast, useBusy, useLoad } from '../components/ui.jsx';
 import {
   PRIORITIES, REMIND_OPTIONS, WD_LONG, WD_SHORT, addDays, addMonthsIso, diffDays, fmtDay, isDay, isoWeek, monthStart, parseIso, parseQuick,
@@ -182,6 +182,10 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
     },
   });
 
+  const box = useRef(null);
+  useLayer(onClose);
+  useFocusInside(box);
+
   const load = () => get().then((x) => { savedTitle.current = x.title; setT(x); setError(null); }, (e) => (t ? toast(e.message, true) : setError(e)));
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -228,7 +232,7 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
   return (
     <>
       <div className="pl-scrim" onClick={onClose} />
-      <aside className="pl-drawer" role="dialog" aria-label="Aufgabe">
+      <aside ref={box} className="pl-drawer" role="dialog" aria-modal="true" aria-label="Aufgabe" tabIndex={-1}>
         {error ? <LoadError error={error} onRetry={load}><button className="btn sm" onClick={onClose}>Schließen</button></LoadError> : !t ? <Skeleton lines={5} className="pad" /> : (
           <>
             <div className="pl-drawer-head">

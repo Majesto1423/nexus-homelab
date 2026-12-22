@@ -8,6 +8,7 @@ import {
   Plane, Gamepad2, CalendarDays, NotebookPen, Gift, Mail, Search, Cpu, MemoryStick, HardDrive, Router,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { useFocusInside, useLayer } from '../leave.js';
 import { Bar, LoadError, Modal, Skeleton, TabRow, usePolled, toast } from '../components/ui.jsx';
 import PhotoSlideshow from '../components/PhotoSlideshow.jsx';
 import { ServiceIcon, openService, isPaused } from './Services.jsx';
@@ -293,6 +294,8 @@ const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce
 
 function ZoomLayer({ id, label, onClose, onClosed, closing, children }) {
   const sheet = useRef(null);
+  useLayer(onClose);
+  useFocusInside(sheet);
   const [phase, setPhase] = useState('from'); // from → open → closing
   const zoom = useMemo(() => ({ open: true, toggle: onClose }), [onClose]);
   // the transform that lays the sheet exactly over the module's cell
@@ -324,13 +327,6 @@ function ZoomLayer({ id, label, onClose, onClosed, closing, children }) {
     const t = setTimeout(onClosed, Math.min(ZOOM_OUT_MS, Math.max(0, ...css)));
     return () => clearTimeout(t);
   }, [closing]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    // Escape closes a dialog or the device details of the plan first, then the enlarged module
-    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg:not(.is-leaving), .cmdk-bg, .dash-zoom .np-panel')) onClose(); };
-    window.addEventListener('keydown', onKey, true); // before the plan's own handler clears its details
-    sheet.current?.focus({ preventScroll: true });
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
   return createPortal(
     <div className={`dash-zoom is-${closing ? 'closing' : phase} k-${zoomKind(id)}`} onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="dash-zoom-back" aria-hidden="true" />

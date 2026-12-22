@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { amountInput } from '../format.js';
-import { dismiss, UNSAVED, useLayer } from '../leave.js';
+import { dismiss, UNSAVED, useFocusInside, useLayer } from '../leave.js';
 import { EASE_IN, useExit } from '../motion.jsx';
 
 // dialogs and the command palette fade and shrink a little when they close
@@ -31,15 +31,18 @@ const stay = () => {};
 // once, or because it was only a choice. Searching and ticking boxes do not count as typing.
 export function Modal({ title, onClose, children, footer, wide, className = '', asks = true }) {
   const ref = useRef(null);
+  const box = useRef(null);
+  const name = useId();
   const [typed, setTyped] = useState(false);
   const layer = useLayer(onClose || stay, typed && asks && onClose ? UNSAVED : '');
+  useFocusInside(box);
   useDialogExit(ref, '.modal');
   const onInput = ({ target }) => { if (!/^(checkbox|radio)$/.test(target.type) && !target.closest('[class*="search"]')) setTyped(true); };
   return (
     <div ref={ref} className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose && dismiss(layer)}>
-      <div className={`modal ${wide ? 'wide' : ''} ${className}`} role="dialog" aria-modal="true">
+      <div ref={box} className={`modal ${wide ? 'wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={name} tabIndex={-1}>
         <div className="modal-head">
-          <h2>{title}</h2>
+          <h2 id={name}>{title}</h2>
           {onClose && <button className="btn icon ghost" onClick={() => dismiss(layer)} aria-label="Schließen"><X size={18} /></button>}
         </div>
         <div className="modal-body" onInput={onInput}>{children}</div>

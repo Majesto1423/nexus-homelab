@@ -5,6 +5,7 @@ import {
   ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Clock, Disc3, ExternalLink, Heart, ListMusic, ListOrdered, ListPlus, MessageSquare, Mic, Music, Play, Trophy, RefreshCw, Search, Sparkles, Star, User, X,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { useFocusInside, useLayer } from '../leave.js';
 import { Modal, TabRow, toast, useLoad } from '../components/ui.jsx';
 import {
   Controls, DeviceButton, Seek, Stars, VolumeSlider, artistsText, command, control, loadQueue, loadStatus, mmss, playContext, playTracks, queueTrack,
@@ -134,17 +135,15 @@ function QueueDrawer({ onClose }) {
   const tint = useCoverColor(player?.track?.album?.image);
   const [busy, setBusy] = useState(false);
   const refresh = () => { setBusy(true); loadQueue().finally(() => setBusy(false)); };
-  useEffect(() => {
-    refresh();
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(refresh, []);
+  const box = useRef(null);
+  useLayer(onClose);
+  useFocusInside(box);
   const items = queue?.items || [];
   const current = queue?.current || player?.track;
   return createPortal(
     <div className="mu-drawer-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className="mu-drawer" role="dialog" aria-modal="true" aria-label="Warteschlange" style={tint ? { '--tint': tint } : undefined}>
+      <aside ref={box} className="mu-drawer" role="dialog" aria-modal="true" aria-label="Warteschlange" tabIndex={-1} style={tint ? { '--tint': tint } : undefined}>
         <header className="mu-drawer-head">
           <h2>Warteschlange</h2>
           <button className="mu-icon-btn" onClick={refresh} title="Aktualisieren" aria-label="Aktualisieren"><RefreshCw size={16} className={busy ? 'spin' : ''} /></button>
@@ -202,15 +201,16 @@ function Lyrics({ onClose }) {
   const { progress, duration } = useProgress(player);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const box = useRef(null);
   const listRef = useRef(null);
   const pausedUntil = useRef(0);
 
+  useLayer(onClose);
+  useFocusInside(box);
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
-  }, [onClose]);
+    return () => { document.body.style.overflow = ''; };
+  }, []);
 
   useEffect(() => {
     if (!t) return undefined;
@@ -241,7 +241,7 @@ function Lyrics({ onClose }) {
   const tint = useCoverColor(t?.album?.image);
   // rendered into <body>, so it sits above the sidebar and the mobile top bar
   return createPortal(
-    <div className="mu-lyrics" role="dialog" aria-modal="true" aria-label="Songtext" style={tint ? { '--tint': tint } : undefined}>
+    <div ref={box} className="mu-lyrics" role="dialog" aria-modal="true" aria-label="Songtext" tabIndex={-1} style={tint ? { '--tint': tint } : undefined}>
       {t?.album?.image && <div className="mu-now-bg" style={{ backgroundImage: `url("${t.album.image}")` }} aria-hidden="true" />}
       <header className="mu-lyrics-head">
         <span className="mu-lyrics-cover"><Cover src={t?.album?.image} icon={Music} size={20} /></span>

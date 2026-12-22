@@ -5,6 +5,7 @@ import {
   CalendarRange, Info, Camera, MapPin, Users, FileImage, Sparkles, RotateCcw,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { useFocusInside, useLayer } from '../leave.js';
 import { bytes } from '../format.js';
 import { Count } from '../motion.jsx';
 import { LoadError, useLoad } from '../components/ui.jsx';
@@ -133,6 +134,9 @@ export function Viewer({ items, index, webUrl, onClose, onIndex, autoplay, slide
   const [info, setInfoState] = useState(() => pref.get('info', '0') === '1');
   const setInfo = (v) => { setInfoState(v); pref.set('info', v ? '1' : '0'); };
   const touch = useRef(null);
+  const box = useRef(null);
+  useLayer(onClose);
+  useFocusInside(box);
 
   const prev = useCallback(() => index > 0 && onIndex(index - 1), [index, onIndex]);
   const next = useCallback((loop) => {
@@ -143,15 +147,14 @@ export function Viewer({ items, index, webUrl, onClose, onIndex, autoplay, slide
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowLeft') { setPlaying(false); prev(); }
+      if (e.key === 'ArrowLeft') { setPlaying(false); prev(); }
       else if (e.key === 'ArrowRight') next();
-      else if (e.key === ' ') { e.preventDefault(); setPlaying((v) => !v); }
+      else if (e.key === ' ' && !e.target.closest('button, a')) { e.preventDefault(); setPlaying((v) => !v); }
       else if (e.key === 'i') setInfo(!info);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, prev, next, info]);
+  }, [prev, next, info]);
 
   // slideshow: photos advance on a timer, videos when they end
   useEffect(() => {
@@ -177,7 +180,7 @@ export function Viewer({ items, index, webUrl, onClose, onIndex, autoplay, slide
   };
 
   return (
-    <div className={`lightbox ${info ? 'with-info' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    <div ref={box} className={`lightbox ${info ? 'with-info' : ''}`} role="dialog" aria-modal="true" aria-label="Foto" tabIndex={-1} onMouseDown={(e) => e.target === e.currentTarget && onClose()}
       onTouchStart={(e) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }} onTouchEnd={onTouchEnd}>
       <div className="lb-top">
         <div className="lb-info">
