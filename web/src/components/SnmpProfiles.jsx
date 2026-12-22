@@ -54,6 +54,7 @@ export function ProfileEditor({ profile, host: initialHost, onClose, onSaved }) 
 
   const save = async (e) => {
     e?.preventDefault();
+    if (busy) return;
     setBusy('save');
     setError('');
     try {

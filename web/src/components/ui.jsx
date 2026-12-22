@@ -272,6 +272,22 @@ export function useLoad(key, load, again = []) {
   return { data: state.data, shown: state.key, stale, error: stale ? null : state.error, reload, setData };
 }
 
+/**
+ * Saves once: const [busy, once] = useBusy(); const save = once(async (e) => { … }). While `save` is running, further
+ * calls are ignored, and so is the second half of a double click: each of them would create the same entry again.
+ * An event belongs in the first place of the arguments. Lock the button with `busy` as well.
+ */
+export function useBusy() {
+  const [busy, setBusy] = useState(false);
+  const once = (job) => async (...args) => {
+    args[0]?.preventDefault?.(); // also when the call is ignored: the browser must never send a form itself
+    if (busy || args[0]?.detail > 1) return;
+    setBusy(true);
+    try { await job(...args); } finally { setBusy(false); }
+  };
+  return [busy, once];
+}
+
 export function StatusBadge({ status }) {
   const map = {
     running: ['ok', 'läuft'], stopped: ['err', 'gestoppt'], paused: ['warn', 'pausiert'],

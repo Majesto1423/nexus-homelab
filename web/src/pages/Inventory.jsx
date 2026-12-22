@@ -199,6 +199,7 @@ export default function Inventory() {
 
   const saveItem = async (e) => {
     e?.preventDefault();
+    if (saving) return;
     setSaving(true);
     setError('');
     try {

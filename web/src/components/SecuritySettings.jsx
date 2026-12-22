@@ -43,6 +43,7 @@ export function TwoFactorSection({ Section }) {
   const close = () => { setStep(null); setForm({ password: '', code: '' }); setError(''); load(); };
 
   const call = async (fn) => {
+    if (busy) return;
     setError('');
     setBusy(true);
     try { await fn(); } catch (e) { setError(e.message); } finally { setBusy(false); }

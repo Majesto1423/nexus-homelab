@@ -143,6 +143,7 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
   };
   const save = async (e) => {
     e?.preventDefault();
+    if (busy === 'save') return;
     setBusy('save');
     setError('');
     try {

@@ -6,7 +6,7 @@ import {
 import { api, downloadBlob } from '../api.js';
 import { canEdit } from '../access.js';
 import { useAutosave } from '../autosave.js';
-import { Field, Modal, PageSkeleton, toast, useLoad, usePoll } from '../components/ui.jsx';
+import { Field, Modal, PageSkeleton, toast, useBusy, useLoad, usePoll } from '../components/ui.jsx';
 import { RelatedList, useRelated } from '../components/Related.jsx';
 import { MODELS, MODEL_GROUPS, CABLE_COLORS, DEFAULT_PORTS, LEGACY_COLORS, portGroups, portList, isLight } from '../rackModels.js';
 
@@ -576,6 +576,7 @@ export default function Rack() {
   const [netDevices, setNetDevices] = useState([]);
   const [assign, setAssign] = useState(null);
   const [error, setError] = useState('');
+  const [busy, once] = useBusy();
   const exportRef = useRef();
   const layerRef = useRef();
 
@@ -698,7 +699,7 @@ export default function Rack() {
     for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
   };
 
-  const addFromModel = async (model, position, side) => {
+  const addFromModel = once(async (model, position, side) => {
     const body = {
       name: uniqueName(model.name), kind: model.kind, model: model.key, height: model.height,
       side, full_depth: !!model.full_depth, color: model.color, position,
@@ -711,7 +712,7 @@ export default function Rack() {
     } catch (e) {
       toast(e.message, true);
     }
-  };
+  });
 
   const pickModel = (model) => {
     const dev = { height: model.height, full_depth: !!model.full_depth };
@@ -820,8 +821,7 @@ export default function Rack() {
     setEditDevice({ ...base, position: firstFree(rack, base, 'front') ?? 1 });
   };
 
-  const saveDevice = async (e) => {
-    e?.preventDefault();
+  const saveDevice = once(async () => {
     setError('');
     const body = {
       ...editDevice,
@@ -840,7 +840,7 @@ export default function Rack() {
     } catch (err) {
       setError(err.message);
     }
-  };
+  });
 
   const deleteDevice = async (d) => {
     if (!window.confirm(`"${d.name}" aus dem Rack entfernen?`)) return;
@@ -850,8 +850,7 @@ export default function Rack() {
     load();
   };
 
-  const saveRack = async (e) => {
-    e?.preventDefault();
+  const saveRack = once(async () => {
     setError('');
     try {
       const saved = editRack.id ? await api.put(`/api/racks/${editRack.id}`, editRack) : await api.post('/api/racks', editRack);
@@ -861,7 +860,7 @@ export default function Rack() {
     } catch (err) {
       setError(err.message);
     }
-  };
+  });
 
   const deleteRack = async () => {
     if (!window.confirm(`Rack "${editRack.name}" mit allen Geräten löschen?`)) return;
@@ -1187,7 +1186,7 @@ export default function Rack() {
               {editDevice.id && <button className="btn danger" onClick={() => deleteDevice(editDevice)}><Trash2 size={15} /> Entfernen</button>}
               <div className="spacer" />
               <button className="btn" onClick={() => setEditDevice(null)}>Abbrechen</button>
-              <button className="btn primary" onClick={saveDevice}>Speichern</button>
+              <button className="btn primary" onClick={saveDevice} disabled={busy}>Speichern</button>
             </>
           )}>
           <form className="form-grid" onSubmit={saveDevice}>
@@ -1240,7 +1239,7 @@ export default function Rack() {
               {editRack.id && <button className="btn danger" onClick={deleteRack}><Trash2 size={15} /> Löschen</button>}
               <div className="spacer" />
               <button className="btn" onClick={() => setEditRack(null)}>Abbrechen</button>
-              <button className="btn primary" onClick={saveRack}>Speichern</button>
+              <button className="btn primary" onClick={saveRack} disabled={busy}>Speichern</button>
             </>
           )}>
           <form className="form-grid" onSubmit={saveRack}>

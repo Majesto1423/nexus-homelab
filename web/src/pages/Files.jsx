@@ -5,7 +5,7 @@ import {
   Download, Pencil, Trash2, ChevronRight, Users, Lock, HardDrive, Home, Search, LayoutGrid, List, X, CheckSquare, Eye, ExternalLink, RefreshCw,
 } from 'lucide-react';
 import { api, uploadWithProgress } from '../api.js';
-import { LoadError, Modal, Skeleton, toast, useLoad } from '../components/ui.jsx';
+import { LoadError, Modal, Skeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 import { canEdit } from '../access.js';
 import { bytes, dateTime, relative, pct } from '../format.js';
 import { MotionList } from '../motion.jsx';
@@ -41,14 +41,14 @@ function FileIcon({ entry, size = 18 }) {
 function NameDialog({ title, label, initial, action, onSubmit, onClose }) {
   const [v, setV] = useState(initial || '');
   const [error, setError] = useState('');
-  const submit = async (e) => {
-    e?.preventDefault();
+  const [busy, once] = useBusy();
+  const submit = once(async () => {
     if (!v.trim()) return;
     try { await onSubmit(v.trim()); } catch (err) { setError(err.message); }
-  };
+  });
   return (
     <Modal title={title} onClose={onClose}
-      footer={<><div className="spacer" /><button className="btn" onClick={onClose}>Abbrechen</button><button className="btn primary" onClick={submit} disabled={!v.trim()}>{action}</button></>}>
+      footer={<><div className="spacer" /><button className="btn" onClick={onClose}>Abbrechen</button><button className="btn primary" onClick={submit} disabled={busy || !v.trim()}>{action}</button></>}>
       <form onSubmit={submit}>
         <label className="field">
           <span>{label}</span>
@@ -188,6 +188,7 @@ export default function Files() {
   const failedUploads = uploads.filter((u) => u.error);
 
   // several entries one after the other, with one message at the end that names what went wrong
+  const [copying, once] = useBusy();
   const forEach = async (list, action, message) => {
     const failed = [];
     for (const e of list) {
@@ -222,8 +223,8 @@ export default function Files() {
   };
   // "Gemeinsam" is the folder everybody sees; copying there (or back) leaves the original where it is
   const inShared = path === 'Gemeinsam' || path.startsWith('Gemeinsam/');
-  const share = (list) => forEach(list, (e) => api.post('/api/files/share', { path: join(e.name) }),
-    `${list.length === 1 ? `„${list[0].name}“` : `${list.length} Einträge`} nach ${inShared ? '„Eigene Dateien“' : '„Gemeinsam“'} kopiert`);
+  const share = once((_, list) => forEach(list, (e) => api.post('/api/files/share', { path: join(e.name) }),
+    `${list.length === 1 ? `„${list[0].name}“` : `${list.length} Einträge`} nach ${inShared ? '„Eigene Dateien“' : '„Gemeinsam“'} kopiert`));
   const downloadMany = (list) => {
     // one download per file; browsers may ask once whether multiple downloads are allowed
     list.filter((e) => !e.dir).forEach((e, i) => setTimeout(() => {
@@ -256,7 +257,7 @@ export default function Files() {
     <div className="btn-group file-actions" onClick={(ev) => ev.stopPropagation()}>
       {!e.dir && previewable(e) && <button className="btn sm icon opt" title="Vorschau" onClick={() => setPreview(e.name)}><Eye size={14} /></button>}
       {!e.dir && <a className="btn sm icon opt" title="Herunterladen" href={downloadUrl(e.name)}><Download size={14} /></a>}
-      {canEdit('files') && <button className="btn sm icon opt" title={inShared ? 'Zu den eigenen Dateien kopieren' : 'Nach „Gemeinsam“ kopieren'} onClick={() => share([e])}>{inShared ? <Lock size={14} /> : <Users size={14} />}</button>}
+      {canEdit('files') && <button className="btn sm icon opt" title={inShared ? 'Zu den eigenen Dateien kopieren' : 'Nach „Gemeinsam“ kopieren'} disabled={copying} onClick={(ev) => share(ev, [e])}>{inShared ? <Lock size={14} /> : <Users size={14} />}</button>}
       <button className="btn sm icon" title="Umbenennen" onClick={() => rename(e)}><Pencil size={14} /></button>
       <button className="btn sm icon danger" title="Löschen" onClick={() => removeMany([e])}><Trash2 size={14} /></button>
     </div>
@@ -342,7 +343,7 @@ export default function Files() {
             <strong>{chosen.length} ausgewählt</strong>
             <div className="spacer" />
             {chosen.some((e) => !e.dir) && <button className="btn sm" onClick={() => downloadMany(chosen)}><Download size={14} /> Herunterladen</button>}
-            {canEdit('files') && <button className="btn sm" onClick={() => share(chosen)}><Users size={14} /> {inShared ? 'Zu den eigenen Dateien' : 'Nach „Gemeinsam“'}</button>}
+            {canEdit('files') && <button className="btn sm" disabled={copying} onClick={(ev) => share(ev, chosen)}><Users size={14} /> {inShared ? 'Zu den eigenen Dateien' : 'Nach „Gemeinsam“'}</button>}
             <button className="btn sm danger" onClick={() => removeMany(chosen)}><Trash2 size={14} /> Löschen</button>
             <button className="btn sm ghost" onClick={() => setSelected(new Set())}><X size={14} /> Aufheben</button>
           </div>

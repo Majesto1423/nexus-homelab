@@ -5,7 +5,7 @@ import {
   ArrowUpDown, GripVertical, ArrowUp, ArrowDown, ShieldCheck, Wrench, X,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Field, Modal, PageSkeleton, toast, usePolled } from '../components/ui.jsx';
+import { Field, Modal, PageSkeleton, toast, useBusy, usePolled } from '../components/ui.jsx';
 import { relative, daysUntil } from '../format.js';
 import { Count } from '../motion.jsx';
 
@@ -158,8 +158,8 @@ export function UptimeStrip({ buckets }) {
 export function ServiceEditor({ service, categories, onClose, onSaved, onDeleted }) {
   const [v, setV] = useState(() => ({ ...service, embed: !!service.embed, notify: !!service.notify, maintenance: service.maintenance || [] }));
   const [error, setError] = useState('');
-  const save = async (e) => {
-    e?.preventDefault();
+  const [busy, once] = useBusy();
+  const save = once(async () => {
     setError('');
     try {
       const row = v.id ? await api.put(`/api/services/${v.id}`, v) : await api.post('/api/services', v);
@@ -167,7 +167,7 @@ export function ServiceEditor({ service, categories, onClose, onSaved, onDeleted
     } catch (err) {
       setError(err.message);
     }
-  };
+  });
   const remove = async () => {
     if (!window.confirm(`Dienst "${v.name}" löschen?`)) return;
     try { await api.del(`/api/services/${v.id}`); } catch (err) { setError(err.message); return; }
@@ -184,7 +184,7 @@ export function ServiceEditor({ service, categories, onClose, onSaved, onDeleted
           {v.id && <button className="btn danger" onClick={remove}><Trash2 size={15} /> Löschen</button>}
           <div className="spacer" />
           <button className="btn" onClick={onClose}>Abbrechen</button>
-          <button className="btn primary" onClick={save}>Speichern</button>
+          <button className="btn primary" onClick={save} disabled={busy}>Speichern</button>
         </>
       )}
     >

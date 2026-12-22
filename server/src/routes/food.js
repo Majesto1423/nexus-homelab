@@ -770,6 +770,8 @@ foodRouter.post('/food/lists/:id/checkout', (req, res) => {
   const date = isDate(b.date) ? b.date : isoDay();
   const store = text(b.store, 120);
   if (!checked.length && !amount) throw new HttpError(400, 'Nichts abgehakt und kein Betrag – es gibt nichts abzuschließen');
+  // the browser still sees ticked articles: its first try did arrive, only the answer got lost, or someone else was faster
+  if (!checked.length && b.count > 0) throw new HttpError(409, 'Dieser Einkauf ist schon abgeschlossen. Auf der Liste ist nichts mehr abgehakt.');
   let txId = null;
   db.transaction(() => {
     if (amount && b.book !== false && mayWrite('finance')) {

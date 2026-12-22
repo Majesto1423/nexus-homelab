@@ -21,7 +21,7 @@ function Row({ it, onToggle, onCheck }) {
   return (
     <div className={`plw-row ${it.kind} ${it.done ? 'done' : ''}`} onClick={open} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && open()} style={{ '--c': it.color || 'var(--accent)' }}>
       {it.kind === 'task' ? (
-        <button type="button" disabled={!canEdit('planner')} className={`pl-check sm ${it.done ? 'done' : ''}`} onClick={(e) => { e.stopPropagation(); onToggle(it); }} aria-label="Erledigt">
+        <button type="button" disabled={!canEdit('planner')} className={`pl-check sm ${it.done ? 'done' : ''}`} onClick={(e) => { e.stopPropagation(); if (e.detail < 2) onToggle(it); }} aria-label="Erledigt">
           <Check size={10} strokeWidth={3.2} />
         </button>
       ) : <i className="plw-bar" />}
@@ -41,7 +41,7 @@ export default function PlannerWidget({ size }) {
   const tomorrow = addDays(today, 1);
   const onToggle = async (it) => {
     try {
-      const r = await api.post(`/api/planner/tasks/${it.id}/done`, { done: !it.done });
+      const r = await api.post(`/api/planner/tasks/${it.id}/done`, { done: !it.done, due: it.date });
       if (!it.done && it.repeat && r.due_date) toast(`Erledigt – wieder fällig ${relDay(r.due_date)}`);
       load();
     } catch (e) { toast(e.message, true); }

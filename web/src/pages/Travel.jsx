@@ -11,7 +11,7 @@ import {
 import { api, uploadWithProgress } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { amountInput, money, parseAmount } from '../format.js';
-import { Bar, copyText, Field, LoadError, Modal, PageSkeleton, Skeleton, toast, useLoad } from '../components/ui.jsx';
+import { Bar, copyText, Field, LoadError, Modal, PageSkeleton, Skeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 import { useTheme } from '../components/Layout.jsx';
 import { Viewer } from './Photos.jsx';
 import { TodayPanel, TodayPage } from '../components/TravelToday.jsx';
@@ -273,6 +273,7 @@ function TripModal({ trip, onClose, onSaved }) {
   });
   const save = async (e) => {
     e?.preventDefault();
+    if (saving) return;
     setSaving(true);
     setError('');
     try {
@@ -347,6 +348,7 @@ function ItemModal({ trip, item, onClose, onSaved }) {
   const set = (k, val) => setV((s) => ({ ...s, [k]: val }));
   const save = async (e) => {
     e?.preventDefault();
+    if (saving) return;
     setSaving(true);
     setError('');
     try {
@@ -457,10 +459,12 @@ function BookingModal({ trip, booking, onClose, onSaved }) {
 
   const save = async (e) => {
     e?.preventDefault();
+    if (saving) return;
     setSaving(true);
     setError('');
     try {
       const saved = v.id ? await api.put(`/api/travel/bookings/${v.id}`, v) : await api.post(`/api/travel/trips/${trip.id}/bookings`, v);
+      setV((s) => ({ ...s, id: saved.id })); // a failed upload must not create the booking twice
       if (file) {
         const fd = new FormData();
         fd.append('file', file);
@@ -1168,6 +1172,7 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
   const [over, setOver] = useState(null);
   const [sorting, setSorting] = useState(false);
   const [view, setView] = useState(null);
+  const [, once] = useBusy();
   const mapRef = useRef();
   const nb = useNearby(trip);
 
@@ -1276,13 +1281,13 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
     notes: [x.type, x.hours && `Öffnungszeiten: ${x.hours}`, x.cuisine && `Küche: ${x.cuisine}`, x.fee].filter(Boolean).join('\n') || null,
   });
   const addSuggestion = (x, info) => openItem({ ...fromSuggestion(x, info), day: dayTarget?.day || '' });
-  const keepSuggestion = async (x, info) => {
+  const keepSuggestion = once(async (x, info) => {
     try {
       await api.post(`/api/travel/trips/${trip.id}/items`, { ...fromSuggestion(x, info), day: null });
       toast(`„${x.name}“ bei den Ideen gemerkt`);
       reload();
     } catch (e) { toast(e.message, true); }
-  };
+  });
   const zoomIn = () => {
     const m = mapRef.current;
     if (!m) return;
@@ -1562,6 +1567,7 @@ function AirTrailModal({ booking: b, onClose, onDone }) {
   const [saving, setSaving] = useState(false);
   const set = (k, val) => setV((s) => ({ ...s, [k]: val }));
   const save = async () => {
+    if (saving) return;
     setSaving(true);
     setError('');
     try {
@@ -1974,6 +1980,7 @@ function PackingView({ trip, setTrip, reload }) {
   const [edit, setEdit] = useState(null);
   const [others, setOthers] = useState([]);
   const input = useRef();
+  const [, once] = useBusy();
   const list = trip.packing;
   const done = list.filter((p) => p.checked).length;
   const cats = [...new Set(list.map((p) => p.category || 'Sonstiges'))];
@@ -1994,13 +2001,14 @@ function PackingView({ trip, setTrip, reload }) {
 
   const add = async (e) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    const name = title.trim();
+    if (!name) return;
+    setTitle(''); // at once: a second Enter finds nothing to add again
+    input.current?.focus();
     try {
-      const row = await api.post(`/api/travel/trips/${trip.id}/packing`, { title, category: category || null });
+      const row = await api.post(`/api/travel/trips/${trip.id}/packing`, { title: name, category: category || null });
       setTrip((t) => ({ ...t, packing: [...t.packing, row] }));
-      setTitle('');
-      input.current?.focus();
-    } catch (err) { toast(err.message, true); }
+    } catch (err) { setTitle((now) => now || name); toast(err.message, true); }
   };
   const toggle = (p) => {
     // packing something that was still to buy means it has been bought (the server does the same)
@@ -2016,14 +2024,14 @@ function PackingView({ trip, setTrip, reload }) {
     setTrip((t) => ({ ...t, packing: t.packing.filter((x) => x.id !== p.id) }));
     api.del(`/api/travel/packing/${p.id}${query || ''}`).catch((e) => { toast(e.message, true); reload(); });
   };
-  const importFrom = async (from) => {
+  const importFrom = once(async (from) => {
     if (!from) return;
     try {
       const r = await api.post(`/api/travel/trips/${trip.id}/packing/import`, { from });
       toast(r.added ? `${r.added} Einträge hinzugefügt` : 'Alles schon auf der Liste');
       reload();
     } catch (e) { toast(e.message, true); }
-  };
+  });
   const reset = async (clear, query) => {
     if (clear && query == null) {
       if (bookedRows(trip, 'packing').length) { setAsking('all'); return; }
@@ -2192,6 +2200,7 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
 
   const save = async (e) => {
     e?.preventDefault();
+    if (saving) return;
     setSaving(true);
     setError('');
     try {
@@ -2637,6 +2646,7 @@ function TripDetail({ id, tab }) {
   const { data: air, reload: loadAir } = useLoad(id, (signal) => api.get(`/api/travel/trips/${id}/flights`, signal).catch(() => null));
   const reload = useCallback(() => { loadTrip(); loadAir(); }, [loadTrip, loadAir]);
   const [modal, setModal] = useState(null);
+  const [, once] = useBusy();
 
   const [params, setParams] = useSearchParams();
 
@@ -2657,13 +2667,13 @@ function TripDetail({ id, tab }) {
   const openBooking = (b) => setModal({ type: 'booking', value: b || {} });
   const openAir = (b) => setModal({ type: 'airtrail', value: b });
   const openExpense = (x) => setModal({ type: 'expense', value: x || {} });
-  const importFlight = async (f) => {
+  const importFlight = once(async (f) => {
     try {
       await api.post(`/api/travel/trips/${trip.id}/airtrail-import`, { flight_id: f.id });
       reload();
       toast('Als Buchung übernommen');
     } catch (e) { toast(e.message, true); }
-  };
+  });
   const nights = diffDays(trip.start_date, trip.end_date);
   const packDone = trip.packing.filter((p) => p.checked).length;
   const primary = { plan: ['Ort / Aktivität', () => openItem()], bookings: ['Buchung', () => openBooking()], costs: ['Ausgabe', () => openExpense()] }[current];

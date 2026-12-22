@@ -8,7 +8,7 @@ import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { canEdit } from '../access.js';
 import Editor from '../components/Editor.jsx';
-import { Conflict, LoadError, Skeleton, toast, useLoad } from '../components/ui.jsx';
+import { Conflict, LoadError, Skeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 import { relative, dateTime } from '../format.js';
 import Related from '../components/Related.jsx';
 import DocsTabs from '../components/DocsTabs.jsx';
@@ -187,12 +187,12 @@ function DocsHome({ docs, onCreate }) {
       <section className="edit-only">
         <h2 className="ph-section">Neu aus Vorlage</h2>
         <div className="doc-templates">
-          <button className="card doc-template" onClick={() => onCreate()}>
+          <button className="card doc-template" onClick={onCreate}>
             <span className="chip-icon plain"><Plus size={16} /></span>
             <span><strong>Leeres Dokument</strong><small>Ohne Vorgaben anfangen</small></span>
           </button>
           {TEMPLATES.map((t) => (
-            <button key={t.key} className="card doc-template" onClick={() => onCreate(t)}>
+            <button key={t.key} className="card doc-template" onClick={(e) => onCreate(e, t)}>
               <span className={`chip-icon ${t.tone}`}><t.icon size={16} /></span>
               <span><strong>{t.title}</strong><small>{t.desc}</small></span>
             </button>
@@ -232,6 +232,7 @@ export default function Docs() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
   const [exportingAll, setExportingAll] = useState(false);
+  const [busy, once] = useBusy();
   const [closed, setClosedState] = useState(() => pref.get('closed', {}));
   const toggleFolder = (f) => setClosedState((c) => { const n = { ...c, [f]: !c[f] }; pref.set('closed', n); return n; });
 
@@ -256,17 +257,17 @@ export default function Docs() {
   }, [list]);
   const current = all.find((d) => String(d.id) === id);
 
-  const create = async (tpl) => {
+  const create = once(async (e, tpl) => {
     try {
       const doc = await api.post('/api/docs', tpl
         ? { title: tpl.title, folder: tpl.folder, content: tpl.content() }
         : { title: 'Neues Dokument', folder: current?.folder || '' });
       await load();
       navigate(`/docs/${doc.id}`);
-    } catch (e) {
-      toast(e.message, true);
+    } catch (err) {
+      toast(err.message, true);
     }
-  };
+  });
 
   const exportAll = async () => {
     setExportingAll(true);
@@ -295,7 +296,7 @@ export default function Docs() {
         <div className="spacer" />
         <DocsTabs />
         <button className="btn" onClick={exportAll} disabled={exportingAll || !all.length}><Files size={15} /> {exportingAll ? 'Erstelle PDF…' : 'Alle als PDF'}</button>
-        <button className="btn primary" onClick={() => create()}><Plus size={16} /> Dokument</button>
+        <button className="btn primary" onClick={create} disabled={busy}><Plus size={16} /> Dokument</button>
       </div>
       <div className="docs-layout">
         <div className="card doc-list">

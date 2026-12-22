@@ -111,6 +111,7 @@ function LinkForm({ form, nodes, racks, onClose, onSaved }) {
   const set = (k, x) => setV((s) => ({ ...s, [k]: x }));
   const save = async (e) => {
     e?.preventDefault();
+    if (busy) return;
     setBusy(true);
     try {
       const body = { a: v.a, b: v.b, kind: v.kind, a_port: v.a_port, b_port: v.b_port, label: v.label };
@@ -169,6 +170,7 @@ function PlanForm({ plan, count, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const save = async (e) => {
     e?.preventDefault();
+    if (busy) return;
     setBusy(true);
     try {
       const r = plan

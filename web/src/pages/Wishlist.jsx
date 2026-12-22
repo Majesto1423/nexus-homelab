@@ -4,7 +4,7 @@ import {
   BellRing, Check, Copy, ExternalLink, Gift, Link2, Loader2, MoreHorizontal, Package, RefreshCw, RotateCcw, Search, Share2, ShoppingBag, Trash2, TrendingDown, TrendingUp, Undo2,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { copyText, Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
+import { copyText, Modal, PageSkeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import { amountInput, parseAmount } from '../format.js';
 import { moduleOn } from '../modules.js';
@@ -250,7 +250,8 @@ function BoughtModal({ wish, meta, onClose, onSaved }) {
     inventory: moduleOn('inventory') && meta.boards.length > 0 && pref.get('inventory', '1') === '1', board_id: Number(pref.get('board', '')) || meta.boards[0]?.id || '', warranty: addDays(todayIso(), 730), location: '',
   }));
   const set = (patch) => setV((x) => ({ ...x, ...patch }));
-  const go = async () => {
+  const [busy, once] = useBusy();
+  const go = once(async () => {
     const price = parseAmount(v.price);
     if (Number.isNaN(price)) { toast('Der Preis ist keine Zahl', true); return; }
     try {
@@ -266,12 +267,12 @@ function BoughtModal({ wish, meta, onClose, onSaved }) {
       toast(['Gekauft', r.fin_tx_id && `${money(price, wish.currency)} gebucht`, r.inventory_id && 'im Inventar'].filter(Boolean).join(' · '));
       onSaved(r); onClose();
     } catch (e) { toast(e.message, true); }
-  };
+  });
   const price = parseAmount(v.price);
   return (
     <Modal title={`„${wish.title}“ gekauft`} onClose={onClose} footer={(
       <><div className="spacer" /><button className="btn" onClick={onClose}>Abbrechen</button>
-        <button className="btn primary" onClick={go} disabled={v.book && !price}><Check size={15} /> {v.book && price ? `${money(price, wish.currency)} buchen` : 'Als gekauft markieren'}</button></>
+        <button className="btn primary" onClick={go} disabled={busy || (v.book && !price)}><Check size={15} /> {v.book && price ? `${money(price, wish.currency)} buchen` : 'Als gekauft markieren'}</button></>
     )}>
       <div className="fd-form">
         <div className="fd-3">

@@ -47,7 +47,7 @@ function AgendaRow({ it, onToggle }) {
     <div className={`td-row ${it.done ? 'done' : ''}`}>
       <span className="td-time mono">{it.time ? it.time.slice(0, 5) : ''}</span>
       {can ? (
-        <button className={`td-check ${it.done ? 'on' : ''}`} onClick={() => onToggle(it)}
+        <button className={`td-check ${it.done ? 'on' : ''}`} onClick={(e) => e.detail < 2 && onToggle(it)}
           aria-label={it.done ? `${it.title} wieder öffnen` : `${it.title} erledigt`} title={it.done ? 'Wieder öffnen' : 'Erledigt'}>
           <Check size={12} strokeWidth={3} />
         </button>
@@ -81,7 +81,7 @@ export function TodayWidget({ size, hide }) {
     try {
       if (it.source === 'waste') await api.post('/api/planner/check', { key: `waste:${it.date}`, done: !it.done });
       else {
-        const r = await api.post(`/api/planner/tasks/${it.id}/done`, { done: !it.done });
+        const r = await api.post(`/api/planner/tasks/${it.id}/done`, { done: !it.done, due: it.date });
         if (!it.done && it.repeat && r.due_date) toast(`Erledigt – wieder fällig am ${date(r.due_date)}`);
       }
       reload();

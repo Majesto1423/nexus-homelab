@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
-import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, toast, useLoad } from '../components/ui.jsx';
+import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 import {
   PRIORITIES, REMIND_OPTIONS, WD_LONG, WD_SHORT, addDays, addMonthsIso, diffDays, fmtDay, isDay, isoWeek, monthStart, parseIso, parseQuick,
   relDay, remindLabel, repeatLabel, todayIso, weekStart, weekdayOf,
@@ -46,11 +46,12 @@ function dayItems(items, iso) {
   };
 }
 
+// The second half of a double click is dropped: the list has moved on by then, and it would tick off what lies there now.
 function Check0({ done, priority, disabled, onClick, small }) {
   const color = PRIORITIES[priority || 0]?.[2];
   return (
     <button type="button" className={`pl-check ${done ? 'done' : ''} ${small ? 'sm' : ''}`} style={color && !done ? { borderColor: color } : undefined}
-      disabled={disabled} onClick={(e) => { e.stopPropagation(); onClick?.(); }} aria-label={done ? 'Als offen markieren' : 'Erledigt'}>
+      disabled={disabled} onClick={(e) => { e.stopPropagation(); if (e.detail < 2) onClick?.(); }} aria-label={done ? 'Als offen markieren' : 'Erledigt'}>
       <Check size={small ? 10 : 12} strokeWidth={3.2} />
     </button>
   );
@@ -202,15 +203,17 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
   const toggle = async (task, done) => {
     try {
       await flush();
-      const res = await api.post(`/api/planner/tasks/${task.id}/done`, { done });
+      const res = await api.post(`/api/planner/tasks/${task.id}/done`, { done, due: task.due_date });
       if (task.id === id && done && t.repeat && res.due_date) toast(`Erledigt – wieder fällig ${relDay(res.due_date)}`);
       await load();
       onChanged();
     } catch (e) { toast(e.message, true); }
   };
   const addSub = async () => {
-    if (!sub.trim()) return;
-    try { await api.post('/api/planner/tasks', { title: sub.trim(), parent_id: id }); setSub(''); load(); onChanged(); } catch (e) { toast(e.message, true); }
+    const title = sub.trim();
+    if (!title) return;
+    setSub(''); // at once: a second Enter finds nothing to add again
+    try { await api.post('/api/planner/tasks', { title, parent_id: id }); load(); onChanged(); } catch (e) { setSub((now) => now || title); toast(e.message, true); }
   };
   const remove = async () => {
     if (!window.confirm(`„${t.title}“ löschen?`)) return;
@@ -339,6 +342,7 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
   const allDay = !e.start_time;
 
   const save = async () => {
+    if (busy) return;
     setBusy(true);
     try {
       if (id) await api.put(`/api/planner/events/${id}`, e); else await api.post('/api/planner/events', e);
@@ -400,12 +404,13 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
 
 function ListModal({ list, onClose, onChanged }) {
   const [l, setL] = useState(list || { name: '', color: LIST_COLORS[1], kind: 'tasks' });
-  const save = async () => {
+  const [busy, once] = useBusy();
+  const save = once(async () => {
     try {
       if (list?.id) await api.put(`/api/planner/lists/${list.id}`, l); else await api.post('/api/planner/lists', l);
       onChanged(); onClose();
     } catch (e) { toast(e.message, true); }
-  };
+  });
   const remove = async () => {
     if (!window.confirm(`Liste „${list.name}“ mit ${list.open} offenen Aufgaben löschen?`)) return;
     try { await api.del(`/api/planner/lists/${list.id}`); onChanged(); onClose(); } catch (e) { toast(e.message, true); }
@@ -416,7 +421,7 @@ function ListModal({ list, onClose, onChanged }) {
         {list?.id && <button className="btn danger" onClick={remove}><Trash2 size={15} /> Löschen</button>}
         <div className="spacer" />
         <button className="btn" onClick={onClose}>Abbrechen</button>
-        <button className="btn primary" onClick={save} disabled={!l.name.trim()}>Speichern</button>
+        <button className="btn primary" onClick={save} disabled={busy || !l.name.trim()}>Speichern</button>
       </>
     )}>
       <div className="pl-form">
@@ -801,7 +806,7 @@ export default function Planner() {
     onEvent: (id, date) => open({ event: id, edate: date }),
     onToggle: async (it) => {
       try {
-        const res = await api.post(`/api/planner/tasks/${it.id}/done`, { done: !it.done });
+        const res = await api.post(`/api/planner/tasks/${it.id}/done`, { done: !it.done, due: it.date || it.due_date });
         if (!it.done && it.repeat && res.due_date) {
           toast(`„${it.title}“ erledigt – wieder fällig ${relDay(res.due_date)}`);
         }

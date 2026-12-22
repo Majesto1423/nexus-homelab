@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { currentUser, setUser } from '../access.js';
 import { EXTRA_AREAS, MODULES, isDisabled } from '../modules.js';
 import { relative } from '../format.js';
-import { Modal, Skeleton, toast, useLoad } from './ui.jsx';
+import { Modal, Skeleton, toast, useBusy, useLoad } from './ui.jsx';
 
 // Einstellungen → Benutzer (admins only): accounts, and for each of them what they may see and change
 
@@ -90,13 +90,14 @@ function ResetDialog({ user, onDone, onClose }) {
   const [password, setPassword] = useState('');
   const [twofactor, setTwofactor] = useState(false);
   const [error, setError] = useState('');
-  const save = async () => {
+  const [busy, once] = useBusy();
+  const save = once(async () => {
     setError('');
     try { onDone(await api.post(`/api/users/${user.id}/reset`, { password, twofactor })); toast('Zugang zurückgesetzt'); } catch (e) { setError(e.message); }
-  };
+  });
   return (
     <Modal title={`Zugang von ${user.username}`} onClose={onClose}
-      footer={<><div className="spacer" /><button type="button" className="btn" onClick={onClose}>Abbrechen</button><button type="button" className="btn primary" onClick={save} disabled={(!password && !twofactor) || (password && password.length < 8)}>Zurücksetzen</button></>}>
+      footer={<><div className="spacer" /><button type="button" className="btn" onClick={onClose}>Abbrechen</button><button type="button" className="btn primary" onClick={save} disabled={busy || (!password && !twofactor) || (password && password.length < 8)}>Zurücksetzen</button></>}>
       <div className="stack">
         {error && <div className="error-box">{error}</div>}
         <label className="field"><span>Neues Passwort</span><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" autoFocus /><small className="hint">Mindestens 8 Zeichen. Leer lassen, wenn es bleiben soll.</small></label>
@@ -110,12 +111,13 @@ function ResetDialog({ user, onDone, onClose }) {
 function DeleteDialog({ user, onDone, onClose }) {
   const [name, setName] = useState('');
   const [error, setError] = useState('');
-  const remove = async () => {
+  const [busy, once] = useBusy();
+  const remove = once(async () => {
     try { onDone(await api.del(`/api/users/${user.id}`, { username: name })); toast('Konto gelöscht'); } catch (e) { setError(e.message); }
-  };
+  });
   return (
     <Modal title={`${user.username} löschen`} onClose={onClose}
-      footer={<><div className="spacer" /><button type="button" className="btn" onClick={onClose}>Abbrechen</button><button type="button" className="btn danger" onClick={remove} disabled={name !== user.username}>Endgültig löschen</button></>}>
+      footer={<><div className="spacer" /><button type="button" className="btn" onClick={onClose}>Abbrechen</button><button type="button" className="btn danger" onClick={remove} disabled={busy || name !== user.username}>Endgültig löschen</button></>}>
       <div className="stack">
         {error && <div className="error-box">{error}</div>}
         <p>Mit dem Konto werden alle privaten Daten gelöscht: Tagebuch, Finanzen, Reisen, Dateien, Briefe und alles Weitere. Das lässt sich nicht rückgängig machen. Gemeinsame Aufgaben, Termine und Homelab-Einträge bleiben.</p>

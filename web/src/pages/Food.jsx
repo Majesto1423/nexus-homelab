@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
-import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, toast, useLoad, usePoll } from '../components/ui.jsx';
+import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, toast, useBusy, useLoad, usePoll } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import RatingPicker from '../components/RatingPicker.jsx';
 import { amountInput, parseAmount } from '../format.js';
@@ -73,6 +73,7 @@ function PlanPicker({ date, meal, recipes, onClose, onDone, preset }) {
       .sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.title.localeCompare(b.title, 'de')).slice(0, 40);
   }, [q, recipes]);
   const add = async (body) => {
+    if (busy) return;
     setBusy(true);
     try { await api.post('/api/food/plan', { date: d, meal: m, servings, ...body }); onDone(); onClose(); } catch (e) { toast(e.message, true); setBusy(false); }
   };
@@ -165,6 +166,7 @@ function ShoppingPreview({ from, to, lists, onClose, onDone }) {
   const [rows, setRows] = useState(null);
   const [sel, setSel] = useState({});
   const [listId, setListId] = useState(lists[0]?.id);
+  const [busy, once] = useBusy();
   useEffect(() => {
     api.get(`/api/food/plan/ingredients?from=${from}&to=${to}&list=${listId || ''}`).then((r) => {
       setRows(r);
@@ -172,13 +174,13 @@ function ShoppingPreview({ from, to, lists, onClose, onDone }) {
     }).catch((e) => toast(e.message, true));
   }, [from, to, listId]);
   const chosen = (rows || []).filter((i) => sel[i.key + i.unit]);
-  const add = async () => {
+  const add = once(async () => {
     try {
       await api.post(`/api/food/lists/${listId}/items`, { items: chosen.map((i) => ({ name: i.name, amount: i.amount, unit: i.unit, section: i.section, recipe_id: i.recipe_id })) });
       toast(`${chosen.length} Zutaten auf der Einkaufsliste`);
       onDone(); onClose();
     } catch (e) { toast(e.message, true); }
-  };
+  });
   return (
     <Modal title="Zutaten auf die Einkaufsliste" onClose={onClose} wide footer={(
       <>
@@ -186,7 +188,7 @@ function ShoppingPreview({ from, to, lists, onClose, onDone }) {
         <span className="hint">{fmtDay(from)} – {fmtDay(to)} · nur noch nicht gekochte Mahlzeiten</span>
         <div className="spacer" />
         <button className="btn" onClick={onClose}>Abbrechen</button>
-        <button className="btn primary" onClick={add} disabled={!chosen.length}><ShoppingCart size={15} /> {chosen.length} hinzufügen</button>
+        <button className="btn primary" onClick={add} disabled={busy || !chosen.length}><ShoppingCart size={15} /> {chosen.length} hinzufügen</button>
       </>
     )}>
       {!rows ? <Skeleton /> : !rows.length ? <p className="faint">In diesem Zeitraum ist kein Rezept geplant (freie Einträge haben keine Zutaten).</p> : (
@@ -363,12 +365,13 @@ function QuickPlan({ recipe, date, onClose, onDone }) {
   const [d, setD] = useState(date);
   const [m, setM] = useState('dinner');
   const [servings, setServings] = useState(1);
+  const [busy, once] = useBusy();
   if (!recipe) return null;
-  const add = async () => {
+  const add = once(async () => {
     try { await api.post('/api/food/plan', { date: d, meal: m, recipe_id: recipe.id, servings }); toast(`${recipe.title}: ${relDay(d)} geplant`); onDone(); onClose(); } catch (e) { toast(e.message, true); }
-  };
+  });
   return (
-    <Modal title={`„${recipe.title}“ planen`} onClose={onClose} footer={<><div className="spacer" /><button className="btn" onClick={onClose}>Abbrechen</button><button className="btn primary" onClick={add}><CalendarPlus size={15} /> Planen</button></>}>
+    <Modal title={`„${recipe.title}“ planen`} onClose={onClose} footer={<><div className="spacer" /><button className="btn" onClick={onClose}>Abbrechen</button><button className="btn primary" onClick={add} disabled={busy}><CalendarPlus size={15} /> Planen</button></>}>
       <div className="fd-form">
         <div className="fd-2">
           <label className="field"><span>Tag</span><input type="date" value={d} onChange={(e) => setD(e.target.value)} /></label>
@@ -439,6 +442,7 @@ function ImportModal({ onClose }) {
   const [err, setErr] = useState('');
   const navigate = useNavigate();
   const go = async () => {
+    if (busy) return;
     setBusy(true); setErr('');
     try {
       const draft = await api.post('/api/food/recipes/import', { url });
@@ -465,6 +469,7 @@ function RecipeDetail({ id, reload, lists }) {
   const [done, setDone] = useState({});
   const [cook, setCook] = useState(null); // index of the step the cooking mode starts at
   const [plan, setPlan] = useState(false);
+  const [busy, once] = useBusy();
   if (error) return <LoadError error={error} onRetry={load}><Link className="btn sm" to="/food/recipes">Zu den Rezepten</Link></LoadError>;
   if (!r) return <PageSkeleton />;
   const factor = servings / (r.servings || 1);
@@ -472,7 +477,7 @@ function RecipeDetail({ id, reload, lists }) {
   const groups = [];
   for (const i of r.ingredients) { const g = groups.find((x) => x.name === (i.grp || '')); if (g) g.items.push(i); else groups.push({ name: i.grp || '', items: [i] }); }
   const patch = async (body) => { try { setR(await api.patch(`/api/food/recipes/${id}`, body)); reload(); } catch (e) { toast(e.message, true); } };
-  const toList = async () => {
+  const toList = once(async () => {
     const listId = lists[0]?.id;
     if (!listId) return;
     try {
@@ -480,7 +485,7 @@ function RecipeDetail({ id, reload, lists }) {
       toast(`${r.ingredients.length} Zutaten auf der Einkaufsliste`);
       reload();
     } catch (e) { toast(e.message, true); }
-  };
+  });
   const remove = async () => {
     if (!window.confirm(`„${r.title}“ löschen?`)) return;
     try { await api.del(`/api/food/recipes/${id}`); } catch (e) { toast(e.message, true); return; }
@@ -513,7 +518,7 @@ function RecipeDetail({ id, reload, lists }) {
           <div className="row wrap" style={{ gap: 8, marginTop: 'auto' }}>
             <button className="btn primary" onClick={() => setCook(0)} disabled={!r.steps.some((s) => stepHead(s) == null)}><ChefHat size={16} /> Kochen</button>
             <button className="btn" onClick={() => setPlan(true)}><CalendarPlus size={15} /> Planen</button>
-            <button className="btn" onClick={toList} disabled={!r.ingredients.length}><ShoppingCart size={15} /> Auf die Liste</button>
+            <button className="btn" onClick={toList} disabled={busy || !r.ingredients.length}><ShoppingCart size={15} /> Auf die Liste</button>
             {r.source_url && <a className="btn ghost" href={r.source_url} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Quelle</a>}
           </div>
           {r.planned?.length > 0 && <p className="hint">Geplant: {r.planned.map((p) => `${relDay(p.date)} (${MEAL_LABEL[p.meal]})`).join(', ')}</p>}
@@ -797,19 +802,21 @@ function Checkout({ list, items, onClose, onDone }) {
   const [stores, setStores] = useState([]);
   useEffect(() => { api.get('/api/food/trips').then((t) => setStores([...new Set(t.map((x) => x.store).filter(Boolean))])).catch(() => {}); }, []);
   const amount = parseAmount(v.amount) || null;
-  const go = async () => {
+  const [count] = useState(checked.length); // at the start: once the purchase is closed, the open list has nothing ticked any more
+  const [busy, once] = useBusy();
+  const go = once(async () => {
     try {
-      const r = await api.post(`/api/food/lists/${list.id}/checkout`, { store: v.store, amount: v.book ? amount : null, book: v.book, date: v.date });
+      const r = await api.post(`/api/food/lists/${list.id}/checkout`, { store: v.store, amount: v.book ? amount : null, book: v.book, date: v.date, count });
       if (v.store) pref.set('store', v.store);
       if (moduleOn('finance')) pref.set('book', v.book ? '1' : '0');
       toast(r.booked ? `${money(amount)} bei ${v.store || list.name} in Finanzen gebucht` : 'Einkauf abgeschlossen');
       onDone(r.items); onClose();
     } catch (e) { toast(e.message, true); }
-  };
+  });
   return (
     <Modal title="Einkauf abschließen" onClose={onClose} footer={(
       <><div className="spacer" /><button className="btn" onClick={onClose}>Abbrechen</button>
-        <button className="btn primary" onClick={go} disabled={v.book && !amount}><Receipt size={15} /> {v.book && amount ? `${money(amount)} buchen` : 'Abschließen'}</button></>
+        <button className="btn primary" onClick={go} disabled={busy || (v.book && !amount)}><Receipt size={15} /> {v.book && amount ? `${money(amount)} buchen` : 'Abschließen'}</button></>
     )}>
       <div className="fd-form">
         <p className="hint">{checked.length} abgehakte Artikel verschwinden von der Liste, der Rest bleibt.</p>
@@ -893,7 +900,8 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
   if (!list) return <div className="empty">Keine Einkaufsliste vorhanden.</div>;
   const add = async (t = text) => {
     if (!t.trim()) return;
-    try { const r = await api.post(`/api/food/lists/${list.id}/items`, { text: t }); setItems(r.items); setText(''); reloadMeta(); loadFrequent(); } catch (e) { toast(e.message, true); }
+    if (t === text) setText(''); // at once: a second Enter finds nothing to add again
+    try { const r = await api.post(`/api/food/lists/${list.id}/items`, { text: t }); setItems(r.items); reloadMeta(); loadFrequent(); } catch (e) { setText((now) => now || t); toast(e.message, true); }
   };
   const toggle = async (it) => {
     busyRef.current = true;

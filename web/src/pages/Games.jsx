@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { parseAmount } from '../format.js';
-import { Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
+import { Modal, PageSkeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 import { stars } from '../components/RatingPicker.jsx';
 import { GAME_STATUS as STATUS, ago, hours, hoursNum, scoreTone } from '../games.js';
 import { todayIso } from '../planner.js';
@@ -309,6 +309,7 @@ function SteamImport({ onClose, onDone }) {
   const [job, setJob] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const poll = useRef(null);
+  const [busy, once] = useBusy();
 
   const load = useCallback(() => api.get('/api/games/steam/library').then(setLib).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
@@ -345,7 +346,7 @@ function SteamImport({ onClose, onDone }) {
   });
   const setAll = (st) => setPicked((m) => new Map([...m.keys()].map((k) => [k, st])));
 
-  const start = async () => {
+  const start = once(async () => {
     try {
       const s = await api.post('/api/games/steam/import', { items: [...picked].map(([appid, status]) => ({ appid, status })) });
       setJob(s);
@@ -363,7 +364,7 @@ function SteamImport({ onClose, onDone }) {
         } catch (e) { clearInterval(poll.current); toast(e.message, true); }
       }, 1200);
     } catch (e) { toast(e.message, true); }
-  };
+  });
 
   const running = job?.running;
   return (
@@ -380,7 +381,7 @@ function SteamImport({ onClose, onDone }) {
           )}
           <div className="spacer" />
           {running && <span className="faint mv-small">{job.done} von {job.total} …</span>}
-          <button className="btn primary" onClick={start} disabled={!picked.size || running}>
+          <button className="btn primary" onClick={start} disabled={busy || !picked.size || running}>
             {running ? 'Übernehme…' : `${picked.size || ''} ${picked.size === 1 ? 'Spiel' : 'Spiele'} übernehmen`}
           </button>
         </>

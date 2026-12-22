@@ -710,10 +710,19 @@ plannerRouter.put('/planner/tasks/:id', (req, res) => {
   res.json(withLink(taskRow(db.prepare('SELECT * FROM tasks WHERE id = ?').get(prev.id))));
 });
 
+// A repeating task moves on to its next date when it is ticked off. The same click may arrive twice (double click, a second
+// device, an answer that got lost), and then the next date must not be ticked off too. `due` is the date the browser showed.
+function handled(t, done, due) {
+  if (!due || !t.repeat || t.done_at) return false;
+  const logged = !!db.prepare('SELECT 1 FROM task_log WHERE task_id = ? AND due_date = ?').get(t.id, String(due));
+  return done ? logged && due !== t.due_date : !logged;
+}
+
 plannerRouter.post('/planner/tasks/:id/done', (req, res) => {
   const t = db.prepare('SELECT * FROM tasks WHERE id = ?').get(Number(req.params.id));
   if (!t) throw new HttpError(404, 'Aufgabe nicht gefunden');
-  db.transaction(() => setDone(t, req.body?.done !== false))();
+  const done = req.body?.done !== false;
+  if (!handled(t, done, req.body?.due)) db.transaction(() => setDone(t, done))();
   res.json(withLink(taskRow(db.prepare('SELECT * FROM tasks WHERE id = ?').get(t.id))));
 });
 

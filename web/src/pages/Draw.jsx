@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Brush, Camera, Copy, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
+import { Modal, PageSkeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 
 // Zeichnen: own drawings with layers, pictures to place, stretch and turn. The editor is its own chunk.
 // CSS prefix `dr-`.
@@ -63,11 +63,17 @@ function NewDrawing({ onClose }) {
     };
     const fd = new FormData();
     fd.append('doc', JSON.stringify(doc));
-    await api.put(`/api/drawings/${d.id}`, fd);
+    try {
+      await api.put(`/api/drawings/${d.id}`, fd);
+    } catch (e) {
+      await api.del(`/api/drawings/${d.id}`).catch(() => {}); // without its photo it would only be an empty sheet in the gallery
+      throw e;
+    }
     navigate(`/draw/${d.id}`);
   };
 
   const create = async () => {
+    if (busy || (mode === 'photo' && !photo)) return; // Enter in the title goes around the locked button
     setBusy(true);
     try {
       if (mode === 'photo') { await createFromPhoto(); return; }
@@ -130,6 +136,7 @@ function NewDrawing({ onClose }) {
 function Card({ d, onChanged }) {
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
+  const [busy, once] = useBusy();
   useEffect(() => {
     if (!menu) return undefined;
     const close = () => setMenu(false);
@@ -141,9 +148,7 @@ function Card({ d, onChanged }) {
     if (!title?.trim()) return;
     await api.patch(`/api/drawings/${d.id}`, { title }).then(onChanged, (e) => toast(e.message, true));
   };
-  const duplicate = async () => {
-    await api.post(`/api/drawings/${d.id}/duplicate`).then(onChanged, (e) => toast(e.message, true));
-  };
+  const duplicate = once(() => api.post(`/api/drawings/${d.id}/duplicate`).then(onChanged, (e) => toast(e.message, true)));
   const remove = async () => {
     if (!window.confirm(`„${d.title}“ mit allen Ebenen löschen?`)) return;
     await api.del(`/api/drawings/${d.id}`).then(onChanged, (e) => toast(e.message, true));
@@ -163,7 +168,7 @@ function Card({ d, onChanged }) {
           {menu && (
             <div className="dr-menu">
               <button onClick={rename}><Pencil size={14} /> Umbenennen</button>
-              <button onClick={duplicate}><Copy size={14} /> Duplizieren</button>
+              <button onClick={duplicate} disabled={busy}><Copy size={14} /> Duplizieren</button>
               <button className="danger" onClick={remove}><Trash2 size={14} /> Löschen</button>
             </div>
           )}

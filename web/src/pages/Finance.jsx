@@ -72,6 +72,7 @@ function TxModal({ tx, categories, onClose, onSaved }) {
 
   const save = async (e) => {
     e?.preventDefault();
+    if (saving) return;
     setSaving(true);
     setError('');
     try {

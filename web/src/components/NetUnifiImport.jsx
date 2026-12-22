@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, toast } from './ui.jsx';
+import { Modal, toast, useBusy } from './ui.jsx';
 import { versionText } from './SnmpProfiles.jsx';
 
 // Devices from UniFi into Netzwerk → Geräte: pick, decide about the ones that are there already, then the server
@@ -29,6 +29,7 @@ export default function NetUnifiImport({ onClose, onDone }) {
   const [monitor, setMonitor] = useState('auto'); // auto: SNMP, ping or UniFi by what answers; unifi: UniFi for all
   const [choice, setChoice] = useState({}); // mac -> 'skip' | 'duplicate' | 'update:<id>'
   const [job, setJob] = useState(null);
+  const [busy, once] = useBusy();
 
   const load = () => {
     setStep('load');
@@ -64,7 +65,7 @@ export default function NetUnifiImport({ onClose, onDone }) {
   const choiceOf = (x) => choice[x.mac] || 'skip';
   const setAll = (kind) => setChoice((c) => ({ ...c, ...Object.fromEntries(twins.map((x) => [x.mac, kind === 'update' ? `update:${x.existing[0].id}` : kind])) }));
 
-  const start = async () => {
+  const start = once(async () => {
     const payload = chosen.map((x) => {
       if (!x.existing.length) return { mac: x.mac, action: 'create' };
       const c = choiceOf(x);
@@ -79,8 +80,8 @@ export default function NetUnifiImport({ onClose, onDone }) {
     } catch (e) {
       toast(e.message, true);
     }
-  };
-  const next = () => (twins.length ? setStep('ask') : start());
+  });
+  const next = (e) => (twins.length ? setStep('ask') : start(e));
 
   const running = step === 'run' && job && !job.done;
   const profiles = data?.profiles || [];
@@ -151,7 +152,7 @@ export default function NetUnifiImport({ onClose, onDone }) {
       <>
         <button className="btn" onClick={onClose}>Abbrechen</button>
         {error ? <button className="btn primary" onClick={load}>Erneut laden</button> : (
-          <button className="btn primary" disabled={!chosen.length} onClick={next}>
+          <button className="btn primary" disabled={busy || !chosen.length} onClick={next}>
             <Download size={15} /> {twins.length ? 'Weiter' : `${chosen.length} übernehmen`}
           </button>
         )}
@@ -195,7 +196,7 @@ export default function NetUnifiImport({ onClose, onDone }) {
     footer = (
       <>
         <button className="btn" onClick={() => setStep('pick')}>Zurück</button>
-        <button className="btn primary" onClick={start}><Download size={15} /> Übernehmen</button>
+        <button className="btn primary" onClick={start} disabled={busy}><Download size={15} /> Übernehmen</button>
       </>
     );
   } else {
