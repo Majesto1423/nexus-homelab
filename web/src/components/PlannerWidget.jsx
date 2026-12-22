@@ -26,7 +26,7 @@ function Row({ it, onToggle, onCheck }) {
         </button>
       ) : <i className="plw-bar" />}
       <span className="plw-text">
-        <span className="plw-title"><span className="strike">{it.time && <b>{it.time}</b>}{it.title}</span></span>
+        <span className="plw-title"><span className="strike">{it.time && <><b>{it.time}</b> </>}{it.title}</span></span>
         {(it.sub || it.repeat) && <span className="plw-sub">{it.repeat && <Repeat size={11} />}{it.kind === 'event' && it.sub && <MapPin size={11} />}{it.sub}</span>}
       </span>
     </div>

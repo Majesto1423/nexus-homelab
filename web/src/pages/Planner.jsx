@@ -463,7 +463,7 @@ function Item({ it, onTask, onEvent, onToggle, onCheck, dragging, setDragging, c
             <span className="pl-item-meta">
               {it.time && <><Clock size={11} />{it.time}</>}
               {it.repeat && <Repeat size={11} />}
-              {it.color && <i className="pl-dot" style={{ background: it.color }} />}{it.sub}
+              {it.sub && <span>{it.color && <i className="pl-dot" style={{ background: it.color }} />}{it.sub}</span>}
             </span>
           )}
         </span>
@@ -474,8 +474,8 @@ function Item({ it, onTask, onEvent, onToggle, onCheck, dragging, setDragging, c
     return (
       <button type="button" className={`pl-item event ${it.end_date ? 'span' : ''}`} style={{ '--c': it.color || 'var(--accent)' }} onClick={() => onEvent(it.id, it.date)}>
         <span className="pl-item-text">
-          <span className="pl-item-title">{it.time && <b>{it.time}</b>}{it.title}</span>
-          {!compact && (it.sub || it.end_time) && <span className="pl-item-meta">{it.end_time && <>bis {it.end_time}</>}{it.sub && <><MapPin size={11} />{it.sub}</>}</span>}
+          <span className="pl-item-title">{it.time && <><b>{it.time}</b> </>}{it.title}</span>
+          {!compact && (it.sub || it.end_time) && <span className="pl-item-meta">{it.end_time && <>bis {it.end_time}</>}{it.sub && <span><MapPin size={11} />{it.sub}</span>}</span>}
         </span>
         {it.repeat && !compact && <Repeat size={12} className="faint" />}
       </button>
@@ -485,7 +485,7 @@ function Item({ it, onTask, onEvent, onToggle, onCheck, dragging, setDragging, c
   return (
     <button type="button" className={`pl-item layer ${it.source} ${it.end_date ? 'span' : ''}`} style={{ '--c': it.color }} onClick={() => it.url && navigate(it.url)} title={[it.title, it.sub].filter(Boolean).join(' · ')}>
       <span className="pl-item-text">
-        <span className="pl-item-title">{it.time && <b>{it.time}</b>}{it.title}</span>
+        <span className="pl-item-title">{it.time && <><b>{it.time}</b> </>}{it.title}</span>
         {!compact && it.sub && <span className="pl-item-meta">{it.sub}</span>}
       </span>
     </button>
@@ -543,7 +543,7 @@ function WeekBoard({ anchor, items, tasks, lists, overdue, mobile, actions, relo
   );
 
   return (
-    <div className={`pl-board ${dragging ? 'dragging' : ''}`}>
+    <div className="pl-week"><div className={`pl-board ${dragging ? 'dragging' : ''}`}>
       {!mobile && side}
       {mobile && days.includes(today) && !showPast && days[0] < today && (
         <button className="btn sm ghost pl-past" onClick={() => setShowPast(true)}>Vergangene Tage dieser Woche zeigen</button>
@@ -566,7 +566,7 @@ function WeekBoard({ anchor, items, tasks, lists, overdue, mobile, actions, relo
         );
       })}
       {mobile && side}
-    </div>
+    </div></div>
   );
 }
 
