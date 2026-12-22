@@ -18,10 +18,14 @@ export default function MiniPlayer() {
   const { progress, pct } = useProgress(player);
   const color = useCoverColor(t?.album?.image);
 
-  if (!status?.connected || !player?.active || !t) return null;
-  if (heroVisible) return null; // the music page hero or the dashboard card is on screen
-  if (!onMusic && !player.playing) return null;
-  if (!onMusic && hiddenFor === t.id) return null;
+  // not while the music page hero or the dashboard card is on screen
+  const shown = Boolean(status?.connected && player?.active && t && !heroVisible && (onMusic || (player.playing && hiddenFor !== t.id)));
+  // the page keeps its end and what sticks to the bottom clear of the player (--mini in styles.css)
+  useEffect(() => {
+    document.documentElement.classList.toggle('has-mini', shown);
+    return () => document.documentElement.classList.remove('has-mini');
+  }, [shown]);
+  if (!shown) return null;
 
   return (
     <div className="mu-mini" style={color ? { '--tint': color } : undefined}>
