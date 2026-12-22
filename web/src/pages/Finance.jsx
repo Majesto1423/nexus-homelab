@@ -247,6 +247,15 @@ function Transactions({ reloadKey, openTx }) {
   const year = month.slice(0, 4);
   const range = mode === 'month' ? `from=${month}-01&to=${monthEnd(month)}` : mode === 'year' ? `from=${year}-01-01&to=${year}-12-31` : '';
   const { data: list, stale, error, reload } = useLoad(range, (signal) => api.get(`/api/finance/transactions?${range}`, signal), [reloadKey]);
+  // a hit of the search (Strg K) opens the expense itself, once its month is there
+  useEffect(() => {
+    if (!params.get('tx') || params.get('month') || !list || stale) return;
+    const tx = list.find((t) => t.id === Number(params.get('tx')));
+    if (tx) openTx(tx);
+    const next = new URLSearchParams(params);
+    next.delete('tx');
+    setParams(next, { replace: true });
+  }, [params, list, stale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import {
-  Globe, Monitor, Cpu, Network, Server, Package, FileText, File, Folder, Link2, LayoutGrid, Tv, Film, Plane, NotebookPen, CircleCheck, CalendarDays, CookingPot, Mail, Gift, Gamepad2 } from 'lucide-react';
+  Globe, Monitor, Cpu, Network, Server, Package, FileText, File, Folder, Link2, LayoutGrid, Tv, Film, Plane, NotebookPen, CircleCheck, CalendarDays, CookingPot, Mail, Gift, Gamepad2, Brush, Receipt, Utensils } from 'lucide-react';
 import { api } from '../api.js';
 import { LoadError, useLoad } from './ui.jsx';
 
@@ -26,6 +26,10 @@ export const TYPE_META = {
   recipe: { icon: CookingPot, label: 'Rezept', group: 'Essen' },
   letter: { icon: Mail, label: 'Brief', group: 'Briefe' },
   wish: { icon: Gift, label: 'Wunsch', group: 'Wunschliste' },
+  drawing: { icon: Brush, label: 'Zeichnung', group: 'Zeichnungen' },
+  meal: { icon: Utensils, label: 'Mahlzeit', group: 'Essen' },
+  eaten: { icon: Utensils, label: 'Mahlzeit', group: 'Tagebuch' },
+  expense: { icon: Receipt, label: 'Ausgabe', group: 'Finanzen' },
 };
 
 const statusDot = (s) => ({ up: 'up', running: 'running', down: 'down', stopped: 'stopped', paused: 'paused', warn: 'warn' }[s] || null);

@@ -6,7 +6,7 @@ import { TYPE_META } from './Related.jsx';
 import { moduleOn, urlOn } from '../modules.js';
 import { isAdmin } from '../access.js';
 import { mayLeave, useLayer } from '../leave.js';
-import { useDialogExit } from './ui.jsx';
+import { LoadError, useDialogExit } from './ui.jsx';
 
 const PAGES = [
   ['Dashboard', '/'], ['Planer', '/planner'], ['Planer: Monat', '/planner/month'], ['Aufgaben', '/planner/tasks'], ['Neue Aufgabe', '/planner?add=1'], ['Essen: Wochenplan', '/food'], ['Rezepte', '/food/recipes'], ['Rezept aus Link', '/food/recipes?import=1'], ['Einkaufsliste', '/food/list'], ['Wunschliste', '/wishlist'], ['Zeichnen', '/draw'], ['Wunsch aus Link', '/wishlist?add=1'], ['Proxmox', '/proxmox'], ['Dienste', '/services'], ['Fotos', '/photos'], ['Filme & Serien', '/media'], ['Spiele', '/games'], ['Steam-Bibliothek', '/games?import=1'], ['Finanzen', '/finance'], ['Ausgaben', '/finance/transactions'], ['Reisen', '/travel'], ['Tagebuch', '/journal'], ['Tagebuch: Heute', '/journal/today'], ['Serverschrank', '/rack'],
@@ -29,6 +29,8 @@ export default function CommandPalette({ onClose }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [again, setAgain] = useState(0);
   const [active, setActive] = useState(0);
   const navigate = useNavigate();
   const listRef = useRef();
@@ -38,17 +40,17 @@ export default function CommandPalette({ onClose }) {
 
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 2) { setResults([]); setLoading(false); return undefined; }
+    if (term.length < 2) { setResults([]); setError(null); setLoading(false); return undefined; }
     setLoading(true);
     let alive = true;
     const t = setTimeout(() => {
       api.get(`/api/search?q=${encodeURIComponent(term)}`)
-        .then((r) => { if (alive) { setResults(r); setActive(0); } })
-        .catch(() => alive && setResults([]))
+        .then((r) => { if (alive) { setResults(r); setError(null); setActive(0); } })
+        .catch((e) => { if (alive) { setResults([]); setError(e); } })
         .finally(() => alive && setLoading(false));
     }, 160);
     return () => { alive = false; clearTimeout(t); };
-  }, [q]);
+  }, [q, again]);
 
   // flat list for the keyboard, grouped for display; pages first
   const items = useMemo(() => {
@@ -115,7 +117,8 @@ export default function CommandPalette({ onClose }) {
               })}
             </div>
           ))}
-          {term.length >= 2 && !loading && !results.length && (
+          {error && <LoadError error={error} onRetry={() => setAgain((n) => n + 1)} />}
+          {term.length >= 2 && !loading && !error && !results.length && (
             <div className="cmdk-empty">Nichts gefunden für „{term}“.</div>
           )}
         </div>

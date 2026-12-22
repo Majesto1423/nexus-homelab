@@ -36,6 +36,10 @@ function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// tables of modules; a missing one is skipped
+const rowsOf = (sql) => { try { return db.prepare(sql).all(); } catch { return []; } };
+const dayName = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+
 export async function entities() {
   const out = [];
   const add = (e) => out.push({ ips: [], names: [], ...e });
@@ -118,37 +122,35 @@ export async function entities() {
       url: `/media/${m.id}`, text: [m.title, m.original_title, m.year].filter(Boolean).join(' '),
     });
   }
-  // tables of later modules; a missing one is skipped
-  const fin = (sql) => { try { return db.prepare(sql).all(); } catch { return []; } };
   const GAME_STATUS = { playing: 'Spiele ich', planned: 'Geplant', paused: 'Pausiert', done: 'Durchgespielt', dropped: 'Abgebrochen' };
-  for (const g of fin('SELECT id, title, year, status, franchise FROM games')) {
+  for (const g of rowsOf('SELECT id, title, year, status, franchise FROM games')) {
     add({
       type: 'game', id: g.id, title: g.title, sub: ['Spiel', g.year, GAME_STATUS[g.status]].filter(Boolean).join(' · '),
       url: `/games/${g.id}`, text: [g.title, g.year, g.franchise].filter(Boolean).join(' '),
     });
   }
-  for (const t of fin('SELECT id, title, destination, start_date, end_date, notes FROM trips')) {
+  for (const t of rowsOf('SELECT id, title, destination, start_date, end_date, notes FROM trips')) {
     const d = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('de-DE');
     add({
       type: 'trip', id: t.id, title: t.title, sub: [t.destination, `${d(t.start_date)} – ${d(t.end_date)}`].filter(Boolean).join(' · '),
       url: `/travel/${t.id}`, text: [t.title, t.destination, t.notes].filter(Boolean).join(' '),
     });
   }
-  for (const j of fin('SELECT date, title, content, work, work_content FROM journal_entries')) {
+  for (const j of rowsOf('SELECT date, title, content, work, work_content FROM journal_entries')) {
     const strip = (h) => stripTags(h, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-    const day = new Date(`${j.date}T00:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const day = dayName(j.date);
     const body = [strip(j.content), j.work ? strip(j.work_content) : ''].filter(Boolean).join(' ');
     add({
       type: 'journal', id: j.date, title: j.title || `Tagebuch ${day}`, sub: [day, j.work ? 'mit Arbeit' : null].filter(Boolean).join(' · '),
       url: `/journal/${j.date}`, text: [j.title, body].filter(Boolean).join(' '), body,
     });
   }
-  for (const r of fin('SELECT id, title, tags, description FROM recipes')) {
+  for (const r of rowsOf('SELECT id, title, tags, description FROM recipes')) {
     let tags = [];
     try { tags = JSON.parse(r.tags || '[]'); } catch {}
     add({ type: 'recipe', id: r.id, title: r.title, sub: ['Rezept', ...tags.slice(0, 3)].join(' · '), url: `/food/recipes/${r.id}`, text: [r.title, tags.join(' '), r.description].filter(Boolean).join(' ') });
   }
-  for (const w of fin("SELECT id, title, shop, price, currency, category, note, status FROM wishes WHERE status != 'dropped'")) {
+  for (const w of rowsOf("SELECT id, title, shop, price, currency, category, note, status FROM wishes WHERE status != 'dropped'")) {
     const price = w.price != null ? w.price.toLocaleString('de-DE', { style: 'currency', currency: w.currency || 'EUR' }) : null;
     add({
       type: 'wish', id: w.id, title: w.title, sub: [w.status === 'bought' ? 'Gekauft' : 'Wunsch', price, w.shop].filter(Boolean).join(' · '),
@@ -156,24 +158,23 @@ export async function entities() {
     });
   }
   // planner: open tasks (with what they are linked to) and events
-  const dd = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
-  for (const t of fin('SELECT t.id, t.title, t.notes, t.due_date, t.due_time, t.link_type, t.link_id, l.name AS list FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE t.done_at IS NULL')) {
+  for (const t of rowsOf('SELECT t.id, t.title, t.notes, t.due_date, t.due_time, t.link_type, t.link_id, l.name AS list FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE t.done_at IS NULL')) {
     add({
-      type: 'task', id: t.id, title: t.title, sub: ['Aufgabe', t.list, t.due_date ? `fällig ${dd(t.due_date)}${t.due_time ? ` ${t.due_time}` : ''}` : null].filter(Boolean).join(' · '),
+      type: 'task', id: t.id, title: t.title, sub: ['Aufgabe', t.list, t.due_date ? `fällig ${dayName(t.due_date)}${t.due_time ? ` ${t.due_time}` : ''}` : null].filter(Boolean).join(' · '),
       url: `/planner/tasks?task=${t.id}`, text: [t.title, t.notes].filter(Boolean).join(' '), link: t.link_type ? `${t.link_type}:${t.link_id}` : null,
     });
   }
-  for (const e of fin('SELECT id, title, start_date, start_time, location, notes FROM events')) {
+  for (const e of rowsOf('SELECT id, title, start_date, start_time, location, notes FROM events')) {
     add({
-      type: 'event', id: e.id, title: e.title, sub: ['Termin', `${dd(e.start_date)}${e.start_time ? ` ${e.start_time}` : ''}`, e.location].filter(Boolean).join(' · '),
+      type: 'event', id: e.id, title: e.title, sub: ['Termin', `${dayName(e.start_date)}${e.start_time ? ` ${e.start_time}` : ''}`, e.location].filter(Boolean).join(' · '),
       url: `/planner/calendar?event=${e.id}&date=${e.start_date}`, text: [e.title, e.location, e.notes].filter(Boolean).join(' '),
     });
   }
-  for (const l of fin('SELECT id, title, sender, category, letter_date, received_date, due_date, status, notes, ocr_text FROM letters')) {
+  for (const l of rowsOf('SELECT id, title, sender, category, letter_date, received_date, due_date, status, notes, ocr_text FROM letters')) {
     const day = l.letter_date || l.received_date;
     add({
       type: 'letter', id: l.id, title: l.title,
-      sub: ['Brief', l.sender, day ? dd(day) : null, l.due_date && l.status !== 'done' ? `Frist ${dd(l.due_date)}` : null].filter(Boolean).join(' · '),
+      sub: ['Brief', l.sender, day ? dayName(day) : null, l.due_date && l.status !== 'done' ? `Frist ${dayName(l.due_date)}` : null].filter(Boolean).join(' · '),
       url: `/docs/briefe/${l.id}`, names: [l.sender].filter(Boolean),
       body: l.ocr_text || l.notes || '', text: [l.title, l.sender, l.category, l.notes, l.ocr_text].filter(Boolean).join(' '),
     });
@@ -210,18 +211,48 @@ function snippet(text, q) {
   return `${start ? '…' : ''}${text.slice(start, i + q.length + 70).trim()}${i + q.length + 70 < text.length ? '…' : ''}`;
 }
 
+// Only for the search. As cross-references they would be noise: a document that mentions „Rewe“ has nothing to do with
+// every purchase there. `often`: the same name comes back all the time, so only the newest ones are shown.
+const MEAL = { breakfast: 'Frühstück', lunch: 'Mittagessen', dinner: 'Abendessen', snack: 'Snack', drink: 'Getränk' };
+const NEWEST = 5;
+const euro = (n) => n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+const line = (...parts) => parts.filter(Boolean).join(' · ');
+function onlySearched() {
+  return [
+    ...rowsOf('SELECT id, title, updated_at FROM drawings').map((d) => ({
+      type: 'drawing', id: d.id, title: d.title, url: `/draw/${d.id}`,
+      sub: () => line('Zeichnung', d.updated_at && `geändert ${new Date(d.updated_at).toLocaleDateString('de-DE')}`),
+    })),
+    ...rowsOf('SELECT p.id, p.date, p.meal, p.title, p.note, r.title AS recipe FROM meal_plan p LEFT JOIN recipes r ON r.id = p.recipe_id ORDER BY p.date DESC').map((m) => ({
+      type: 'meal', id: m.id, title: m.recipe || m.title || 'Essen', url: `/food?date=${m.date}`, text: m.note, often: true,
+      sub: () => line('Wochenplan', MEAL[m.meal], dayName(m.date)),
+    })),
+    ...rowsOf('SELECT id, date, meal, title, place FROM journal_meals ORDER BY date DESC').map((m) => ({
+      type: 'eaten', id: m.id, title: m.title || m.place || 'Mahlzeit', url: `/journal/${m.date}`, text: m.place, often: true,
+      sub: () => line('Gegessen', MEAL[m.meal], m.title && m.place, dayName(m.date)),
+    })),
+    ...rowsOf('SELECT id, date, amount, category, payee, note FROM fin_transactions ORDER BY date DESC, id DESC').map((t) => ({
+      type: 'expense', id: t.id, title: t.payee || t.note || t.category || 'Ausgabe', url: `/finance/transactions?month=${t.date.slice(0, 7)}&tx=${t.id}`, often: true,
+      text: line(t.category, t.note, t.amount.toFixed(2).replace('.', ',')), sub: () => line(euro(t.amount), t.category, dayName(t.date)),
+    })),
+  ].filter(urlFilter());
+}
+
 export async function search(query) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return [];
   const words = q.split(/\s+/);
   const scored = [];
-  for (const e of await entities()) {
+  const found = {};
+  for (const e of [...await entities(), ...onlySearched()]) {
     const title = e.title.toLowerCase();
     const hay = (e.text || '').toLowerCase();
     if (!words.every((w) => hay.includes(w) || title.includes(w))) continue;
+    if (e.often && (found[e.type] = (found[e.type] || 0) + 1) > NEWEST) continue;
     let score = title === q ? 100 : title.startsWith(q) ? 80 : title.includes(q) ? 60 : 20;
-    if (e.ips.includes(q)) score = 90;
-    const hit = { type: e.type, id: e.id, title: e.title, sub: e.sub, url: e.url, status: e.status, score };
+    if (e.ips?.includes(q)) score = 90;
+    if (e.often) score -= 25; // behind what exists once and matches almost as well
+    const hit = { type: e.type, id: e.id, title: e.title, sub: typeof e.sub === 'function' ? e.sub() : e.sub, url: e.url, status: e.status, score };
     if ((e.type === 'doc' || e.type === 'journal' || e.type === 'letter') && !title.includes(q)) hit.snippet = snippet(e.body, words[0]);
     scored.push(hit);
   }
