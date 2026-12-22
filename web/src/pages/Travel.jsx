@@ -22,7 +22,7 @@ import { MotionList, Unfold } from '../motion.jsx';
 // ---------- constants & helpers ----------
 
 const TRIP_COLORS = ['#2563eb', '#0891b2', '#16a34a', '#d97706', '#dc2626', '#db2777', '#9333ea', '#64748b'];
-const DAY_COLORS = ['#2563eb', '#db2777', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#dc2626', '#65a30d'];
+const DAY_COLORS = ['#2563eb', '#db2777', '#15803d', '#b45309', '#9333ea', '#0e7490', '#dc2626', '#4d7c0f']; // white numbers stand on them
 
 const ITEM_KINDS = {
   sight: ['Sehenswürdigkeit', Landmark], food: ['Essen & Trinken', Utensils], activity: ['Aktivität', Ticket],
@@ -2502,7 +2502,7 @@ function PhotosView({ trip, reload }) {
         const di = days.indexOf(d);
         return (
           <section key={d} className="tr-photo-day">
-            <h3>{di >= 0 && <span style={{ color: DAY_COLORS[di % DAY_COLORS.length] }}>Tag {di + 1}</span>} {d ? dayLabel(d) : 'Ohne Datum'} <small>{list.length}</small></h3>
+            <h3>{di >= 0 && <span className="tr-dayhead-num" style={{ '--c': DAY_COLORS[di % DAY_COLORS.length] }}>Tag {di + 1}</span>} {d ? dayLabel(d) : 'Ohne Datum'} <small>{list.length}</small></h3>
             <div className="tr-photo-grid">
               {list.map(({ p, i }) => (
                 <button key={p.id} className={`${picking ? 'picking' : ''} ${trip.cover === p.id ? 'cover' : ''}`} onClick={() => (picking ? setCover(p) : setOpen(i))}>

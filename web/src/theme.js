@@ -131,7 +131,7 @@ function grounds(h, s, dark) {
 }
 function sidebarVars(kind, h, s, v) {
   if (kind === 'light') return { sidebar: hsl(h, s, 95.5), 'sidebar-text': '#3d3f42', 'sidebar-active': hsl(h, s, 88.5), 'sidebar-strong': '#161616', 'sidebar-dim': '#6b6e72', 'sidebar-line': hsl(h, s * 0.8, 85), 'sidebar-field': hsl(h, s * 0.7, 79), 'sidebar-edge': 'inset -1px 0 0 var(--sidebar-line)' };
-  if (kind === 'dark') return { sidebar: hsl(h, s * 0.5, 8), 'sidebar-text': '#c4c5c1', 'sidebar-active': hsl(h, s * 0.5, 15), 'sidebar-strong': '#ffffff', 'sidebar-dim': '#7c7e7b', 'sidebar-line': hsl(h, s * 0.5, 16.5), 'sidebar-field': hsl(h, s * 0.5, 21), 'sidebar-edge': 'none' };
+  if (kind === 'dark') return { sidebar: hsl(h, s * 0.5, 8), 'sidebar-text': '#c4c5c1', 'sidebar-active': hsl(h, s * 0.5, 15), 'sidebar-strong': '#ffffff', 'sidebar-dim': '#808280', 'sidebar-line': hsl(h, s * 0.5, 16.5), 'sidebar-field': hsl(h, s * 0.5, 21), 'sidebar-edge': 'none' };
   if (kind === 'primary') {
     const bg = v.accent, ink = onColor(bg);
     return { sidebar: bg, 'sidebar-text': mix(bg, ink, 0.86), 'sidebar-active': mix(bg, ink, 0.16), 'sidebar-strong': ink, 'sidebar-dim': mix(bg, ink, 0.62), 'sidebar-line': mix(bg, ink, 0.2), 'sidebar-field': mix(bg, ink, 0.32), 'sidebar-edge': 'none' };
