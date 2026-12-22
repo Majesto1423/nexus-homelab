@@ -5268,8 +5268,9 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 .mon-ports tr.port-off td { color: var(--text-3); }
 
 .nd-icon { color: var(--text-3); flex: none; }
-.nd-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--border); overflow: hidden; }
-.nd-fig { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--surface); min-width: 0; }
+/* flex instead of a grid: the last line always fills the whole width, however many figures there are */
+.nd-figs { display: flex; flex-wrap: wrap; gap: 1px; background: var(--border); overflow: hidden; }
+.nd-fig { flex: 1 1 150px; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--surface); min-width: 0; }
 .nd-label { font-size: calc(13px * var(--fs, 1)); color: var(--text-2); }
 .nd-fig strong { font-family: var(--font-display, inherit); font-size: calc(24px * var(--fs, 1)); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nd-fig small { font-size: calc(12.5px * var(--fs, 1)); color: var(--text-3); }
@@ -5349,7 +5350,6 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 .prn-trays > div { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--border); }
 .prn-trays dd { text-align: right; white-space: nowrap; }
 @container nl (max-width: 680px) { .nl-ink { order: 4; justify-content: flex-start; } }
-@media (max-width: 560px) { .nd-figs > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
 
 /* Proxmox: backups and disk problems */
 .bk-head { flex-wrap: wrap; }
