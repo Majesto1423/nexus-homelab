@@ -3,13 +3,15 @@ import { createPortal } from 'react-dom';
 import {
   Laptop, Monitor, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Smartphone, Speaker, Star, Tv, Volume1, Volume2, VolumeX,
 } from 'lucide-react';
+import { currentUser, onUser } from './access.js';
 import { api } from './api.js';
 import { toast } from './components/ui.jsx';
 
 // Shared Spotify state for the music page and the player bar: connection status, the current
 // playback (polled while someone shows it) and ratings changed in this session.
 
-let state = { status: null, player: null, error: null, ratings: {}, heroVisible: false, queue: null };
+const NOTHING = { status: null, player: null, error: null, ratings: {}, queue: null };
+let state = { ...NOTHING, heroVisible: false };
 const listeners = new Set();
 const emit = (patch) => {
   state = { ...state, ...patch };
@@ -352,6 +354,20 @@ function startHere(Spotify) {
 }
 
 export const isHere = (id) => Boolean(id && here?.id === id);
+
+// Somebody else signs in without reloading the page: nothing of the previous Spotify account stays, its player stops.
+let listener = currentUser()?.id;
+onUser(() => {
+  const id = currentUser()?.id;
+  if (id == null || id === listener) return;
+  listener = id;
+  here?.player.disconnect();
+  here = null;
+  reconnectTried = false;
+  statusPromise = null;
+  queueBusy = null;
+  emit(NOTHING);
+});
 
 // the browser player's own state, in the shape of the store's player
 function hereState(s) {
