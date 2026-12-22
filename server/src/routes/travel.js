@@ -299,7 +299,7 @@ travelRouter.post('/travel/trips/:id/items', (req, res) => {
 travelRouter.put('/travel/items/:id', (req, res) => {
   const old = db.prepare('SELECT * FROM trip_items WHERE id = ?').get(Number(req.params.id));
   if (!old) throw new HttpError(404, 'Eintrag nicht gefunden');
-  const v = itemValues(req.body, tripOf(old.trip_id));
+  const v = itemValues({ ...old, ...req.body }, tripOf(old.trip_id)); // what is not sent stays as it is
   const sort = v.day === old.day ? old.sort : nextSort(old.trip_id, v.day);
   withFinance(old.trip_id, () => db.prepare(`UPDATE trip_items SET day = @day, sort = @sort, time = @time, kind = @kind, title = @title, address = @address,
     lat = @lat, lng = @lng, cost = @cost, url = @url, notes = @notes, done = @done WHERE id = @id`).run({ ...v, sort, id: old.id }));

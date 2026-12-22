@@ -99,8 +99,10 @@ function Events({ d, max }) {
 
 function Items({ d, setD, max }) {
   const toggle = async (it) => {
-    setD((x) => ({ ...x, items: x.items.map((y) => (y.id === it.id ? { ...y, done: it.done ? 0 : 1 } : y)) }));
-    try { await api.put(`/api/travel/items/${it.id}`, { ...it, done: !it.done }); } catch (e) { toast(e.message, true); }
+    const show = (done) => setD((x) => ({ ...x, items: x.items.map((y) => (y.id === it.id ? { ...y, done } : y)) }));
+    show(it.done ? 0 : 1);
+    // only the tick: the entry may have been changed on another device since it was loaded
+    try { await api.put(`/api/travel/items/${it.id}`, { done: !it.done }); } catch (e) { toast(e.message, true); show(it.done); }
   };
   if (!d.items.length) return <Link to={`/travel/${d.trip.id}`} className="tt-empty">Für heute ist nichts geplant – zum Tagesplan</Link>;
   const list = max ? d.items.slice(0, max) : d.items;

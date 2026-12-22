@@ -1250,7 +1250,7 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
   };
   const toggle = async (it) => {
     setTrip((t) => ({ ...t, items: t.items.map((x) => (x.id === it.id ? { ...x, done: it.done ? 0 : 1 } : x)) }));
-    try { await api.put(`/api/travel/items/${it.id}`, { ...it, done: !it.done }); } catch (e) { toast(e.message, true); reload(); }
+    try { await api.put(`/api/travel/items/${it.id}`, { done: !it.done }); } catch (e) { toast(e.message, true); reload(); }
   };
   const selectFromMap = useCallback((id) => {
     setSelected(id);

@@ -108,3 +108,14 @@ test('deleting: the expenses stay in Finanzen unless they are to go as well', as
   assert.equal(await txOf(list2.packing), undefined);
   assert.ok(await txOf(list2.booking));
 });
+
+test('ticking off an entry keeps what was changed on another device', async () => {
+  const { item } = await bookedTrip('Porto');
+  await ok(admin.put(`/api/travel/items/${item.id}`, { ...item, title: 'Livraria Lello', cost: 8, notes: 'Karten vorher kaufen', time: '10:30' }));
+  const ticked = await ok(admin.put(`/api/travel/items/${item.id}`, { done: true }));
+  assert.deepEqual([ticked.done, ticked.title, ticked.cost, ticked.notes, ticked.time, ticked.day], [1, 'Livraria Lello', 8, 'Karten vorher kaufen', '10:30', item.day]);
+  assert.equal((await txOf(item)).amount, 8);
+  const cleared = await ok(admin.put(`/api/travel/items/${item.id}`, { notes: '', time: null }));
+  assert.deepEqual([cleared.done, cleared.notes, cleared.time], [1, null, null], 'an empty field is a change too');
+  assert.equal((await admin.put(`/api/travel/items/${item.id}`, { title: '' })).status, 400);
+});
