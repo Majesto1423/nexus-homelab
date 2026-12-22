@@ -36,3 +36,13 @@ test('an upload that breaks off leaves nothing behind', async () => {
   for (let i = 0; i < 50 && (await names()).length !== before.length; i++) await new Promise((r) => { setTimeout(r, 50); });
   assert.deepEqual(await names(), before);
 });
+
+test('a file whose name starts with a dot can be downloaded', async () => {
+  const form = new FormData();
+  form.append('files', new File(['geheim'], '.notizen'));
+  await fetch(`${server.url}/api/files/upload?path=`, { method: 'POST', headers: headers(), body: form });
+  const r = await admin.get('/api/files/download?path=.notizen');
+  assert.equal(r.status, 200);
+  assert.equal(String(r.data), 'geheim');
+  assert.match(r.headers.get('content-disposition'), /filename=".notizen"/);
+});

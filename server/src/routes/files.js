@@ -103,7 +103,7 @@ filesRouter.post('/files/upload', keepUser(fileUpload.array('files')), (req, res
 filesRouter.get('/files/download', (req, res) => {
   const file = pathOf(req.query.path);
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new HttpError(404, 'Datei nicht gefunden');
-  res.download(file, path.basename(file));
+  res.download(file, path.basename(file), { dotfiles: 'allow' });
 });
 
 // inline view for the preview dialog. Uploaded files must never run as part of the portal: markup and scripts
