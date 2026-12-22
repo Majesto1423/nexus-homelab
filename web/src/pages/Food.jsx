@@ -316,7 +316,7 @@ function PlanView({ anchor, recipes, meta, reloadMeta, mobile }) {
 
   return (
     <div className="fd-plan">
-      <div>
+      <div className="fd-week">
         {error ? <LoadError error={error} onRetry={load} /> : !plan ? <Skeleton /> : grid}
         {!mobile && <p className="hint" style={{ marginTop: 10 }}>Rezepte von rechts in ein Feld ziehen, Einträge zwischen Feldern verschieben · Klick auf ein Feld: Rezept wählen oder frei eintragen</p>}
       </div>

@@ -4211,13 +4211,14 @@ button.tr-tag:hover { filter: brightness(.95); }
 
 /* plan grid */
 .fd-plan { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; align-items: start; }
+.fd-week { min-width: 0; container: fdweek / inline-size; }
 .fd-grid { display: grid; grid-template-columns: 96px repeat(7, minmax(0, 1fr)); gap: 6px; }
 .fd-gridrow { display: contents; }
 .fd-grid > .fd-dhead { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 6px 4px; font-size: calc(12px * var(--fs, 1)); font-weight: 600; color: var(--text-2); }
 .fd-grid > .fd-dhead b { font-size: calc(18px * var(--fs, 1)); color: var(--text); font-weight: 600; }
 .fd-grid > .fd-dhead.today, .fd-grid > .fd-dhead.today b { color: var(--accent); }
 .fd-meal { font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; color: var(--text-3); padding: 12px 4px; }
-.fd-cell { background: var(--surface-2); border-radius: calc(8px * var(--round)); min-height: 86px; padding: 5px; display: flex; flex-direction: column; gap: 5px; position: relative; cursor: pointer; border: 1px solid transparent; }
+.fd-cell { container: fdcell / inline-size; background: var(--surface-2); border-radius: calc(8px * var(--round)); min-height: 86px; padding: 5px; display: flex; flex-direction: column; gap: 5px; position: relative; cursor: pointer; border: 1px solid transparent; }
 .fd-cell.today { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .fd-cell.past { opacity: .75; }
 .fd-cell.over { border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface-2)); }
@@ -4233,6 +4234,18 @@ button.tr-tag:hover { filter: brightness(.95); }
 .fd-chip small { font-size: calc(11px * var(--fs, 1)); color: var(--text-3); display: inline-flex; align-items: center; gap: 3px; }
 .fd-chip.free { border-style: dashed; box-shadow: none; background: transparent; padding: 6px 7px; }
 .fd-chip.cooked { opacity: .6; }
+/* narrow days: the picture above the name, beside it the name would break letter by letter */
+@container fdcell (max-width: 125px) {
+  .fd-chip:not(.free) { flex-direction: column; align-items: stretch; gap: 4px; }
+  .fd-chip .fd-img.xs { width: 100%; height: 38px; }
+  .fd-chip:not(.free) > span { padding: 0 2px 2px; }
+}
+/* the meal names move above their row, so that the days get their column too */
+@container fdweek (max-width: 780px) {
+  .fd-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .fd-grid > div:first-child { display: none; }
+  .fd-meal { grid-column: 1 / -1; padding: 6px 4px 0; }
+}
 .fd-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 16px; }
 .fd-side-card { padding: 14px; }
 .fd-side-card h3 { font-size: calc(13px * var(--fs, 1)); font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; gap: 7px; }
