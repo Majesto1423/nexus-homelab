@@ -2,6 +2,12 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 1.9.2 – 22.12.2026
+
+- Aktualisieren: Ein Befehl statt drei. „./update.sh“ im Ordner von Nexus holt die neue Version, startet sie, wartet, bis sie bereit ist, und räumt alte Images von Nexus weg. Schlägt ein Schritt fehl, hört das Skript dort auf. Wer Nexus selbst baut, nutzt denselben Befehl.
+- Aktualisieren: Beim Update auf diese Version ist das Skript noch nicht da. Einmal „git pull && ./update.sh“ holt es und führt es gleich aus, die drei bisherigen Befehle gehen auch weiterhin.
+- Einstellungen → Updates zeigt bei der nächsten Version diesen einen Befehl.
+
 ## 1.9.1 – 22.12.2026
 
 - Netzwerk: Neue Überwachungsart „Status aus UniFi“. Nexus fragt dann nicht das Gerät selbst, sondern den UniFi-Controller, ob es verbunden ist: UniFi-Geräte nach ihrem Status, alle anderen nach der Liste der verbundenen Clients. Gedacht für Geräte hinter einer Firewall, die Ping und SNMP sperrt. Das Gerät braucht dafür eine MAC-Adresse; Antwortzeit und Messwerte gibt es so nicht.
