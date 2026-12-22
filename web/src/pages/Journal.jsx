@@ -6,8 +6,9 @@ import {
 } from 'lucide-react';
 import { api, downloadBlob } from '../api.js';
 import { canEdit } from '../access.js';
+import { useAutosave } from '../autosave.js';
 import Editor from '../components/Editor.jsx';
-import { Modal, toast } from '../components/ui.jsx';
+import { LoadError, Modal, toast } from '../components/ui.jsx';
 import { money, parseAmount, relative } from '../format.js';
 import { moduleOn } from '../modules.js';
 import { addDays, isoOf, monthStart, pad, parseIso, todayIso, weekStart } from '../planner.js';
@@ -471,70 +472,46 @@ function MealsSlip({ date, meals, onChange, startOpen, onClosedEmpty }) {
 
 // ---------- one day: the page and the work slip ----------
 
+const emptyDay = (date) => ({ date, title: '', mood: null, content: '', work: false, work_content: '', work_start: null, work_end: null, work_break: null, created_at: null, updated_at: null, meals: [] });
+
 function EntryEditor({ date, onSaved, onExport, lastYear }) {
   const [entry, setEntry] = useState(null);
+  const [error, setError] = useState(null);
   const [foodOpen, setFoodOpen] = useState(false);
-  const [state, setState] = useState('saved');
-  const pending = useRef({});
-  const timer = useRef();
+  const [deleted, setDeleted] = useState(0); // the editors start over empty after deleting
   const navigate = useNavigate();
-
-  useEffect(() => {
-    api.get(`/api/journal/${date}`).then(setEntry).catch((e) => toast(e.message, true));
-  }, [date]);
-
-  const flush = useCallback(async () => {
-    clearTimeout(timer.current);
-    const changes = pending.current;
-    if (!Object.keys(changes).length) return;
-    pending.current = {};
-    setState('saving');
-    try {
-      const saved = await api.put(`/api/journal/${date}`, changes);
-      setState(Object.keys(pending.current).length ? 'dirty' : 'saved');
-      setEntry((e) => (e ? { ...e, updated_at: saved.updated_at, created_at: saved.created_at } : e));
+  const { state, change: save, flush, load: get, remove: del } = useAutosave(`/api/journal/${date}`, {
+    name: `Der Eintrag vom ${shortDay(date)}`,
+    onSaved: (saved) => {
+      setEntry((e) => e && { ...e, updated_at: saved.updated_at, created_at: saved.created_at });
       onSaved();
-    } catch (e) {
-      pending.current = { ...changes, ...pending.current };
-      setState('error');
-      toast(`Speichern fehlgeschlagen: ${e.message}`, true);
-    }
-  }, [date, onSaved]);
-  const flushRef = useRef(flush);
-  flushRef.current = flush;
+    },
+  });
 
-  // save pending edits when switching days or leaving the page
-  useEffect(() => () => { flushRef.current(); }, []);
-  useEffect(() => {
-    const warn = (e) => { if (Object.keys(pending.current).length) { e.preventDefault(); e.returnValue = ''; } };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, []);
+  const load = () => { setError(null); get().then(setEntry, setError); };
+  useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const change = (patch, delay = 1200) => {
-    pending.current = { ...pending.current, ...patch };
+  const change = (patch, wait) => {
     setEntry((e) => ({ ...e, ...patch }));
-    setState('dirty');
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => flushRef.current(), delay);
+    save(patch, wait);
   };
 
   const remove = async () => {
     const bookedMeals = entry.meals.filter((m) => m.booked).length;
     if (!window.confirm(`Eintrag vom ${shortDay(date)} löschen? Das betrifft auch Arbeit und Essen${bookedMeals ? ` – ${bookedMeals === 1 ? 'die gebuchte Ausgabe wird' : `${bookedMeals} gebuchte Ausgaben werden`} auch aus Finanzen entfernt` : ''}.`)) return;
-    pending.current = {};
-    clearTimeout(timer.current);
-    await api.del(`/api/journal/${date}`).catch((e) => toast(e.message, true));
-    setEntry({ date, title: '', mood: null, content: '', work: false, work_content: '', work_start: null, work_end: null, work_break: null, created_at: null, updated_at: null, meals: [] });
+    try {
+      await del();
+    } catch (e) { return toast(`Löschen fehlgeschlagen: ${e.message}`, true); }
+    setEntry(emptyDay(date));
+    setDeleted((n) => n + 1);
     setFoodOpen(false);
-    setState('saved');
     onSaved();
     toast('Eintrag gelöscht');
   };
 
   const exportWork = async () => { await flush(); onExport(date); };
 
-  if (!entry) return <div className="jr-paper jr-loading"><div className="spinner" /></div>;
+  if (!entry) return <div className="jr-paper jr-loading">{error ? <LoadError error={error} onRetry={load} /> : <div className="spinner" />}</div>;
 
   const today = todayIso();
   const minutes = minutesOf(entry);
@@ -571,7 +548,7 @@ function EntryEditor({ date, onSaved, onExport, lastYear }) {
         <input className="jr-title" value={entry.title || ''} onChange={(e) => change({ title: e.target.value })} placeholder="Ein Titel für diesen Tag …" aria-label="Titel" />
 
         <div className="jr-write">
-          <Editor key={`${date}-day`} minimal readOnly={!canEdit('journal')} content={entry.content} onChange={(html) => change({ content: html })}
+          <Editor key={`day-${deleted}`} minimal readOnly={!canEdit('journal')} content={entry.content} onChange={(html) => change({ content: html })}
             placeholder="Was war heute? Erlebnisse, Gedanken, Begegnungen …" />
         </div>
 
@@ -607,7 +584,7 @@ function EntryEditor({ date, onSaved, onExport, lastYear }) {
             <button className="btn sm ghost icon" onClick={() => change({ work: false }, 300)} title="Arbeit für diesen Tag ausblenden (Text bleibt erhalten)" aria-label="Arbeit ausblenden"><EyeOff size={15} /></button>
           </header>
           <div className="jr-write jr-write-work">
-            <Editor key={`${date}-work`} minimal readOnly={!canEdit('journal')} content={entry.work_content} onChange={(html) => change({ work_content: html })}
+            <Editor key={`work-${deleted}`} minimal readOnly={!canEdit('journal')} content={entry.work_content} onChange={(html) => change({ work_content: html })}
               placeholder="Was lief bei der Arbeit? Aufgaben, Termine, Ergebnisse …" />
           </div>
         </section>

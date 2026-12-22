@@ -3712,10 +3712,11 @@ button.tr-tag:hover { filter: brightness(.95); }
 .jr-title::placeholder { color: var(--text-3); font-weight: 500; }
 
 /* editor: the toolbar only shows up while writing */
-.jr-write .toolbar { position: sticky; top: 84px; z-index: 6; width: fit-content; max-width: 100%; margin: 0 0 0 -6px; padding: 0 3px; gap: 0; border: 0 solid var(--border); border-radius: calc(10px * var(--round)); background: var(--surface); box-shadow: none; max-height: 0; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity .15s, max-height .18s, margin .18s, padding .18s; }
+/* on leaving, the toolbar fades at once but keeps its place for a moment: a click elsewhere must not miss because the page moves up */
+.jr-write .toolbar { position: sticky; top: 84px; z-index: 6; width: fit-content; max-width: 100%; margin: 0 0 0 -6px; padding: 0 3px; gap: 0; border: 0 solid var(--border); border-radius: calc(10px * var(--round)); background: var(--surface); box-shadow: none; max-height: 0; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity .15s, max-height .18s .4s, margin .18s .4s, padding .18s .4s, border-width 0s .4s; }
 .jr-write .toolbar .spacer { display: none; }
 .jr-write .toolbar button { width: 30px; height: 28px; }
-.jr-write:focus-within .toolbar { max-height: 120px; overflow: visible; margin-bottom: 12px; padding: 3px; border-width: 1px; box-shadow: var(--shadow); opacity: 1; pointer-events: auto; }
+.jr-write:focus-within .toolbar { max-height: 120px; overflow: visible; margin-bottom: 12px; padding: 3px; border-width: 1px; box-shadow: var(--shadow); opacity: 1; pointer-events: auto; transition-delay: 0s; }
 .jr-write .prose { margin-top: 4px; }
 .jr-write .prose { padding: 0; min-height: 300px; font-family: var(--jr-serif); font-size: calc(18px * var(--fs, 1)); line-height: 1.75; color: var(--text); }
 .jr-write .prose > * + * { margin-top: .85em; }
