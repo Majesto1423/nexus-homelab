@@ -11,7 +11,7 @@ import {
 import { api, uploadWithProgress } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { amountInput, money, parseAmount } from '../format.js';
-import { Bar, copyText, Field, LoadError, Modal, PageSkeleton, Skeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
+import { Bar, copyText, Field, LoadError, Modal, PageSkeleton, Skeleton, TabRow, toast, useBusy, useLoad } from '../components/ui.jsx';
 import { useTheme } from '../components/Layout.jsx';
 import { Viewer } from './Photos.jsx';
 import { TodayPanel, TodayPage } from '../components/TravelToday.jsx';
@@ -2701,7 +2701,7 @@ function TripDetail({ id, tab }) {
         </div>
       </Cover>
 
-      <div className="tr-tabs" role="tablist">
+      <TabRow className="tr-tabs" role="tablist" open={current}>
         {TABS.map(([k, label, Icon]) => (
           <button key={k} role="tab" aria-selected={current === k} className={current === k ? 'on' : ''}
             onClick={() => navigate(k === 'plan' ? `/travel/${trip.id}` : `/travel/${trip.id}/${k}`, { replace: true })}>
@@ -2710,7 +2710,7 @@ function TripDetail({ id, tab }) {
         ))}
         <span className="spacer" />
         {primary && <button className="btn primary sm hide-sm-flex" onClick={primary[1]}><Plus size={15} /> {primary[0]}</button>}
-      </div>
+      </TabRow>
 
       {current === 'plan' && <PlanView trip={trip} setTrip={setTrip} reload={reload} openItem={openItem} openBooking={openBooking} air={air} />}
       {current === 'bookings' && <BookingsView trip={trip} openBooking={openBooking} air={air} onAir={openAir} onImport={importFlight} />}

@@ -5,7 +5,7 @@ import {
   ArrowDownUp, Network as NetworkIcon, Plus, CheckSquare, X, Gauge, Server, PackageCheck, Cable, Archive, ShieldCheck, Package, Tag, Wrench,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Bar, Modal, PageSkeleton, Skeleton, StatusBadge, toast, useLoad, usePoll } from '../components/ui.jsx';
+import { Bar, Modal, PageSkeleton, Skeleton, StatusBadge, TabRow, toast, useLoad, usePoll } from '../components/ui.jsx';
 import MetricChart, { SERIES_COLORS as C } from '../components/MetricChart.jsx';
 import { UpdatesWidget } from '../components/DashWidgets.jsx';
 import { bytes, rate, pct, pctText, duration, ipInCidr, relative } from '../format.js';
@@ -37,11 +37,11 @@ function Timeframe({ value, onChange }) {
 
 function Tabs({ tabs, value, onChange }) {
   return (
-    <div className="pve-tabs" role="tablist">
+    <TabRow className="pve-tabs" role="tablist" open={value}>
       {tabs.map(([k, l, Icon]) => (
         <button key={k} role="tab" className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{Icon && <Icon size={15} />} {l}</button>
       ))}
-    </div>
+    </TabRow>
   );
 }
 

@@ -5,7 +5,7 @@ import {
   ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Clock, Disc3, ExternalLink, Heart, ListMusic, ListOrdered, ListPlus, MessageSquare, Mic, Music, Play, Trophy, RefreshCw, Search, Sparkles, Star, User, X,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, toast, useLoad } from '../components/ui.jsx';
+import { Modal, TabRow, toast, useLoad } from '../components/ui.jsx';
 import {
   Controls, DeviceButton, Seek, Stars, VolumeSlider, artistsText, command, control, loadQueue, loadStatus, mmss, playContext, playTracks, queueTrack,
   ratingOf, saveRating, setHeroVisible, starText, useCoverColor, useMusic, useProgress,
@@ -1081,11 +1081,11 @@ export default function MusicPage() {
     <div className="mu-page" style={style}>
       <header className="mu-top">
         <h1>Musik</h1>
-        <nav className="mu-tabs" role="tablist">
+        <TabRow className="mu-tabs" role="tablist" open={active}>
           {TABS.map(([v, l]) => (
             <button key={v} role="tab" aria-selected={active === v} className={active === v ? 'on' : ''} onClick={() => navigate(v === 'home' ? '/music' : `/music/${v}`)}>{l}</button>
           ))}
-        </nav>
+        </TabRow>
         {status.user && <span className="mu-user" title="Verbundenes Spotify-Konto">{status.user.name}</span>}
       </header>
       {active === 'home' && <Home />}

@@ -8,7 +8,7 @@ import {
   Plane, Gamepad2, CalendarDays, NotebookPen, Gift, Mail, Search, Cpu, MemoryStick, HardDrive, Router,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Bar, LoadError, Modal, Skeleton, usePolled, toast } from '../components/ui.jsx';
+import { Bar, LoadError, Modal, Skeleton, TabRow, usePolled, toast } from '../components/ui.jsx';
 import PhotoSlideshow from '../components/PhotoSlideshow.jsx';
 import { ServiceIcon, openService, isPaused } from './Services.jsx';
 import {
@@ -690,7 +690,7 @@ export default function Dashboard() {
       </header>
 
       <div className="dash-nav">
-        <div className="dash-tabs" role="tablist" aria-label="Dashboards">
+        <TabRow className="dash-tabs" role="tablist" aria-label="Dashboards" open={board?.id}>
           {(boards || []).map((b) => (
             editing && renaming === b.id ? (
               <input key={b.id} className="dash-tab-name" value={b.label} autoFocus aria-label="Name des Dashboards"
@@ -706,7 +706,7 @@ export default function Dashboard() {
             )
           ))}
           {editing && <button className="dash-tab-add" onClick={addBoard} title="Dashboard hinzufügen" aria-label="Dashboard hinzufügen"><Plus size={15} /></button>}
-        </div>
+        </TabRow>
         {!editing && boards && <button className="btn sm ghost dash-edit-btn" onClick={() => setEditing(true)} title="Dashboard anpassen" aria-label="Dashboard anpassen"><Pencil size={14} /> <span>Anpassen</span></button>}
       </div>
 

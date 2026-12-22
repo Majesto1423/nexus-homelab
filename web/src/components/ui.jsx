@@ -37,6 +37,18 @@ export function Modal({ title, onClose, children, footer, wide, className = '', 
   );
 }
 
+// Tabs in one row that scrolls sideways on narrow screens. The open one (class "on") is brought into view, at the start
+// and whenever `open` changes.
+export function TabRow({ open, children, ...props }) {
+  const row = useRef(null);
+  useEffect(() => {
+    const tab = row.current.querySelector('.on')?.getBoundingClientRect();
+    const box = row.current.getBoundingClientRect();
+    if (tab && (tab.left < box.left || tab.right > box.right)) row.current.scrollLeft += (tab.left + tab.right - box.left - box.right) / 2;
+  }, [open]);
+  return <div {...props} ref={row}>{children}</div>;
+}
+
 export function Bar({ value }) {
   const v = Math.max(0, Math.min(100, value || 0));
   const cls = v >= 90 ? 'err' : v >= 75 ? 'warn' : '';

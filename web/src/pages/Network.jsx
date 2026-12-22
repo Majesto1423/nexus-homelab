@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import CrudTable from '../components/CrudTable.jsx';
 import { api } from '../api.js';
 import { cidrSize, ipInCidr } from '../format.js';
-import { Skeleton, toast, useLoad, usePoll } from '../components/ui.jsx';
+import { Skeleton, TabRow, toast, useLoad, usePoll } from '../components/ui.jsx';
 import NetDevices from '../components/NetDevices.jsx';
 import NetDeviceEditor, { useSwitches } from '../components/NetDeviceEditor.jsx';
 import NetNeighbors from '../components/NetNeighbors.jsx';
@@ -105,14 +105,14 @@ export default function Network() {
           <div className="sub">Geräte, Überwachung, VLANs und Subnetze</div>
         </div>
         <div className="spacer" />
-        <div className="seg net-tabs">
+        <TabRow className="seg net-tabs" open={`${tab} ${unknown}`}>
           <button className={tab === 'devices' ? 'on' : ''} onClick={() => setTab('devices')}>Geräte</button>
           <button className={tab === 'plan' ? 'on' : ''} onClick={() => setTab('plan')}>Netzplan</button>
           <button className={tab === 'internet' ? 'on' : ''} onClick={() => setTab('internet')}>Internet</button>
           <button className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')}>Neu im Netz{unknown > 0 && <span className="seg-count">{unknown}</span>}</button>
           <button className={tab === 'subnets' ? 'on' : ''} onClick={() => setTab('subnets')}>Subnetze & VLANs</button>
           <button className={tab === 'tools' ? 'on' : ''} onClick={() => setTab('tools')}>Werkzeuge</button>
-        </div>
+        </TabRow>
       </div>
       {tab === 'internet' ? (
         <NetInternet />

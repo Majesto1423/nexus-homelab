@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { CalendarClock, LayoutGrid, List, MapPin, Plus, Search, Settings2, ShieldAlert, Trash2, Wallet, Boxes } from 'lucide-react';
 import { api } from '../api.js';
 import { date, daysUntil, money } from '../format.js';
-import { Field, Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
+import { Field, Modal, PageSkeleton, TabRow, toast, useLoad } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import InventoryBoardModal, { STANDARD_FIELDS, boardIcon } from '../components/InventoryBoardModal.jsx';
 import { Count, MotionList } from '../motion.jsx';
@@ -247,7 +247,7 @@ export default function Inventory() {
         <button className="btn primary" onClick={() => openItem()}><Plus size={16} /> Eintrag</button>
       </div>
 
-      <div className="board-tabs" role="tablist">
+      <TabRow className="board-tabs" role="tablist" open={active}>
         <button role="tab" className={`board-tab ${active === 'all' ? 'on' : ''}`} onClick={() => setActive('all')}>
           <Boxes size={16} /> Alle <span className="board-count">{items.length}</span>
         </button>
@@ -260,7 +260,7 @@ export default function Inventory() {
           );
         })}
         <button className="board-tab add" onClick={() => setBoardModal({})}><Plus size={16} /> Board</button>
-      </div>
+      </TabRow>
 
       <div className="inv-stats">
         <div className="card stat">

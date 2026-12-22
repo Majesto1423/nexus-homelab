@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { Check, ChevronDown, ChevronRight, EyeOff, Plus, Search, Sparkles, X } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
-import { Modal, SaveState, toast } from './ui.jsx';
+import { Modal, SaveState, TabRow, toast } from './ui.jsx';
 import RatingPicker from './RatingPicker.jsx';
 import { Unfold } from '../motion.jsx';
 
@@ -114,13 +114,13 @@ export function SearchBar({ q, setQ, searching, placeholder, sorts, sort, setSor
 
 export function StatusTabs({ tabs, counts, active, onChange }) {
   return (
-    <div className="mv-tabs" role="tablist">
+    <TabRow className="mv-tabs" role="tablist" open={active}>
       {tabs.filter(([v]) => v === 'all' || counts[v] || v === active).map(([v, l]) => (
         <button key={v} role="tab" aria-selected={active === v} className={active === v ? 'on' : ''} onClick={() => onChange(v)}>
           {l} <span>{v === 'all' ? counts.all : counts[v] || 0}</span>
         </button>
       ))}
-    </div>
+    </TabRow>
   );
 }
 
