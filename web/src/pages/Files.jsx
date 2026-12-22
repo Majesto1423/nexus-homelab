@@ -61,20 +61,22 @@ function NameDialog({ title, label, initial, action, onSubmit, onClose }) {
   );
 }
 
+// a folder in the address may hold a broken % sequence, typed by hand or cut off
+const decode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+
+function TextPreview({ url }) {
+  const { data, error, reload } = useLoad(url, (signal) => api.text(url, signal));
+  return data == null ? <Skeleton error={error} onRetry={reload} /> : <pre className="file-text">{data}</pre>;
+}
+
 function Preview({ entry, url, downloadUrl, onClose, onPrev, onNext }) {
   const kind = typeOf(entry)?.[0];
-  const [text, setText] = useState(null);
+  const text = ['code', 'text', 'sheet'].includes(kind);
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'ArrowLeft') onPrev?.(); if (e.key === 'ArrowRight') onNext?.(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onPrev, onNext]);
-  useEffect(() => {
-    setText(null);
-    if (!['code', 'text', 'sheet'].includes(kind)) return;
-    if (entry.size > 512 * 1024) { setText({ big: true }); return; }
-    fetch(url, { credentials: 'same-origin' }).then((r) => r.text()).then((t) => setText({ t })).catch((e) => setText({ error: e.message }));
-  }, [url, kind, entry.size]);
 
   return (
     <Modal wide title={entry.name} onClose={onClose}
@@ -88,15 +90,14 @@ function Preview({ entry, url, downloadUrl, onClose, onPrev, onNext }) {
           <a className="btn primary" href={downloadUrl}><Download size={14} /> Herunterladen</a>
         </>
       )}>
-      <div className={`file-preview ${['code', 'text', 'sheet'].includes(kind) ? 'text' : ''}`}>
+      <div className={`file-preview ${text ? 'text' : ''}`}>
         {kind === 'image' && <img src={url} alt={entry.name} />}
         {kind === 'video' && <video src={url} controls autoPlay />}
         {kind === 'audio' && <audio src={url} controls autoPlay />}
         {kind === 'pdf' && <iframe src={url} title={entry.name} />}
-        {['code', 'text', 'sheet'].includes(kind) && (
-          !text ? <Skeleton /> : text.big ? <div className="empty">Die Datei ist zu groß für die Vorschau. Lade sie herunter, um sie zu öffnen.</div>
-            : text.error ? <div className="error-box">{text.error}</div> : <pre className="file-text">{text.t}</pre>
-        )}
+        {text && (entry.size > 512 * 1024
+          ? <div className="empty">Die Datei ist zu groß für die Vorschau. Lade sie herunter, um sie zu öffnen.</div>
+          : <TextPreview key={url} url={url} />)}
       </div>
     </Modal>
   );
@@ -105,7 +106,7 @@ function Preview({ entry, url, downloadUrl, onClose, onPrev, onNext }) {
 export default function Files() {
   const location = useLocation();
   const navigate = useNavigate();
-  const path = decodeURIComponent(location.pathname.replace(/^\/files\/?/, ''));
+  const path = decode(location.pathname.replace(/^\/files\/?/, ''));
   const { data: entries, shown: folder, stale, error, reload } = useLoad(path, (signal) => api.get(`/api/files?path=${encodeURIComponent(path)}`, signal));
   const [uploads, setUploads] = useState([]);
   const [over, setOver] = useState(false);

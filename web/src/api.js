@@ -10,7 +10,7 @@ const OFFLINE = 'Keine Verbindung zu Nexus';
 const refusal = (status, data) => failure(data?.error || (status >= 502 && status <= 504 ? `Nexus antwortet gerade nicht (Fehler ${status})` : `Fehler ${status}`), { status, code: data?.code });
 
 // an answer nobody waits for any more (`signal` was aborted) never arrives: neither then() nor catch() runs
-async function request(method, url, body, signal) {
+async function request(method, url, body, signal, plain) {
   const headers = headersOf();
   let payload = body;
   if (body !== undefined && !(body instanceof FormData)) {
@@ -21,7 +21,8 @@ async function request(method, url, body, signal) {
   let data;
   try {
     res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', signal });
-    data = (res.headers.get('content-type') || '').includes('application/json') ? await res.json() : await res.text();
+    const json = (res.headers.get('content-type') || '').includes('application/json') && !(plain && res.ok);
+    data = json ? await res.json() : await res.text();
   } catch (e) {
     if (signal?.aborted) return new Promise(() => {});
     throw failure(e instanceof SyntaxError ? 'Die Antwort von Nexus war unvollständig' : OFFLINE);
@@ -33,6 +34,8 @@ async function request(method, url, body, signal) {
 
 export const api = {
   get: (url, signal) => request('GET', url, undefined, signal),
+  /** the content of a file as text, also when it is JSON */
+  text: (url, signal) => request('GET', url, undefined, signal, true),
   post: (url, body = {}) => request('POST', url, body),
   put: (url, body = {}) => request('PUT', url, body),
   patch: (url, body = {}) => request('PATCH', url, body),
