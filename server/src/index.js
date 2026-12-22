@@ -64,19 +64,22 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }))
 const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };
 const ENCODINGS = [['br', '.br'], ['gzip', '.gz']];
 function precompressed(root) {
-  const exists = new Map();
-  const has = (file) => {
-    if (!exists.has(file)) exists.set(file, fs.existsSync(file));
-    return exists.get(file);
+  // the list of files is read once: remembering every address somebody asks for would let anybody fill the memory
+  const files = new Set();
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) walk(full); else if (/\.(br|gz)$/.test(e.name)) files.add(full);
+    }
   };
+  walk(root);
   return (req, res, next) => {
     const type = TYPES[path.extname(req.path)];
     if ((req.method !== 'GET' && req.method !== 'HEAD') || !type) return next();
     res.vary('Accept-Encoding');
     const accepted = String(req.headers['accept-encoding'] || '').split(',').map((e) => e.split(';')[0].trim());
     for (const [encoding, ext] of ENCODINGS) {
-      const file = path.join(root, req.path + ext);
-      if (!accepted.includes(encoding) || !file.startsWith(root + path.sep) || !has(file)) continue;
+      if (!accepted.includes(encoding) || !files.has(path.join(root, req.path + ext))) continue;
       res.set({ 'Content-Encoding': encoding, 'Content-Type': type });
       req.url = req.path + ext;
       break;
