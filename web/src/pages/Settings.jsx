@@ -377,7 +377,7 @@ function PlannerSettings() {
             </p>
             <div className="row wrap" style={{ gap: 8 }}>
               <button className="btn sm" onClick={() => window.confirm('Neue Adresse erzeugen? Die alte funktioniert dann nicht mehr.') && setIcs({})}>Neue Adresse erzeugen</button>
-              <button className="btn sm danger" onClick={() => setIcs({ off: true })}>Abo abschalten</button>
+              <button className="btn sm danger" onClick={() => window.confirm('Abo abschalten? Kalender mit dieser Adresse bekommen dann keine Termine mehr. Beim Wiedereinschalten entsteht eine neue Adresse.') && setIcs({ off: true })}>Abo abschalten</button>
             </div>
           </div>
         ) : (

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Columns3, Inbox, LayoutGrid, Link2, ListChecks, MapPin, Plus, Repeat,
   Settings, Trash2, X, Clock, Eraser, Pencil,
@@ -721,7 +721,7 @@ function ListsView({ tasks, lists, sel, setSel, actions, reload, onEditList, mob
             {showDone && (
               <Unfold>
                 <MotionList className="card pl-rows">{doneHere.map(row)}</MotionList>
-                <button className="btn sm ghost" onClick={() => clearDone({ list_id: sel })}><Eraser size={14} /> Erledigte dieser Liste löschen</button>
+                <button className="btn sm ghost" onClick={() => window.confirm(`Erledigte Aufgaben aus „${list?.name}“ endgültig löschen?`) && clearDone({ list_id: sel })}><Eraser size={14} /> Erledigte dieser Liste löschen</button>
               </Unfold>
             )}
           </>
@@ -740,6 +740,7 @@ export default function Planner() {
   const tab = rawTab === 'month' ? 'month' : rawTab === 'tasks' ? 'tasks' : 'week';
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const { state: step } = useLocation();
   const mobile = useMobile();
   const anchor = isDay(params.get('date')) ? params.get('date') : todayIso();
   const [sel, setSel] = useState(() => { try { const v = localStorage.getItem('pl-list'); return v && /^\d+$/.test(v) ? Number(v) : v || 'open'; } catch { return 'open'; } });
@@ -786,13 +787,18 @@ export default function Planner() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const setParam = (k, v) => setParams((p) => { if (v == null) p.delete(k); else p.set(k, v); return p; });
+  // opening a task or an event is a step of its own, so that "back" closes it; closing it otherwise takes that step back
+  const open = (what) => setParams((p) => { for (const [k, v] of Object.entries(what)) p.set(k, v); return p; }, { state: { opened: true } });
+  const close = () => {
+    if (step?.opened) return navigate(-1);
+    setParams((p) => { for (const k of ['task', 'event', 'edate']) p.delete(k); return p; }, { replace: true }); // came by a link
+  };
   const go = (t, date) => navigate(`/planner${t === 'week' ? '' : `/${t}`}${date && date !== todayIso() ? `?date=${date}` : ''}`);
-  const step = (n) => go(tab, tab === 'month' ? addMonthsIso(anchor, n) : addDays(weekStart(anchor), 7 * n));
+  const page = (n) => go(tab, tab === 'month' ? addMonthsIso(anchor, n) : addDays(weekStart(anchor), 7 * n));
 
   const actions = useMemo(() => ({
-    onTask: (id) => setParam('task', id),
-    onEvent: (id, date) => setParams((p) => { p.set('event', id); p.set('edate', date); return p; }),
+    onTask: (id) => open({ task: id }),
+    onEvent: (id, date) => open({ event: id, edate: date }),
     onToggle: async (it) => {
       try {
         const res = await api.post(`/api/planner/tasks/${it.id}/done`, { done: !it.done });
@@ -806,7 +812,7 @@ export default function Planner() {
       try { await api.post('/api/planner/check', { key: `waste:${it.date}`, done: !it.done }); reload(); } catch (e) { toast(e.message, true); }
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [reload]);
+  }), [reload, setParams]);
 
   const s = weekStart(anchor);
   const title = tab === 'tasks' ? 'Aufgaben'
@@ -830,9 +836,9 @@ export default function Planner() {
         </div>
         {tab !== 'tasks' && (
           <div className="row pl-nav" style={{ gap: 6 }}>
-            <button className="btn icon" onClick={() => step(-1)} aria-label="Zurück"><ChevronLeft size={18} /></button>
+            <button className="btn icon" onClick={() => page(-1)} aria-label="Zurück"><ChevronLeft size={18} /></button>
             <button className="btn" onClick={() => go(tab)} disabled={isCurrent}>Heute</button>
-            <button className="btn icon" onClick={() => step(1)} aria-label="Weiter"><ChevronRight size={18} /></button>
+            <button className="btn icon" onClick={() => page(1)} aria-label="Weiter"><ChevronRight size={18} /></button>
           </div>
         )}
         <button className="btn edit-only" onClick={() => setNewEvent({ date: tab === 'week' && !isCurrent ? weekStart(anchor) : todayIso() })}><CalendarDays size={15} /> Termin</button>
@@ -849,8 +855,8 @@ export default function Planner() {
         <ListsView tasks={tasks} lists={lists} sel={sel} setSel={setSel} actions={actions} reload={reload} onEditList={setListEdit} mobile={mobile} />
       )}
 
-      {taskId && <TaskDrawer key={taskId} id={taskId} lists={lists} onClose={() => setParam('task', null)} onChanged={reload} />}
-      {eventId && <EventModal id={eventId} date={params.get('edate') || params.get('date')} onClose={() => setParams((p) => { p.delete('event'); p.delete('edate'); return p; })} onChanged={reload} />}
+      {taskId && <TaskDrawer key={taskId} id={taskId} lists={lists} onClose={close} onChanged={reload} />}
+      {eventId && <EventModal id={eventId} date={params.get('edate') || params.get('date')} onClose={close} onChanged={reload} />}
       {newEvent && <EventModal date={newEvent.date} onClose={() => setNewEvent(null)} onChanged={reload} />}
       {listEdit && <ListModal list={listEdit.id ? listEdit : null} onClose={() => setListEdit(null)} onChanged={reload} />}
     </div>
