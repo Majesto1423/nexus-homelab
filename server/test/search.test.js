@@ -59,3 +59,14 @@ test('without a right there are no hits either', async () => {
   await ok(admin.put(`/api/users/${users.find((u) => u.username === 'lea').id}`, { perms: { planner: 'view' } }));
   assert.deepEqual(await find('zebra', lea), []);
 });
+
+test('the search in the documents looks at the text', async () => {
+  const doc = await ok(admin.post('/api/docs', { title: 'Übersicht Netz', folder: 'Keller', content: '<p><strong>Äpfel</strong> und Bir<em>nen</em> im Regal</p>' }));
+  const docs = async (q) => (await ok(admin.get(`/api/docs?q=${encodeURIComponent(q)}`))).map((d) => d.id);
+  for (const q of ['übersicht', 'ÜBERSICHT', 'äpfel', 'birnen', 'keller', 'regal übersicht', '  Netz ']) assert.deepEqual(await docs(q), [doc.id], q);
+  for (const q of ['strong', '<p>', 'regal dachboden']) assert.deepEqual(await docs(q), [], q);
+  const [hit] = await ok(admin.get('/api/docs?q=%C3%A4pfel'));
+  assert.deepEqual([hit.excerpt, hit.words, hit.images, 'content' in hit], ['Äpfel und Birnen im Regal', 5, 0, false]);
+  const all = await ok(admin.get('/api/docs?full=1'));
+  assert.match(all.find((d) => d.id === doc.id).content, /<strong>/, 'the export gets the whole documents');
+});

@@ -335,20 +335,21 @@ crud('/services', 'services', SERVICE_FIELDS, {
 // ---------- Docs ----------
 
 dataRouter.get('/docs', (req, res) => {
-  const full = req.query.full === '1';
-  const q = String(req.query.q || '').trim();
-  let rows;
-  if (q) {
-    const like = `%${q.replace(/[%_]/g, '')}%`;
-    rows = db.prepare('SELECT * FROM docs WHERE title LIKE ? OR content LIKE ? OR folder LIKE ? ORDER BY folder, title COLLATE NOCASE').all(like, like, like);
-  } else {
-    rows = db.prepare('SELECT * FROM docs ORDER BY folder, title COLLATE NOCASE').all();
-  }
-  if (full) return res.json(rows);
-  res.json(rows.map(({ content, ...d }) => {
+  const rows = db.prepare('SELECT * FROM docs ORDER BY folder, title COLLATE NOCASE').all();
+  if (req.query.full === '1') return res.json(rows);
+  const terms = String(req.query.q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const list = [];
+  for (const { content, ...d } of rows) {
     const text = plainText(content);
-    return { ...d, excerpt: text.slice(0, 220), words: text ? text.split(' ').length : 0, images: (String(content).match(/<img\b/gi) || []).length };
-  }));
+    // searched is the text, not the HTML („strong“ is in every document with bold type), and not with LIKE, which only knows
+    // upper and lower case of A to Z: „übersicht“ would not find „Übersicht“
+    if (terms.length) {
+      const hay = `${d.title} ${d.folder || ''} ${text}`.toLowerCase();
+      if (!terms.every((t) => hay.includes(t))) continue;
+    }
+    list.push({ ...d, excerpt: text.slice(0, 220), words: text ? text.split(' ').length : 0, images: (String(content).match(/<img\b/gi) || []).length });
+  }
+  res.json(list);
 });
 
 dataRouter.get('/docs/:id', (req, res) => {
