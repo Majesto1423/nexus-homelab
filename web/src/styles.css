@@ -3361,6 +3361,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 }
 .mu-mosaic { position: absolute; right: 0; top: 0; bottom: 0; width: 46%; display: grid; grid-template-columns: 1fr 1fr; opacity: .22; -webkit-mask-image: linear-gradient(90deg, transparent, #000 70%); mask-image: linear-gradient(90deg, transparent, #000 70%); pointer-events: none; }
 .mu-mosaic img { width: 100%; height: 100%; object-fit: cover; }
+.mu-mosaic img:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .mu-stat { position: relative; display: flex; flex-direction: column; }
 .mu-stat strong { font-size: calc(46px * var(--fs, 1)); font-weight: 800; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .mu-stat span { color: var(--text-2); font-size: calc(13.5px * var(--fs, 1)); margin-top: 6px; }
@@ -4780,6 +4781,8 @@ button.tr-tag:hover { filter: brightness(.95); }
 .gm-score.big { font-size: calc(16px * var(--fs, 1)); padding: 3px 9px; min-width: 38px; box-shadow: none; }
 .gm-owned { margin-left: auto; display: inline-flex; align-items: center; background: #171a21; color: #c7d5e0; border-radius: calc(5px * var(--round)); padding: 1px 6px; font-size: calc(11px * var(--fs, 1)); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
 .gm-time { position: absolute; right: 6px; bottom: 10px; display: inline-flex; align-items: center; gap: 3px; background: rgba(10, 14, 20, .8); color: #fff; border-radius: calc(6px * var(--round)); padding: 2px 6px; font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
+/* "Erscheint bald" and the play time don't fit side by side on a tile */
+.mv-poster:has(> .gm-time) > .mv-flag:not(.gm-flag-100) { bottom: calc(16px + 20px * var(--fs, 1)); }
 .mv-flag.gm-flag-100 { background: #b45309; color: #fff; }
 .mv-flag.gm-flag-owned { pointer-events: none; }
 .gm-sub { display: inline-flex; background: var(--surface-3); color: var(--text); border-radius: calc(5px * var(--round)); padding: 2px 8px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
