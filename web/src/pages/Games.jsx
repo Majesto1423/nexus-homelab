@@ -4,6 +4,7 @@ import {
   BarChart3, Clock, ExternalLink, Gamepad2, Library, Plus, RefreshCw, Search, Star, Trash2, Trophy,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { parseAmount } from '../format.js';
 import { Modal, PageSkeleton, toast } from '../components/ui.jsx';
 import { stars } from '../components/RatingPicker.jsx';
 import { GAME_STATUS as STATUS, ago, hours, hoursNum, scoreTone } from '../games.js';
@@ -131,14 +132,14 @@ function Detail({ id, preview, platforms, onClose, onChanged }) {
   const [notes, setNotes] = useState('');
   const [time, setTime] = useState('');
   const navigate = useNavigate();
-  const [item, setItem, err] = useItem(id ? `/api/games/${id}` : `/api/games/igdb/${preview}`, (x) => {
+  const own = Boolean(id);
+  const { item, setItem, err, texts } = useItem(own ? `/api/games/${id}` : `/api/games/igdb/${preview}`, own, (x) => {
     setNotes(x.notes || '');
     setTime(x.playtime ? String(Math.round((x.playtime / 60) * 10) / 10).replace('.', ',') : '');
-  });
+  }, onChanged);
   const [busy, act] = useAct(setItem, onChanged);
 
-  const own = Boolean(id);
-  const save = (body) => act(() => api.put(`/api/games/${item.id}`, body));
+  const save = (body) => act(() => texts.inTurn(() => api.put(`/api/games/${item.id}`, body)));
   const add = async (status) => {
     const x = await act(() => api.post('/api/games', { igdb_id: item.igdb_id, status }), `„${item.title}“ hinzugefügt`);
     if (x) navigate(`/games/${x.id}`, { replace: true });
@@ -146,14 +147,15 @@ function Detail({ id, preview, platforms, onClose, onChanged }) {
   const remove = async () => {
     const steamNote = item.steam_appid ? ' Steam nimmt es auch nicht mehr von selbst auf.' : '';
     if (!window.confirm(`„${item.title}“ aus deiner Liste entfernen? Bewertung und Notizen gehen verloren.${steamNote}`)) return;
-    await act(() => api.del(`/api/games/${item.id}`), 'Entfernt');
-    onClose();
+    if (await act(() => texts.remove().then(() => true), 'Entfernt')) onClose();
   };
-  const saveTime = () => {
-    const t = time.trim().replace(',', '.');
-    const min = t === '' ? null : Math.round(Number(t) * 60);
-    if (t !== '' && !(min >= 0)) { toast('Bitte die Stunden als Zahl eintragen', true); return; }
-    if (min !== (item.playtime ?? null)) save({ playtime: min });
+  const typeTime = (text) => {
+    setTime(text);
+    const h = parseAmount(text);
+    if (Number.isNaN(h)) texts.forget('playtime'); else texts.change({ playtime: h === null ? null : Math.round(h * 60) });
+  };
+  const leaveTime = () => {
+    if (Number.isNaN(parseAmount(time))) toast('Bitte die Stunden als Zahl eintragen', true); else texts.flush();
   };
 
   if (err || !item) return <DetailPending err={err} errTitle="Spiel" onClose={onClose} />;
@@ -232,7 +234,7 @@ function Detail({ id, preview, platforms, onClose, onChanged }) {
               </div>
             ) : (
               <span className="gm-inline">
-                <input className="gm-hours" inputMode="decimal" value={time} onChange={(e) => setTime(e.target.value)} onBlur={saveTime}
+                <input className="gm-hours" inputMode="decimal" value={time} onChange={(e) => typeTime(e.target.value)} onBlur={leaveTime}
                   onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} placeholder="0" aria-label="Spielzeit in Stunden" />
                 <span className="faint">Stunden</span>
               </span>
@@ -283,7 +285,7 @@ function Detail({ id, preview, platforms, onClose, onChanged }) {
               <label className="gm-check" title="Für Multiplayer- und Dauerspiele ohne Ende: keine Spieldauer-Anzeige"><input type="checkbox" checked={item.endless} disabled={busy} onChange={(e) => save({ endless: e.target.checked })} /> Endlos (Multiplayer)</label>
             </span>
           </div>
-          <RatingNotes item={item} save={save} notes={notes} setNotes={setNotes} placeholder="Was dir gefallen hat, welches Ende, Build, mit wem gespielt …" />
+          <RatingNotes item={item} save={save} texts={texts} notes={notes} onNotes={(v) => { setNotes(v); texts.change({ notes: v }); }} placeholder="Was dir gefallen hat, welches Ende, Build, mit wem gespielt …" />
         </div>
       )}
     </Modal>

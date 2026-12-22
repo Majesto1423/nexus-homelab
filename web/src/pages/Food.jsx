@@ -5,7 +5,8 @@ import {
   Search, ShoppingCart, Trash2, Users, UtensilsCrossed, X, CalendarPlus, Eraser, Package,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { LoadError, Modal, PageSkeleton, Skeleton, toast, useLoad, usePoll } from '../components/ui.jsx';
+import { useAutosave } from '../autosave.js';
+import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, toast, useLoad, usePoll } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import RatingPicker from '../components/RatingPicker.jsx';
 import { amountInput, parseAmount } from '../format.js';
@@ -105,22 +106,36 @@ function PlanPicker({ date, meal, recipes, onClose, onDone, preset }) {
 }
 
 function PlanEntryModal({ entry, onClose, onDone }) {
+  const url = `/api/food/plan/${entry.id}`;
   const [e, setE] = useState(entry);
   const navigate = useNavigate();
+  // title and note save themselves while typing; an answer never changes them
+  const show = (saved) => { setE((x) => ({ ...saved, title: x.title, note: x.note })); onDone(); };
+  const texts = useAutosave(url, { name: `„${e.label}“`, onSaved: show });
+  useEffect(() => { setE(texts.resume(entry)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const typeTitle = (title) => {
+    setE((x) => ({ ...x, title }));
+    if (title.trim()) texts.change({ title }); else texts.forget('title');
+  };
+  const typeNote = (note) => { setE((x) => ({ ...x, note })); texts.change({ note }); };
   const save = async (patch) => {
-    try { const r = await api.put(`/api/food/plan/${entry.id}`, patch); setE(r); onDone(); } catch (err) { toast(err.message, true); }
+    try { show(await texts.inTurn(() => api.put(url, patch))); } catch (err) { toast(err.message, true); }
   };
   const cooked = async () => {
     try {
-      const r = await api.post(`/api/food/plan/${entry.id}/cooked`, { cooked: !e.cooked });
-      setE(r); onDone();
+      await texts.flush();
+      const r = await api.post(`${url}/cooked`, { cooked: !e.cooked });
+      show(r);
       toast(!r.cooked ? 'Zurückgenommen' : moduleOn('journal') ? 'Gekocht – im Tagebuch eingetragen' : 'Als gekocht markiert');
     } catch (err) { toast(err.message, true); }
+  };
+  const remove = async () => {
+    try { await texts.remove(); onDone(); onClose(); } catch (err) { toast(err.message, true); }
   };
   return (
     <Modal title={e.label} onClose={onClose} footer={(
       <>
-        <button className="btn danger" onClick={async () => { await api.del(`/api/food/plan/${entry.id}`); onDone(); onClose(); }}><Trash2 size={15} /> Entfernen</button>
+        <button className="btn danger" onClick={remove}><Trash2 size={15} /> Entfernen</button>
         <div className="spacer" />
         {e.recipe_id && <button className="btn" onClick={() => navigate(`/food/recipes/${e.recipe_id}?servings=${e.servings}`)}><UtensilsCrossed size={15} /> Rezept</button>}
         <button className={`btn ${e.cooked ? '' : 'primary'}`} onClick={cooked}><Check size={15} /> {e.cooked ? 'Nicht gekocht' : 'Gekocht'}</button>
@@ -135,8 +150,8 @@ function PlanEntryModal({ entry, onClose, onDone }) {
           </label>
         </div>
         <label className="field"><span>Portionen</span><span><Stepper value={e.servings || 1} onChange={(v) => save({ servings: v })} /></span></label>
-        {!e.recipe_id && <label className="field"><span>Titel</span><input defaultValue={e.title || ''} onBlur={(x) => x.target.value.trim() && x.target.value !== e.title && save({ title: x.target.value })} /></label>}
-        <label className="field"><span>Notiz</span><input defaultValue={e.note || ''} placeholder="z. B. „Reste für Mittwoch mitkochen“" onBlur={(x) => x.target.value !== (e.note || '') && save({ note: x.target.value })} /></label>
+        {!e.recipe_id && <label className="field"><span>Titel</span><input value={e.title || ''} onChange={(x) => typeTitle(x.target.value)} onBlur={() => (e.title?.trim() ? texts.flush() : setE((x) => ({ ...x, title: x.label })))} /></label>}
+        <label className="field"><span>Notiz <SaveState state={texts.state} /></span><input value={e.note || ''} placeholder="z. B. „Reste für Mittwoch mitkochen“" onChange={(x) => typeNote(x.target.value)} onBlur={texts.flush} /></label>
         {e.prep_note && <div className="fd-prep"><Clock size={14} /> Am Vortag: {e.prep_note}</div>}
         {e.cooked && moduleOn('journal') && <p className="hint">Gekocht – steht im Tagebuch unter {fmtDay(e.date)}.</p>}
       </div>

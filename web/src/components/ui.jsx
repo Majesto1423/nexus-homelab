@@ -140,6 +140,12 @@ function Toast({ t, onClose }) {
   return <div ref={ref} className={`toast ${t.error ? 'err' : ''}`} onClick={onClose} role="status">{t.message}</div>;
 }
 
+// beside fields that save themselves while you type (useAutosave)
+export function SaveState({ state }) {
+  if (state === 'saved') return null;
+  return <small className={`save-state ${state}`} role="status">{state === 'error' ? 'nicht gespeichert' : 'speichert …'}</small>;
+}
+
 // loading failed: says so and offers another try, instead of looking empty or loading forever
 export function LoadError({ error, onRetry, children }) {
   return (

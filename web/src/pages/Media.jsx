@@ -306,22 +306,21 @@ function Season({ item, s, watched, onMark, busy }) {
 function Detail({ id, preview, onClose, onChanged }) {
   const [notes, setNotes] = useState('');
   const navigate = useNavigate();
-  const [item, setItem, err] = useItem(id ? `/api/media/${id}` : `/api/media/tmdb/${preview.kind}/${preview.tmdb_id}`, (x) => setNotes(x.notes || ''));
+  const own = Boolean(id);
+  const { item, setItem, err, texts } = useItem(own ? `/api/media/${id}` : `/api/media/tmdb/${preview.kind}/${preview.tmdb_id}`, own, (x) => setNotes(x.notes || ''), onChanged);
   const [busy, act] = useAct(setItem, onChanged);
 
-  const own = Boolean(id);
   const watched = useMemo(() => new Set((item?.watched || []).map(([a, b]) => `${a}:${b}`)), [item]);
 
-  const save = (body) => act(() => api.put(`/api/media/${item.id}`, body));
-  const mark = (body) => act(() => api.post(`/api/media/${item.id}/episodes`, body));
+  const save = (body) => act(() => texts.inTurn(() => api.put(`/api/media/${item.id}`, body)));
+  const mark = (body) => act(() => texts.inTurn(() => api.post(`/api/media/${item.id}/episodes`, body)));
   const add = async (status) => {
     const x = await act(() => api.post('/api/media', { kind: item.kind, tmdb_id: item.tmdb_id, status }), `„${item.title}“ hinzugefügt`);
     if (x) navigate(`/media/${x.id}`, { replace: true });
   };
   const remove = async () => {
     if (!window.confirm(`„${item.title}“ aus deiner Liste entfernen? Bewertung und Fortschritt gehen verloren.`)) return;
-    await act(() => api.del(`/api/media/${item.id}`), 'Entfernt');
-    onClose();
+    if (await act(() => texts.remove().then(() => true), 'Entfernt')) onClose();
   };
 
   if (err || !item) return <DetailPending err={err} errTitle="Titel" onClose={onClose} />;
@@ -387,7 +386,7 @@ function Detail({ id, preview, onClose, onChanged }) {
           <StatusField statuses={STATUS_FOR[item.kind]} statusMap={STATUS} item={item} busy={busy} save={save}>
             {item.kind === 'movie' && item.watched_at && <span className="faint mv-small">gesehen am {day(item.watched_at)}</span>}
           </StatusField>
-          <RatingNotes item={item} save={save} notes={notes} setNotes={setNotes} placeholder="Was dir gefallen hat, wo du schaust, Empfehlung von …" />
+          <RatingNotes item={item} save={save} texts={texts} notes={notes} onNotes={(v) => { setNotes(v); texts.change({ notes: v }); }} placeholder="Was dir gefallen hat, wo du schaust, Empfehlung von …" />
         </div>
       )}
 

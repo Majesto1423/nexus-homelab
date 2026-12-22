@@ -9,6 +9,7 @@ import {
   Plug, Banknote, Zap, Star, Compass, Clock, CloudRain, Sun, Snowflake, Thermometer, FileText, ShieldAlert, Sparkles, Frown, Annoyed, Meh, Smile, Laugh, BookOpen,
 } from 'lucide-react';
 import { api, uploadWithProgress } from '../api.js';
+import { useAutosave } from '../autosave.js';
 import { amountInput, money, parseAmount } from '../format.js';
 import { Bar, copyText, Field, Modal, PageSkeleton, toast } from '../components/ui.jsx';
 import { useTheme } from '../components/Layout.jsx';
@@ -1777,17 +1778,20 @@ function BookingsView({ trip, openBooking, air, onAir, onImport }) {
 
 // ---------- packing list ----------
 
-// price field that saves when it loses focus (not on every key)
-function PackPrice({ value, onSave }) {
-  const [v, setV] = useState(amountInput(value));
-  const save = () => {
-    const n = parseAmount(v);
-    if (Number.isNaN(n)) { toast('Ungültiger Betrag', true); return; }
-    if (n !== (value ?? null)) onSave(n);
+// Saves the price when you leave the field or the page, never half-typed: a booking in Finanzen follows it.
+function PackPrice({ item, onSaved }) {
+  const [v, setV] = useState(amountInput(item.price));
+  const { change, forget, flush } = useAutosave(`/api/travel/packing/${item.id}`, { name: `„${item.title}“`, delay: null, onSaved });
+  const invalid = Number.isNaN(parseAmount(v));
+  const type = (text) => {
+    setV(text);
+    const price = parseAmount(text);
+    if (Number.isNaN(price)) forget('price'); else change({ price });
   };
+  const leave = () => { if (invalid) toast('Ungültiger Betrag', true); else flush(); };
   return (
     <label className="tr-pack-price">
-      <input inputMode="decimal" value={v} placeholder="Preis" onChange={(e) => setV(e.target.value)} onBlur={save}
+      <input inputMode="decimal" value={v} placeholder="Preis" onChange={(e) => type(e.target.value)} onBlur={leave}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} aria-label="Preis in Euro" />
       <span>€</span>
     </label>
@@ -1916,8 +1920,9 @@ function PackingView({ trip, setTrip, reload }) {
   const sum = (rows) => rows.reduce((s, p) => s + (p.price || 0), 0);
   const unpriced = toBuy.filter((p) => p.price == null).length;
 
+  const show = (p) => setTrip((t) => ({ ...t, packing: t.packing.map((x) => (x.id === p.id ? { ...x, ...p } : x)) }));
   const update = (p, patch) => {
-    setTrip((t) => ({ ...t, packing: t.packing.map((x) => (x.id === p.id ? { ...x, ...patch } : x)) }));
+    show({ id: p.id, ...patch });
     api.put(`/api/travel/packing/${p.id}`, patch).catch((e) => { toast(e.message, true); reload(); });
   };
 
@@ -2034,7 +2039,7 @@ function PackingView({ trip, setTrip, reload }) {
                           <button key={k} type="button" role="radio" aria-checked={(p.buy || 0) === k} className={(p.buy || 0) === k ? 'on' : ''} onClick={() => update(p, { buy: k })}>{label}</button>
                         ))}
                       </div>
-                      {p.buy > 0 && <PackPrice key={p.id} value={p.price} onSave={(price) => update(p, { price })} />}
+                      {p.buy > 0 && <PackPrice key={p.id} item={p} onSaved={show} />}
                     </div>
                   )}
                 </div>

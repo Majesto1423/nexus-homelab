@@ -105,6 +105,7 @@ window.addEventListener('beforeunload', (e) => {
 
 /**
  * state: saved, dirty, saving or error. name appears in messages („Titel“), onSaved gets the answer and what was typed.
+ * delay: null for values that must not be saved half-typed; they go out with flush() or when the window closes.
  */
 export function useAutosave(url, { name, delay = 1200, onSaved }) {
   const [state, setState] = useState('saved');
@@ -126,7 +127,19 @@ export function useAutosave(url, { name, delay = 1200, onSaved }) {
 
   const later = (wait) => {
     clearTimeout(box.timer);
-    box.timer = setTimeout(() => flush(box), wait);
+    if (wait != null) box.timer = setTimeout(() => flush(box), wait);
+  };
+  // an entry plus what is typed but not saved yet, also what was left over when its window was closed
+  const resume = (entry) => {
+    const key = `${box.user} ${url}`;
+    const kept = left.get(key);
+    if (kept && box.open) {
+      left.delete(key);
+      box.pending = { ...kept.changes, ...box.pending };
+      setState('dirty');
+      later(0);
+    }
+    return { ...entry, ...box.pending };
   };
 
   return {
@@ -136,20 +149,19 @@ export function useAutosave(url, { name, delay = 1200, onSaved }) {
       setState('dirty');
       later(wait);
     },
+    // a value that can't be saved the way it is typed right now (an emptied title), the last saved one stays
+    forget: (field) => {
+      const { [field]: _, ...rest } = box.pending;
+      box.pending = rest;
+      if (some(rest)) return;
+      clearTimeout(box.timer);
+      setState((s) => (s === 'saving' ? s : 'saved'));
+    },
     flush: () => flush(box),
-    // the entry as the server has it, plus what is typed but not saved yet
-    load: () => inTurn(url, async () => {
-      const entry = await api.get(url);
-      const key = `${box.user} ${url}`;
-      const kept = left.get(key);
-      if (kept && box.open) {
-        left.delete(key);
-        box.pending = { ...kept.changes, ...box.pending };
-        setState('dirty');
-        later(0);
-      }
-      return { ...entry, ...box.pending };
-    }),
+    load: () => inTurn(url, async () => resume(await api.get(url))),
+    resume,
+    // another request about the same entry: waits for running saves, so the answers arrive in order too
+    inTurn: (job) => inTurn(url, job),
     // nothing may be saved after deleting, or the entry would come back; if deleting fails, the text is still there
     remove: () => {
       clearTimeout(box.timer);

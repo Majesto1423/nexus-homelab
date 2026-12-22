@@ -858,8 +858,7 @@ export default function Editor({ id }) {
       <div className="dr-top">
         <Link to="/draw" className="btn icon ghost" title="Zur Übersicht" onClick={() => save()}><ArrowLeft size={18} /></Link>
         <input className="dr-title" value={title} aria-label="Titel"
-          onChange={(e) => { setTitle(e.target.value); titleRef.current = e.target.value; }}
-          onBlur={() => { if (titleRef.current.trim() && titleRef.current !== meta.title) { meta.title = titleRef.current; eng.changed(false); } }}
+          onChange={(e) => { setTitle(e.target.value); titleRef.current = e.target.value; eng.changed(false); }}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
         <span className={`dr-save ${saveState}`}>
           {saveState === 'saving' ? <><Loader2 size={13} className="spin" /> Speichert</> : saveState === 'pending' ? 'Ungespeichert' : saveState === 'error' ? 'Nicht gespeichert' : <><Check size={13} /> Gespeichert</>}

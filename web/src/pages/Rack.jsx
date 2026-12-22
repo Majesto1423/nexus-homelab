@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { api, downloadBlob } from '../api.js';
 import { canEdit } from '../access.js';
+import { useAutosave } from '../autosave.js';
 import { Field, Modal, PageSkeleton, toast, usePoll } from '../components/ui.jsx';
 import { RelatedList, useRelated } from '../components/Related.jsx';
 import { MODELS, MODEL_GROUPS, CABLE_COLORS, DEFAULT_PORTS, LEGACY_COLORS, portGroups, portList, isLight } from '../rackModels.js';
@@ -541,6 +542,16 @@ const RACK_FIELDS = [
   { key: 'notes', label: 'Notizen', type: 'textarea', full: true },
 ];
 
+// saves itself while typing
+function CableLabel({ cable, onSaved }) {
+  const [label, setLabel] = useState(cable.label || '');
+  const { change, flush } = useAutosave(`/api/rack-cables/${cable.id}`, { name: label ? `Das Kabel „${label}“` : 'Das Kabel', onSaved });
+  return (
+    <input value={label} placeholder="z. B. Uplink, VLAN 20, 2 m" onBlur={flush} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
+      onChange={(e) => { setLabel(e.target.value); change({ label: e.target.value }); }} />
+  );
+}
+
 export default function Rack() {
   const [racks, setRacks] = useState(null);
   const [rackId, setRackId] = useState(() => { try { return Number(localStorage.getItem('hl-rack')) || null; } catch { return null; } });
@@ -744,8 +755,9 @@ export default function Rack() {
     }
   };
 
+  const showCable = (cable) => setRacks((rs) => rs.map((r) => ({ ...r, cables: r.cables.map((c) => (c.id === cable.id ? { ...c, ...cable } : c)) })));
   const updateCable = async (cable, patch) => {
-    setRacks((rs) => rs.map((r) => (r.id !== rack.id ? r : { ...r, cables: r.cables.map((c) => (c.id === cable.id ? { ...c, ...patch } : c)) })));
+    showCable({ id: cable.id, ...patch });
     try { await api.put(`/api/rack-cables/${cable.id}`, patch); } catch (e) { toast(e.message, true); load(); }
   };
 
@@ -930,9 +942,7 @@ export default function Rack() {
             </div>
             <label className="field">
               <span>Beschriftung</span>
-              <input key={selectedCable.id} defaultValue={selectedCable.label || ''} placeholder="z. B. Uplink, VLAN 20, 2 m"
-                onBlur={(e) => e.target.value !== (selectedCable.label || '') && updateCable(selectedCable, { label: e.target.value })}
-                onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+              <CableLabel key={selectedCable.id} cable={selectedCable} onSaved={showCable} />
             </label>
             <div className="field">
               <span className="hint">Farbe</span>

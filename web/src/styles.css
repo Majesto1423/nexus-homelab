@@ -791,6 +791,10 @@ label.check { display: flex; align-items: center; gap: 8px; font-weight: 500; co
 .load-error .btn-group { justify-content: center; margin-top: 12px; }
 /* still shows what was chosen before while the new choice loads (useLoad); only noticeable when that takes a while */
 .stale { opacity: .45; pointer-events: none; transition: opacity .15s ease .2s; }
+/* beside fields that save themselves while typing */
+.save-state { font-weight: 400; color: var(--text-3); }
+.save-state.error { color: var(--err); }
+.mv-label .save-state { display: block; }
 
 /* ---------- Tables ---------- */
 .table-wrap { overflow-x: auto; }

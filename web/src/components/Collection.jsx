@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Check, ChevronDown, ChevronRight, EyeOff, Plus, Search, Sparkles, X } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, toast } from './ui.jsx';
+import { useAutosave } from '../autosave.js';
+import { Modal, SaveState, toast } from './ui.jsx';
 import RatingPicker from './RatingPicker.jsx';
 import { Unfold } from '../motion.jsx';
 
@@ -226,18 +227,20 @@ export function Suggestions({
 
 /* ---------- detail ---------- */
 
-// loads one entry (own id or online preview); `onLoad` fills the form fields
-export function useItem(url, onLoad) {
+// One entry: an own one, whose `texts` save themselves while you type, or an online preview. `fill` gets the loaded entry
+// for the form fields.
+export function useItem(url, own, fill, onChanged) {
   const [item, setItem] = useState(null);
   const [err, setErr] = useState('');
+  const texts = useAutosave(own ? url : null, { name: `„${item?.title}“`, onSaved: (x) => { setItem(x); onChanged?.(); } });
   useEffect(() => {
     let alive = true;
     setItem(null);
     setErr('');
-    api.get(url).then((x) => { if (alive) { setItem(x); onLoad?.(x); } }).catch((e) => alive && setErr(e.message));
+    (own ? texts.load() : api.get(url)).then((x) => { if (alive) { setItem(x); fill(x); } }).catch((e) => alive && setErr(e.message));
     return () => { alive = false; };
   }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
-  return [item, setItem, err];
+  return { item, setItem, err, texts };
 }
 
 // runs an API call with busy flag and toast; an answer with an id replaces the item
@@ -279,7 +282,7 @@ export function StatusField({ statuses, statusMap, item, busy, save, children })
 }
 
 // rating and notes, the last two fields of every own entry
-export function RatingNotes({ item, save, notes, setNotes, placeholder }) {
+export function RatingNotes({ item, save, notes, onNotes, texts, placeholder }) {
   return (
     <>
       <div className="mv-field">
@@ -287,9 +290,8 @@ export function RatingNotes({ item, save, notes, setNotes, placeholder }) {
         <RatingPicker value={item.my_rating} onChange={(v) => save({ my_rating: v })} />
       </div>
       <label className="mv-field">
-        <span className="mv-label">Notizen</span>
-        <textarea value={notes} placeholder={placeholder} onChange={(e) => setNotes(e.target.value)}
-          onBlur={() => notes !== (item.notes || '') && save({ notes })} rows={2} />
+        <span className="mv-label">Notizen <SaveState state={texts.state} /></span>
+        <textarea value={notes} placeholder={placeholder} onChange={(e) => onNotes(e.target.value)} onBlur={texts.flush} rows={2} />
       </label>
     </>
   );
