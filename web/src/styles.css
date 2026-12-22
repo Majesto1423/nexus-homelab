@@ -640,10 +640,12 @@ img { max-width: 100%; }
 [hidden] { display: none !important; }
 
 /* ---------- Layout ---------- */
+/* 100dvh, not 100vh, for everything that has to fit the screen: on phones 100vh is the height without the browser's
+   address bar, and whatever sits at the bottom (sign out, the buttons of a dialog) would lie underneath it */
 .app { display: flex; min-height: 100%; }
 .sidebar {
   width: 232px; flex-shrink: 0; background: var(--sidebar); color: var(--sidebar-text); box-shadow: var(--sidebar-edge, none);
-  display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; z-index: 30;
+  display: flex; flex-direction: column; position: sticky; top: 0; height: 100dvh; z-index: 30;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 18px 18px 14px; color: var(--sidebar-strong); font-weight: 600; font-size: calc(16px * var(--fs, 1)); }
 .brand-logo { width: 30px; height: 30px; border-radius: calc(8px * var(--round)); background: var(--accent); display: grid; place-items: center; color: var(--accent-text); }
@@ -689,7 +691,9 @@ img { max-width: 100%; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .topbar { display: none; }
 .content { padding: 24px 28px 48px; max-width: 1500px; width: 100%; margin: 0 auto; }
-.content.full { max-width: none; padding: 0; height: 100vh; display: flex; flex-direction: column; }
+/* exactly one screen, together with the bar on top that phones have */
+.main:has(> .content.full) { height: 100dvh; }
+.content.full { flex: 1; min-height: 0; max-width: none; padding: 0; display: flex; flex-direction: column; }
 
 .page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
 .page-head h1 { font-size: calc(22px * var(--fs, 1)); font-weight: 600; }
@@ -704,7 +708,6 @@ img { max-width: 100%; }
     border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20;
   }
   .content { padding: 16px 16px 40px; }
-  .content.full { height: calc(100vh - 53px); }
   .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 49; }
 }
 
@@ -820,7 +823,7 @@ table.table { width: 100%; border-collapse: collapse; }
 /* ---------- Modal ---------- */
 /* never wider than the screen, however long a word or a title inside is */
 .modal-bg { position: fixed; inset: 0; background: rgba(5, 10, 20, .55); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: 100; padding: 16px; }
-.modal { min-width: 0; background: var(--surface); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow-lg); width: 100%; max-width: 620px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; border: 1px solid var(--border); }
+.modal { min-width: 0; background: var(--surface); border-radius: calc(14px * var(--round)); box-shadow: var(--shadow-lg); width: 100%; max-width: 620px; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; border: 1px solid var(--border); }
 [role='dialog']:focus { outline: none; }
 .modal.wide { max-width: 860px; }
 .modal-head { display: flex; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--border); }
@@ -1456,7 +1459,7 @@ button.doc-folder:hover { color: var(--text-2); }
 .ph-more { display: grid; place-items: center; min-height: 60px; }
 
 .lightbox { position: fixed; inset: 0; z-index: 200; background: rgba(4, 7, 12, .94); display: grid; place-items: center; padding: 64px 16px 24px; }
-.lb-img { max-width: 100%; max-height: calc(100vh - 100px); object-fit: contain; border-radius: calc(4px * var(--round)); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+.lb-img { max-width: 100%; max-height: calc(100dvh - 100px); object-fit: contain; border-radius: calc(4px * var(--round)); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
 .lb-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: 12px 16px; color: #fff; }
 .lb-top .spacer { flex: 1; }
 .lb-info { display: flex; flex-direction: column; font-size: calc(13px * var(--fs, 1)); line-height: 1.4; min-width: 0; }
@@ -1653,7 +1656,7 @@ div.field > span:first-child { font-size: calc(13px * var(--fs, 1)); font-weight
 .dash-edit-label { font-weight: 600; font-size: calc(13px * var(--fs, 1)); }
 .dash-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 16px; margin-bottom: 16px; color: var(--text-3); }
 .dash-empty > div { color: var(--text-2); }
-.modal.modal-picker { max-width: 1080px; height: min(720px, calc(100vh - 32px)); }
+.modal.modal-picker { max-width: 1080px; height: min(720px, calc(100dvh - 32px)); }
 .modal-picker .modal-body { padding: 0; overflow: hidden; flex: 1; display: flex; }
 .card-picker { display: grid; grid-template-columns: 300px minmax(0, 1fr); flex: 1; min-height: 0; }
 .card-picker-list { display: flex; flex-direction: column; gap: 6px; padding: 14px; overflow-y: auto; border-right: 1px solid var(--border); }
@@ -1673,7 +1676,7 @@ div.field > span:first-child { font-size: calc(13px * var(--fs, 1)); font-weight
 .card-preview-inner { transform-origin: top left; pointer-events: none; user-select: none; }
 .card-preview-inner > .card { box-shadow: var(--shadow-lg); }
 @media (max-width: 760px) {
-  .modal.modal-picker { height: calc(100vh - 32px); }
+  .modal.modal-picker { height: calc(100dvh - 32px); }
   .card-picker { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .card-picker-preview { order: -1; max-height: 48vh; border-bottom: 1px solid var(--border); padding: 14px; }
   .card-picker-list { border-right: 0; }
