@@ -64,7 +64,8 @@ export async function startServer({ dataDir = tempDir(), env = {} } = {}) {
     async stop({ keepData = false } = {}) {
       if (child.exitCode === null && child.signalCode === null) {
         child.kill('SIGTERM');
-        await Promise.race([exited, sleep(15000)]);
+        // unref: once the server is gone, the rest of the 15 s must not keep the test file running
+        await Promise.race([exited, new Promise((r) => { setTimeout(r, 15000).unref(); })]);
         if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
         await exited;
       }
