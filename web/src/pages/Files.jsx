@@ -253,6 +253,7 @@ export default function Files() {
   const usedDisk = disk ? disk.total - disk.free : 0;
   const previewIndex = previewList.findIndex((e) => e.name === preview);
 
+  const about = (e) => (e.shared ? 'für alle sichtbar' : `${e.dir ? 'Ordner' : bytes(e.size)} · ${relative(e.mtime)}`);
   const actions = (e) => !e.shared && (
     <div className="btn-group file-actions" onClick={(ev) => ev.stopPropagation()}>
       {!e.dir && previewable(e) && <button className="btn sm icon opt" title="Vorschau" onClick={() => setPreview(e.name)}><Eye size={14} /></button>}
@@ -405,7 +406,7 @@ export default function Files() {
                     {isImg ? <img src={rawUrl(e.name)} alt="" loading="lazy" /> : <FileIcon entry={e} size={40} />}
                   </div>
                   <div className="files-tile-name">{e.name}</div>
-                  <div className="files-tile-meta">{e.shared ? 'für alle sichtbar' : `${e.dir ? 'Ordner' : bytes(e.size)} · ${relative(e.mtime)}`}</div>
+                  <div className="files-tile-meta">{about(e)}</div>
                   {actions(e)}
                 </div>
               );
@@ -431,8 +432,10 @@ export default function Files() {
                     <td>
                       <span className="row" style={{ gap: 10 }}>
                         <FileIcon entry={e} />
-                        <span className="files-name" style={{ fontWeight: e.dir ? 600 : 450 }}>{e.name}</span>
-                        {e.shared && <span className="faint">für alle sichtbar</span>}
+                        <span className="files-label">
+                          <span className="files-name" style={{ fontWeight: e.dir ? 600 : 450 }}>{e.name}</span>
+                          <span className={e.shared ? 'faint' : 'faint files-meta'}>{about(e)}</span>
+                        </span>
                       </span>
                     </td>
                     <td className="num mono faint">{e.dir ? '' : bytes(e.size)}</td>

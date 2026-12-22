@@ -1913,7 +1913,9 @@ a.dash-row:hover { background: var(--surface-2); }
 .files-empty strong { font-size: calc(15px * var(--fs, 1)); color: var(--text); }
 .file-ic { flex-shrink: 0; }
 .file-ic.dir { color: var(--accent); fill: color-mix(in srgb, var(--accent) 18%, transparent); }
+.files-label { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .files-name { overflow-wrap: anywhere; min-width: 0; }
+.files-meta { display: none; }
 .files-table tr.selected td { background: var(--accent-soft); }
 .file-actions { justify-content: flex-end; flex-wrap: nowrap; }
 @media (hover: hover) {
@@ -1931,7 +1933,7 @@ a.dash-row:hover { background: var(--surface-2); }
 .files-check { position: absolute; top: 12px; left: 12px; z-index: 1; opacity: 0; }
 .files-tile .file-actions { position: absolute; top: 12px; right: 12px; opacity: 0; transition: opacity .12s; }
 .files-tile:hover .files-check, .files-tile.selected .files-check, .files-grid:has(.selected) .files-check, .files-tile:hover .file-actions { opacity: 1; }
-@media (hover: none) { .files-check { opacity: 1; } }
+@media (hover: none) { .files-check, .files-tile .file-actions { opacity: 1; } }
 .files-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--border); font-size: calc(12.5px * var(--fs, 1)); color: var(--text-2); }
 .file-preview { display: grid; place-items: center; min-height: 200px; }
 .file-preview.text { place-items: stretch; min-height: 0; }
@@ -1943,8 +1945,10 @@ a.dash-row:hover { background: var(--surface-2); }
   .files-upload:not(.failed) { grid-template-columns: auto minmax(0, 1fr) 80px; }
   .files-upload .mono { display: none; }
   .files-search { flex: 1 1 100%; order: 3; }
-  .files-table th:nth-child(4), .files-table td:nth-child(4), .file-actions .opt { display: none; }
-  .files-table td:nth-child(2) { min-width: 150px; }
+  .files-table :is(th, td):is(:nth-child(3), :nth-child(4)), .file-actions .opt { display: none; }
+  /* size and date stand below the name instead */
+  .files-label { flex-direction: column; gap: 0; }
+  .files-label > .faint { display: block; font-size: calc(12.5px * var(--fs, 1)); }
 }
 
 /* ---------- Security ---------- */
