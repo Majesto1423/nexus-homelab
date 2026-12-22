@@ -1934,6 +1934,9 @@ a.dash-row:hover { background: var(--surface-2); }
 .files-tile { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 10px; border: 1px solid var(--border); border-radius: calc(10px * var(--round)); background: var(--surface); cursor: pointer; min-width: 0; transition: border-color .12s; }
 .files-tile:hover, .files-tile:focus-visible { border-color: var(--accent); outline: none; }
 .files-tile.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* Picture boxes whose height comes from aspect-ratio need an explicit cell: Safari puts the
+   placeholder at the top otherwise, and upright pictures are cut off at the bottom in every browser */
+.files-thumb, .inv-media, .lt-thumb, .lt-page-img, .wl-img, .fd-img.ph, .jw-day span { grid-template: 100% / 100%; }
 .files-thumb { aspect-ratio: 4 / 3; border-radius: calc(7px * var(--round)); background: var(--surface-2); display: grid; place-items: center; overflow: hidden; margin-bottom: 4px; }
 .files-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .files-tile-name { font-size: calc(13px * var(--fs, 1)); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2306,7 +2309,7 @@ a.set-tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px;
 .mv-hero { position: relative; display: flex; gap: 20px; padding: 20px; isolation: isolate; overflow: hidden; }
 .mv-hero::before { content: ''; position: absolute; inset: 0; z-index: -2; background: var(--mv-bg, none) center 25% / cover no-repeat; opacity: .35; filter: blur(2px) saturate(1.1); transform: scale(1.04); }
 .mv-hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 40%, transparent) 0%, var(--surface) 100%); }
-.mv-hero-poster { width: 150px; flex-shrink: 0; aspect-ratio: 2 / 3; border-radius: var(--radius); overflow: hidden; background: var(--surface-3); box-shadow: var(--shadow-lg); }
+.mv-hero-poster { width: 150px; flex-shrink: 0; align-self: flex-start; aspect-ratio: 2 / 3; border-radius: var(--radius); overflow: hidden; background: var(--surface-3); box-shadow: var(--shadow-lg); }
 .mv-hero-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .mv-hero-text { display: flex; flex-direction: column; gap: 8px; justify-content: flex-end; min-width: 0; }
 .mv-orig { font-size: calc(13px * var(--fs, 1)); color: var(--text-2); font-style: italic; }
