@@ -1,5 +1,6 @@
 import { lazy, useCallback, useEffect, useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes } from 'react-router-dom';
+import { MapPinOff } from 'lucide-react';
 import { api } from './api.js';
 import { setUser } from './access.js';
 import Layout from './components/Layout.jsx';
@@ -72,6 +73,17 @@ export default function App() {
   );
 }
 
+function NotFound() {
+  return (
+    <div className="card empty">
+      <MapPinOff size={28} />
+      <div>Diese Seite gibt es nicht.</div>
+      <div className="faint" style={{ marginTop: 6 }}>Vielleicht ist die Adresse vertippt oder der Link veraltet.</div>
+      <Link className="btn sm" style={{ marginTop: 12 }} to="/">Zum Dashboard</Link>
+    </div>
+  );
+}
+
 function Pages({ user, onLogout }) {
   return (
     <Routes>
@@ -117,7 +129,7 @@ function Pages({ user, onLogout }) {
         <Route path="planner/:tab" element={<Planner />} />
         <Route path="settings" element={<Settings />} />
         <Route path="settings/:section" element={<Settings />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   );

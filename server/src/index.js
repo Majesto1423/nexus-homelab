@@ -143,6 +143,8 @@ if (fs.existsSync(publicDir)) {
   // use() and not get('*'): that one would refuse an address with a broken % sequence before the app can show its page
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    // no page has a dot in the first part of its address: /.env, /robots.txt and /wp-login.php are none
+    if (/^\/[^/]*\./.test(req.path)) return res.status(404).type('text').send('Nicht gefunden');
     res.sendFile(indexFile, { headers: { 'Cache-Control': 'no-cache', 'Content-Security-Policy': csp(req.headers.host) } });
   });
 }
