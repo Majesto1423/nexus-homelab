@@ -11,20 +11,22 @@ export function useDialogExit(ref, panel) {
   });
 }
 
+// Without `onClose` it can only be closed by its own buttons: no ✕, no Escape, no click beside it.
 export function Modal({ title, onClose, children, footer, wide, className = '' }) {
   const ref = useRef(null);
   useDialogExit(ref, '.modal');
   useEffect(() => {
+    if (!onClose) return undefined;
     const onKey = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div ref={ref} className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={ref} className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div className={`modal ${wide ? 'wide' : ''} ${className}`} role="dialog" aria-modal="true">
         <div className="modal-head">
           <h2>{title}</h2>
-          <button className="btn icon ghost" onClick={onClose} aria-label="Schließen"><X size={18} /></button>
+          {onClose && <button className="btn icon ghost" onClick={onClose} aria-label="Schließen"><X size={18} /></button>}
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}

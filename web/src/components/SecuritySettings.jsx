@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ShieldCheck, MonitorSmartphone, Copy, Download, LogOut, CheckCircle2, XCircle } from 'lucide-react';
 import { api, downloadBlob } from '../api.js';
-import { Field, Modal, Skeleton, toast, useLoad } from './ui.jsx';
+import { copyText, Field, Modal, Skeleton, toast, useLoad } from './ui.jsx';
 import { dateTime, relative } from '../format.js';
 
 const REASON = { password: 'falsches Passwort', '2fa': 'falscher Code', setup: 'Konto angelegt' };
@@ -22,7 +22,7 @@ function RecoveryCodes({ codes }) {
       </div>
       <div className="recovery-codes mono">{codes.map((c) => <span key={c}>{c}</span>)}</div>
       <div className="row">
-        <button className="btn" onClick={() => navigator.clipboard?.writeText(text).then(() => toast('Codes kopiert'), () => toast('Kopieren nicht möglich', true))}>
+        <button className="btn" onClick={() => copyText(text, 'Codes kopiert')}>
           <Copy size={14} /> Kopieren
         </button>
         <button className="btn" onClick={() => downloadBlob(new Blob([`Nexus – Wiederherstellungscodes\n${new Date().toLocaleString('de-DE')}\n\n${text}\n`], { type: 'text/plain' }), 'nexus-wiederherstellungscodes.txt')}>
@@ -72,8 +72,8 @@ export function TwoFactorSection({ Section }) {
 
       {step && (
         <Modal title={step.kind === 'disable' ? 'Zwei-Faktor-Anmeldung ausschalten' : step.kind === 'regenerate' ? 'Neue Wiederherstellungscodes' : 'Zwei-Faktor-Anmeldung einrichten'}
-          onClose={close}
-          footer={step.kind === 'codes' ? <><div className="spacer" /><button className="btn primary" onClick={close}>Fertig, Codes gesichert</button></> : (
+          onClose={step.kind === 'codes' ? null : close}
+          footer={step.kind === 'codes' ? <><div className="spacer" /><button className="btn primary" onClick={close}>Ich habe die Codes gesichert</button></> : (
             <>
               <div className="spacer" />
               <button className="btn" onClick={close}>Abbrechen</button>

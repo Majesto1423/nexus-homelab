@@ -11,7 +11,7 @@ import {
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { canEdit } from '../access.js';
-import { LoadError, Modal, Skeleton, toast, usePolled } from './ui.jsx';
+import { copyText, LoadError, Modal, Skeleton, toast, usePolled } from './ui.jsx';
 import { PingTool } from './NetDevices.jsx';
 import { bits } from './NetMonitor.jsx';
 import { bytes, date, money, pct, pctText, relative } from '../format.js';
@@ -630,10 +630,6 @@ export function InternetWidget() {
     try { setN(await api.get('/api/widgets/internet?refresh=1')); } catch (e) { toast(e.message, true); } finally { setBusy(false); }
   };
 
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(n.ip); toast('IP-Adresse kopiert'); } catch { toast('Kopieren nicht möglich', true); }
-  };
-
   return (
     <div className="card">
       <CardHead icon={Globe} title="Internet">
@@ -654,7 +650,7 @@ export function InternetWidget() {
             <span className="upd-label">Öffentliche IP</span>
             <div className="row" style={{ gap: 6 }}>
               <strong className="mono">{n.ip || '–'}</strong>
-              {n.ip && window.isSecureContext && <button className="btn sm icon ghost" onClick={copy} aria-label="Kopieren"><Copy size={13} /></button>}
+              {n.ip && <button className="btn sm icon ghost" onClick={() => copyText(n.ip, 'IP-Adresse kopiert')} aria-label="IP-Adresse kopieren"><Copy size={13} /></button>}
             </div>
             {n.since && <small className="faint">seit {relative(n.since)}{n.previous ? ` · vorher ${n.previous}` : ''}</small>}
           </div>
