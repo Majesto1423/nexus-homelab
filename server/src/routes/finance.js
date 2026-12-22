@@ -3,7 +3,7 @@ import { db, getSetting, setSetting, ALERT_DEFAULTS, personalAlert, personalSche
 import { mayWrite } from '../access.js';
 import { sendNtfy } from '../ntfy.js';
 import { sendMail } from '../mailer.js';
-import { HttpError, DATE_RE, isoDay, text } from '../util.js';
+import { HttpError, DATE_RE, isoDay, optAmount, text } from '../util.js';
 import { moduleJob } from '../modules.js';
 
 // Finanzen: a plain expense book. Every row is money spent, with a category; no accounts, no income.
@@ -52,9 +52,9 @@ export const financeRouter = express.Router();
 export const round = (n) => Math.round(n * 100) / 100;
 
 function amountOf(v) {
-  const n = typeof v === 'string' ? Number(v.replace(',', '.')) : Number(v);
-  if (!Number.isFinite(n) || n <= 0) throw new HttpError(400, 'Bitte einen Betrag größer als 0 angeben');
-  return round(n);
+  const n = optAmount(v);
+  if (!n) throw new HttpError(400, 'Bitte einen Betrag größer als 0 angeben');
+  return n;
 }
 
 function dateOf(v) {

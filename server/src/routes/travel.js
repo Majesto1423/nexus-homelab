@@ -4,7 +4,7 @@ import express from 'express';
 import multer from 'multer';
 import { addColumn, db, filesRoot, getSetting, keepUser, personalAlert, personalSchema, setSetting, userDir, ALERT_DEFAULTS } from '../db.js';
 import { can } from '../access.js';
-import { HttpError, ah, isDate, isoDay, ownKey, text, optDate } from '../util.js';
+import { HttpError, ah, isDate, isoDay, optAmount, ownKey, text, optDate } from '../util.js';
 import { decodeEntities, stripTags } from '../html.js';
 import { sendNtfy } from '../ntfy.js';
 import { sendMail } from '../mailer.js';
@@ -158,12 +158,6 @@ const BOOKING_KINDS = ['stay', 'flight', 'train', 'bus', 'car', 'ferry', 'other'
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const round = (n) => Math.round(n * 100) / 100;
 const optTime = (v) => (TIME_RE.test(String(v || '')) ? v : null);
-const optMoney = (v) => {
-  if (v === '' || v == null) return null;
-  const n = typeof v === 'string' ? Number(v.replace(',', '.')) : Number(v);
-  if (!Number.isFinite(n) || n < 0) throw new HttpError(400, 'Ungültiger Betrag');
-  return round(n);
-};
 const coord = (v, max) => {
   if (v === '' || v == null) return null;
   const n = Number(v);
@@ -197,7 +191,7 @@ function tripValues(body) {
     start_date: body.start_date,
     end_date: body.end_date,
     color: /^#[0-9a-f]{6}$/i.test(body.color || '') ? body.color : null,
-    budget: optMoney(body.budget),
+    budget: optAmount(body.budget, 'Budget'),
     notes: text(body.notes, 5000),
     lat: coord(body.lat, 90),
     lng: coord(body.lng, 180),
@@ -281,7 +275,7 @@ function itemValues(body, trip) {
     address: text(body.address, 300),
     lat: coord(body.lat, 90),
     lng: coord(body.lng, 180),
-    cost: optMoney(body.cost),
+    cost: optAmount(body.cost, 'Betrag'),
     url: optUrl(body.url),
     notes: text(body.notes, 5000),
     done: body.done ? 1 : 0,
@@ -353,7 +347,7 @@ function bookingValues(body) {
     lat: coord(body.lat, 90),
     lng: coord(body.lng, 180),
     booking_ref: text(body.booking_ref, 120),
-    cost: optMoney(body.cost),
+    cost: optAmount(body.cost, 'Betrag'),
     paid: body.paid ? 1 : 0,
     url: optUrl(body.url),
     notes: text(body.notes, 5000),
@@ -504,7 +498,7 @@ travelRouter.put('/travel/packing/:id', (req, res) => {
     req.body?.category !== undefined ? text(req.body.category, 60) : old.category,
     checked,
     buy,
-    req.body?.price !== undefined ? optMoney(req.body.price) : old.price,
+    req.body?.price !== undefined ? optAmount(req.body.price, 'Preis') : old.price,
     id,
   );
   // a purchase that was moved into Finanzen follows its price, and leaves Finanzen when it is no longer "gekauft"
@@ -926,7 +920,7 @@ async function expenseValues(body, trip) {
   const title = text(body?.title, 120);
   if (!title) throw new HttpError(400, 'Wofür war die Ausgabe?');
   const date = optDate(body.date, 'Datum') || isoDay(new Date());
-  const amount = optMoney(body.amount);
+  const amount = optAmount(body.amount, 'Betrag', 1e10); // some currencies need many digits
   if (!amount) throw new HttpError(400, 'Bitte einen Betrag angeben');
   const currency = /^[A-Z]{3}$/.test(String(body.currency || '').toUpperCase()) ? String(body.currency).toUpperCase() : 'EUR';
   let rate = 1;
@@ -942,7 +936,7 @@ async function expenseValues(body, trip) {
     amount,
     currency,
     rate: Math.round(rate * 1e6) / 1e6,
-    eur: round(amount * rate),
+    eur: optAmount(amount * rate, 'Betrag in Euro'),
   };
 }
 

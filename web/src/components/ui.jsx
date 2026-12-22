@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
+import { amountInput } from '../format.js';
 import { EASE_IN, useExit } from '../motion.jsx';
 
 // dialogs and the command palette fade and shrink a little when they close
@@ -70,6 +71,9 @@ export function Field({ field, value, onChange }) {
         })}
       </select>
     );
+  } else if (type === 'money') {
+    // text, so "1.299,50" arrives as typed; the server reads it (optAmount)
+    input = <input inputMode="decimal" value={amountInput(value)} placeholder={placeholder} required={required} onChange={(e) => set(e.target.value)} />;
   } else {
     input = (
       <input

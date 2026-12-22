@@ -8,7 +8,7 @@ import { api, downloadBlob } from '../api.js';
 import { canEdit } from '../access.js';
 import Editor from '../components/Editor.jsx';
 import { Modal, toast } from '../components/ui.jsx';
-import { money, relative } from '../format.js';
+import { money, parseAmount, relative } from '../format.js';
 import { moduleOn } from '../modules.js';
 import { addDays, isoOf, monthStart, pad, parseIso, todayIso, weekStart } from '../planner.js';
 
@@ -339,7 +339,6 @@ const MEAL_LONG = { breakfast: 'Frühstück', lunch: 'Mittagessen', dinner: 'Abe
 const SOURCES = [['home', 'Zuhause'], ['out', 'Restaurant'], ['takeaway', 'Unterwegs'], ['delivery', 'Lieferdienst'], ['canteen', 'Kantine']];
 const SOURCE = Object.fromEntries(SOURCES);
 const categoryFor = (source) => (source === 'home' ? 'Lebensmittel' : 'Restaurant & Café');
-const parseCost = (s) => { const n = Number(String(s || '').replace(/\s|€/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; };
 const costInput = (v) => (v == null ? '' : Number(v).toFixed(2).replace('.', ','));
 const pref = {
   get: (k) => { try { return localStorage.getItem(`jr-${k}`); } catch { return null; } },
@@ -363,7 +362,7 @@ function MealForm({ date, meal, meals, onDone, onCancel }) {
   }));
   const [busy, setBusy] = useState(false);
   const set = (patch) => setV((x) => ({ ...x, ...patch }));
-  const cost = parseCost(v.cost);
+  const cost = parseAmount(v.cost) || null;
   const canBook = cost != null && moduleOn('finance');
 
   const save = async (e) => {

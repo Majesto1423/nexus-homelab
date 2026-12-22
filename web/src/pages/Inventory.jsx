@@ -42,7 +42,7 @@ function itemFields(board, boards, values) {
     serial: { key: 'serial', label: 'Seriennummer' },
     location: { key: 'location', label: 'Standort' },
     purchase_date: { key: 'purchase_date', label: 'Kaufdatum', type: 'date' },
-    price: { key: 'price', label: 'Preis (€)', type: 'number', step: '0.01' },
+    price: { key: 'price', label: 'Preis (€)', type: 'money' },
     vendor: { key: 'vendor', label: 'Händler', placeholder: 'Amazon, eBay, …' },
     warranty_until: { key: 'warranty_until', label: 'Garantie bis', type: 'date' },
     notes: { key: 'notes', label: 'Notizen', type: 'textarea', full: true },

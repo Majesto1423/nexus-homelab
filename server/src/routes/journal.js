@@ -1,6 +1,6 @@
 import express from 'express';
 import { db, personalSchema } from '../db.js';
-import { HttpError, ah, isDate, ownKey } from '../util.js';
+import { HttpError, ah, isDate, optAmount, ownKey } from '../util.js';
 import { decodeEntities, stripTags } from '../html.js';
 import { bookExpense } from './finance.js';
 
@@ -47,12 +47,7 @@ const MEALS = { breakfast: 'Frühstück', lunch: 'Mittagessen', dinner: 'Abendes
 const SOURCES = { home: 'Zuhause', out: 'Restaurant', takeaway: 'Unterwegs', delivery: 'Lieferdienst', canteen: 'Kantine' };
 const categoryFor = (source) => (source === 'home' ? 'Lebensmittel' : 'Restaurant & Café');
 const round2 = (n) => Math.round(n * 100) / 100;
-const optCost = (v) => {
-  if (v === '' || v == null) return null;
-  const n = typeof v === 'string' ? Number(v.replace(',', '.')) : Number(v);
-  if (!Number.isFinite(n) || n < 0 || n > 100000) throw new HttpError(400, 'Ungültiger Betrag');
-  return n === 0 ? null : round2(n);
-};
+const optCost = (v) => optAmount(v, 'Betrag', 100000) || null;
 
 export function mealsOf(date) {
   const rows = db.prepare(`SELECT m.*, t.amount AS tx_amount FROM journal_meals m

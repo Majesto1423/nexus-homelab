@@ -55,6 +55,28 @@ export const optDate = (v, label) => {
   return v;
 };
 
+// An amount of money as people type it: "1.299,50", "1.299", "1299,5", also "1299.50" from a number pad and "1,299.50".
+// null when empty, NaN when it is none. The same function is in web/src/format.js, a test keeps them alike.
+const GERMAN = /^(\d+|[1-9]\d{0,2}(\.\d{3})+)?(,\d*)?$/;
+const ENGLISH = /^(\d+|[1-9]\d{0,2}(,\d{3})+)?\.\d*$/;
+export function parseAmount(v) {
+  if (typeof v === 'number' || v == null) return v ?? null;
+  if (typeof v !== 'string') return NaN;
+  const s = v.slice(0, 60).replace(/[\s€]/g, '');
+  if (!s) return null;
+  if (!/\d/.test(s)) return NaN;
+  if (GERMAN.test(s)) return Number(s.replace(/\./g, '').replace(',', '.'));
+  return ENGLISH.test(s) ? Number(s.replace(/,/g, '')) : NaN;
+}
+// amount from a request in whole cents: null when empty, 400 when it is none
+export function optAmount(v, label = 'Betrag', max = 1e7) {
+  const n = parseAmount(v);
+  if (n === null) return null;
+  if (!(n >= 0)) throw new HttpError(400, `${label} ist ungültig`);
+  if (n > max) throw new HttpError(400, `${label} ist zu hoch (höchstens ${max.toLocaleString('de-DE')})`);
+  return Math.round(n * 100) / 100;
+}
+
 // GET ?u=<image url> fetched through the portal, so the browser may read the pixels (accent color);
 // only hosts matching `hosts` are allowed
 export const imageProxy = (hosts) => ah(async (req, res) => {

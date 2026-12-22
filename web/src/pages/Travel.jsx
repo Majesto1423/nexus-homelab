@@ -9,7 +9,7 @@ import {
   Plug, Banknote, Zap, Star, Compass, Clock, CloudRain, Sun, Snowflake, Thermometer, FileText, ShieldAlert, Sparkles, Frown, Annoyed, Meh, Smile, Laugh, BookOpen,
 } from 'lucide-react';
 import { api, uploadWithProgress } from '../api.js';
-import { money } from '../format.js';
+import { amountInput, money, parseAmount } from '../format.js';
 import { Bar, copyText, Field, Modal, PageSkeleton, toast } from '../components/ui.jsx';
 import { useTheme } from '../components/Layout.jsx';
 import { Viewer } from './Photos.jsx';
@@ -272,7 +272,7 @@ function TripModal({ trip, onClose, onSaved }) {
         </div>
         <Field field={{ key: 'start_date', label: 'Anreise', type: 'date', required: true }} value={v.start_date} onChange={set} />
         <Field field={{ key: 'end_date', label: 'Abreise', type: 'date', required: true, hint: nights != null && nights >= 0 ? `${nights + 1} Tage, ${nightsLabel(nights)}` : undefined }} value={v.end_date} onChange={set} />
-        <Field field={{ key: 'budget', label: 'Budget (€)', type: 'number', step: '1', placeholder: 'optional' }} value={v.budget} onChange={set} />
+        <Field field={{ key: 'budget', label: 'Budget (€)', type: 'money', placeholder: 'optional' }} value={v.budget} onChange={set} />
         <div className="field">
           <span>Farbe</span>
           <div className="fin-colors">
@@ -354,7 +354,7 @@ function ItemModal({ trip, item, onClose, onSaved }) {
         <Field field={{ key: 'title', label: 'Titel', required: true, full: true }} value={v.title} onChange={set} />
         <Field field={{ key: 'day', label: 'Tag', type: 'select', options: dayOpts }} value={v.day} onChange={set} />
         <Field field={{ key: 'time', label: 'Uhrzeit', type: 'time' }} value={v.time} onChange={set} />
-        <Field field={{ key: 'cost', label: 'Kosten (€)', type: 'number', step: '0.01', placeholder: 'Eintritt, Essen …' }} value={v.cost} onChange={set} />
+        <Field field={{ key: 'cost', label: 'Kosten (€)', type: 'money', placeholder: 'Eintritt, Essen …' }} value={v.cost} onChange={set} />
         <Field field={{ key: 'url', label: 'Link', placeholder: 'Webseite, Tickets …' }} value={v.url} onChange={set} />
         {v.lat == null && <Field field={{ key: 'address', label: 'Adresse (ohne Karte)', full: true }} value={v.address} onChange={set} />}
         <Field field={{ key: 'notes', label: 'Notizen', type: 'textarea', full: true, placeholder: 'Öffnungszeiten, Reservierung, Tipps …' }} value={v.notes} onChange={set} />
@@ -467,7 +467,7 @@ function BookingModal({ trip, booking, onClose, onSaved }) {
           </>
         )}
         <Field field={{ key: 'booking_ref', label: 'Buchungsnummer', placeholder: 'Bestätigungs- oder Buchungscode' }} value={v.booking_ref} onChange={set} />
-        <Field field={{ key: 'cost', label: 'Preis (€)', type: 'number', step: '0.01' }} value={v.cost} onChange={set} />
+        <Field field={{ key: 'cost', label: 'Preis (€)', type: 'money' }} value={v.cost} onChange={set} />
         <Field field={{ key: 'url', label: 'Link', placeholder: 'Buchungsseite, Check-in …', full: true }} value={v.url} onChange={set} />
         <Field field={{ key: 'paid', label: 'Bereits bezahlt', type: 'checkbox' }} value={v.paid} onChange={set} />
         <div className="field full">
@@ -1779,10 +1779,10 @@ function BookingsView({ trip, openBooking, air, onAir, onImport }) {
 
 // price field that saves when it loses focus (not on every key)
 function PackPrice({ value, onSave }) {
-  const [v, setV] = useState(value != null ? String(value).replace('.', ',') : '');
+  const [v, setV] = useState(amountInput(value));
   const save = () => {
-    const n = v.trim() === '' ? null : Number(v.replace(',', '.'));
-    if (n !== null && (!Number.isFinite(n) || n < 0)) { toast('Ungültiger Betrag', true); return; }
+    const n = parseAmount(v);
+    if (Number.isNaN(n)) { toast('Ungültiger Betrag', true); return; }
     if (n !== (value ?? null)) onSave(n);
   };
   return (
@@ -2057,7 +2057,8 @@ const EXPENSE_CATS = {
 const COMMON_CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'DKK', 'SEK', 'NOK', 'PLN', 'CZK', 'HUF', 'TRY', 'THB', 'JPY', 'AUD', 'CAD'];
 const fmtNum = (n, d = 2) => Number(n).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const curAmount = (n, cur) => { try { return Number(n).toLocaleString('de-DE', { style: 'currency', currency: cur }); } catch { return `${fmtNum(n)} ${cur}`; } };
-const parseNum = (v) => { const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+// an exchange rate, not an amount: "1.085" is 1,085 here
+const parseRate = (v) => Number(String(v ?? '').replace(/\s/g, '').replace(',', '.'));
 
 function ExpenseModal({ trip, expense, onClose, onSaved }) {
   const today = todayIso();
@@ -2067,8 +2068,8 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
     date: today >= trip.start_date && today <= trip.end_date ? today : trip.start_date,
     currency: lastCur || trip.currency || 'EUR',
     ...expense,
-    amount: expense.amount != null ? String(expense.amount).replace('.', ',') : '',
-    rate: expense.rate != null && expense.currency !== 'EUR' ? String(expense.rate).replace('.', ',') : '',
+    amount: amountInput(expense.amount),
+    rate: expense.rate != null && expense.currency !== 'EUR' ? amountInput(expense.rate) : '',
   }));
   const [auto, setAuto] = useState(null); // { rate, date, source } fetched for the chosen currency and day
   const [rateErr, setRateErr] = useState('');
@@ -2099,8 +2100,8 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
     return () => clearTimeout(t);
   }, [cur, v.date]);
 
-  const amount = parseNum(v.amount);
-  const manual = v.rate !== '' && v.rate != null ? parseNum(v.rate) : NaN;
+  const amount = parseAmount(v.amount);
+  const manual = v.rate !== '' && v.rate != null ? parseRate(v.rate) : NaN;
   const rate = cur === 'EUR' ? 1 : Number.isFinite(manual) && manual > 0 ? manual : auto?.rate;
   const eur = Number.isFinite(amount) && rate ? Math.round(amount * rate * 100) / 100 : null;
 

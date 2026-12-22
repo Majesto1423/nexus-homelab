@@ -1,6 +1,6 @@
 import express from 'express';
 import { allUsers, db, runAs } from '../db.js';
-import { HttpError, ownKey, toDb } from '../util.js';
+import { HttpError, optAmount, ownKey, toDb } from '../util.js';
 import { decodeEntities, dropElements, stripTags } from '../html.js';
 import { checkService, hourlyBuckets } from '../monitor.js';
 import { maintenanceInfo, normalizeWindows, inMaintenance } from '../maintenance.js';
@@ -124,6 +124,7 @@ crud('/inventory', 'inventory',
     required: ['name', 'board_id'],
     validate(v) {
       if ('board_id' in v && !db.prepare('SELECT id FROM inventory_boards WHERE id = ?').get(v.board_id)) throw new HttpError(400, 'Unbekanntes Board');
+      if ('price' in v) v.price = optAmount(v.price, 'Preis');
       if (v.extra !== undefined && v.extra !== null) {
         if (typeof v.extra === 'object') v.extra = JSON.stringify(v.extra);
         try { JSON.parse(v.extra); } catch { throw new HttpError(400, 'Ungültige Zusatzfelder'); }

@@ -6,6 +6,7 @@ import {
 import { api } from '../api.js';
 import { copyText, Modal, PageSkeleton, toast } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
+import { amountInput, parseAmount } from '../format.js';
 import { moduleOn } from '../modules.js';
 import { addDays, fmtDay, todayIso } from '../planner.js';
 import { Count, MotionList } from '../motion.jsx';
@@ -28,13 +29,6 @@ const pref = {
   set: (k, v) => { try { localStorage.setItem(`wl-${k}`, v); } catch {} },
 };
 const money = (v, c = 'EUR') => (v == null ? '' : Number(v).toLocaleString('de-DE', { style: 'currency', currency: c || 'EUR' }));
-const parseMoney = (v) => {
-  const s = String(v ?? '').replace(/\s|€/g, '');
-  if (!s) return null;
-  const n = Number(s.includes(',') ? s.replace(/\.(?=\d{3}\b)/g, '').replace(',', '.') : s);
-  return Number.isFinite(n) && n >= 0 ? n : NaN;
-};
-const fmtMoneyInput = (v) => (v == null ? '' : String(v).replace('.', ','));
 const isUrl = (s) => /^https?:\/\/\S+$/i.test(String(s || '').trim());
 // share of the first recorded price the wish got cheaper (0 when not)
 const drop = (w) => (w.first_price && w.price != null && w.price < w.first_price ? (w.first_price - w.price) / w.first_price : 0);
@@ -137,7 +131,7 @@ function Spark({ history }) {
 function WishModal({ wish, meta, onClose, onSaved, onDeleted, onBought }) {
   const isNew = !wish.id;
   const [v, setV] = useState(() => ({
-    title: wish.title || '', url: wish.url || '', image: wish.image || null, shop: wish.shop || '', price: fmtMoneyInput(wish.price), target_price: fmtMoneyInput(wish.target_price),
+    title: wish.title || '', url: wish.url || '', image: wish.image || null, shop: wish.shop || '', price: amountInput(wish.price), target_price: amountInput(wish.target_price),
     priority: wish.priority || 2, category: wish.category || '', note: wish.note || '', gift: !!wish.gift, track: wish.id ? !!wish.track : !!(wish.url && wish.price != null), currency: wish.currency || 'EUR',
   }));
   const [loading, setLoading] = useState(false);
@@ -149,14 +143,14 @@ function WishModal({ wish, meta, onClose, onSaved, onDeleted, onBought }) {
     setLoading(true);
     try {
       const p = await api.post('/api/wishlist/preview', { url: v.url.trim() });
-      set({ title: v.title || p.title, image: v.image || p.image, shop: v.shop || p.shop, price: p.price != null ? fmtMoneyInput(p.price) : v.price, currency: p.currency, url: p.url, track: p.price != null ? true : v.track });
+      set({ title: v.title || p.title, image: v.image || p.image, shop: v.shop || p.shop, price: p.price != null ? amountInput(p.price) : v.price, currency: p.currency, url: p.url, track: p.price != null ? true : v.track });
       toast(p.price != null ? `Preis gefunden: ${money(p.price, p.currency)}` : 'Seite gelesen, aber kein Preis gefunden');
     } catch (e) { toast(e.message, true); }
     setLoading(false);
   };
   const body = () => {
-    const price = parseMoney(v.price);
-    const target = parseMoney(v.target_price);
+    const price = parseAmount(v.price);
+    const target = parseAmount(v.target_price);
     if (Number.isNaN(price)) throw new Error('Der Preis ist keine Zahl');
     if (Number.isNaN(target)) throw new Error('Der Wunschpreis ist keine Zahl');
     return { ...v, price, target_price: target, url: v.url.trim() || null };
@@ -171,7 +165,7 @@ function WishModal({ wish, meta, onClose, onSaved, onDeleted, onBought }) {
   };
   const check = async () => {
     setLoading(true);
-    try { const r = await api.post(`/api/wishlist/${wish.id}/check`); onSaved(r); set({ price: fmtMoneyInput(r.price) }); toast(r.price_error || `Aktueller Preis: ${money(r.price, r.currency)}`, !!r.price_error); } catch (e) { toast(e.message, true); }
+    try { const r = await api.post(`/api/wishlist/${wish.id}/check`); onSaved(r); set({ price: amountInput(r.price) }); toast(r.price_error || `Aktueller Preis: ${money(r.price, r.currency)}`, !!r.price_error); } catch (e) { toast(e.message, true); }
     setLoading(false);
   };
   const setStatus = async (status) => {
@@ -251,13 +245,13 @@ function WishModal({ wish, meta, onClose, onSaved, onDeleted, onBought }) {
 
 function BoughtModal({ wish, meta, onClose, onSaved }) {
   const [v, setV] = useState(() => ({
-    price: fmtMoneyInput(wish.price), date: todayIso(), shop: wish.shop || '',
+    price: amountInput(wish.price), date: todayIso(), shop: wish.shop || '',
     book: moduleOn('finance') && pref.get('book', '1') === '1', category: pref.get('category', 'Shopping'),
     inventory: moduleOn('inventory') && meta.boards.length > 0 && pref.get('inventory', '1') === '1', board_id: Number(pref.get('board', '')) || meta.boards[0]?.id || '', warranty: addDays(todayIso(), 730), location: '',
   }));
   const set = (patch) => setV((x) => ({ ...x, ...patch }));
   const go = async () => {
-    const price = parseMoney(v.price);
+    const price = parseAmount(v.price);
     if (Number.isNaN(price)) { toast('Der Preis ist keine Zahl', true); return; }
     try {
       const r = await api.post(`/api/wishlist/${wish.id}/bought`, {
@@ -273,7 +267,7 @@ function BoughtModal({ wish, meta, onClose, onSaved }) {
       onSaved(r); onClose();
     } catch (e) { toast(e.message, true); }
   };
-  const price = parseMoney(v.price);
+  const price = parseAmount(v.price);
   return (
     <Modal title={`„${wish.title}“ gekauft`} onClose={onClose} footer={(
       <><div className="spacer" /><button className="btn" onClick={onClose}>Abbrechen</button>

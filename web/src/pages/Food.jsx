@@ -8,6 +8,7 @@ import { api } from '../api.js';
 import { Modal, PageSkeleton, Skeleton, toast } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import RatingPicker from '../components/RatingPicker.jsx';
+import { amountInput, parseAmount } from '../format.js';
 import { moduleOn } from '../modules.js';
 import { WD_SHORT, WD_LONG, addDays, fmtDay, isoWeek, relDay, todayIso, weekStart, weekdayOf } from '../planner.js';
 import { MotionList } from '../motion.jsx';
@@ -29,7 +30,6 @@ const fmtNum = (n) => (n == null ? '' : Number(n).toLocaleString('de-DE', { maxi
 const qty = (amount, unit) => [fmtNum(amount), unit].filter(Boolean).join(' ');
 const minutes = (m) => (!m ? '' : m >= 60 ? `${Math.floor(m / 60)} Std${m % 60 ? ` ${m % 60} Min` : ''}` : `${m} Min`);
 const money = (v) => Number(v).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-const parseMoney = (v) => { const n = Number(String(v || '').replace(/\s|€/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null; };
 const useMobile = () => {
   const q = '(max-width: 860px)';
   const [m, setM] = useState(() => window.matchMedia(q).matches);
@@ -729,10 +729,10 @@ function RecipeEditor({ id, reload }) {
 // ---------- shopping list ----------
 
 function ItemModal({ item, sections, onClose, onSaved }) {
-  const [v, setV] = useState({ name: item.name, amount: item.amount ?? '', unit: item.unit || '', section: item.section || 'Sonstiges', note: item.note || '', price: item.price ?? '' });
+  const [v, setV] = useState({ name: item.name, amount: item.amount ?? '', unit: item.unit || '', section: item.section || 'Sonstiges', note: item.note || '', price: amountInput(item.price) });
   const save = async () => {
     try {
-      const r = await api.put(`/api/food/items/${item.id}`, { ...v, price: v.price === '' ? null : parseMoney(v.price) ?? v.price });
+      const r = await api.put(`/api/food/items/${item.id}`, v);
       onSaved(r.items); onClose();
     } catch (e) { toast(e.message, true); }
   };
@@ -771,7 +771,7 @@ function Checkout({ list, items, onClose, onDone }) {
   });
   const [stores, setStores] = useState([]);
   useEffect(() => { api.get('/api/food/trips').then((t) => setStores([...new Set(t.map((x) => x.store).filter(Boolean))])).catch(() => {}); }, []);
-  const amount = parseMoney(v.amount);
+  const amount = parseAmount(v.amount) || null;
   const go = async () => {
     try {
       const r = await api.post(`/api/food/lists/${list.id}/checkout`, { store: v.store, amount: v.book ? amount : null, book: v.book, date: v.date });

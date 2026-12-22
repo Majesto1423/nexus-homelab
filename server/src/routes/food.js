@@ -1,7 +1,7 @@
 import express from 'express';
 import { db, getSetting, personalSchema, setSetting } from '../db.js';
 import { mayWrite } from '../access.js';
-import { HttpError, ah, isDate, isoDay, ownKey, text } from '../util.js';
+import { HttpError, ah, isDate, isoDay, optAmount, ownKey, text } from '../util.js';
 import { importImage } from './files.js';
 import { fetchPage } from '../webfetch.js';
 import { decodeEntities, ldBlocks, lower, metaOf, stripTags, typeIs } from '../html.js';
@@ -720,7 +720,7 @@ foodRouter.post('/food/lists/:id/items', (req, res) => {
       if (r.recipe_id) ({ amount, unit } = shoppingAmount(amount, unit));
       addItem(list.id, {
         name, amount, unit, note: text(r.note, 160),
-        section: SECTIONS.includes(r.section) ? r.section : null, recipe_id: Number(r.recipe_id) || null, price: num(r.price, { max: 100000, label: 'Preis' }),
+        section: SECTIONS.includes(r.section) ? r.section : null, recipe_id: Number(r.recipe_id) || null, price: optAmount(r.price, 'Preis', 100000),
       });
     }
   })();
@@ -736,7 +736,7 @@ foodRouter.put('/food/items/:id', (req, res) => {
   if ('amount' in b) v.amount = num(b.amount, { max: 1e6, label: 'Menge' });
   if ('unit' in b) v.unit = text(b.unit, 20);
   if ('note' in b) v.note = text(b.note, 160);
-  if ('price' in b) v.price = num(b.price, { max: 100000, label: 'Preis' });
+  if ('price' in b) v.price = optAmount(b.price, 'Preis', 100000);
   if ('section' in b && SECTIONS.includes(b.section)) {
     v.section = b.section;
     // remember the correction for next time
@@ -766,7 +766,7 @@ foodRouter.post('/food/lists/:id/checkout', (req, res) => {
   if (!list) throw new HttpError(404, 'Liste nicht gefunden');
   const b = req.body || {};
   const checked = db.prepare('SELECT * FROM shopping_items WHERE list_id = ? AND checked_at IS NOT NULL ORDER BY section, name').all(list.id);
-  const amount = num(b.amount, { max: 100000, label: 'Betrag' });
+  const amount = optAmount(b.amount, 'Betrag', 100000);
   const date = isDate(b.date) ? b.date : isoDay();
   const store = text(b.store, 120);
   if (!checked.length && !amount) throw new HttpError(400, 'Nichts abgehakt und kein Betrag – es gibt nichts abzuschließen');
@@ -775,10 +775,10 @@ foodRouter.post('/food/lists/:id/checkout', (req, res) => {
     if (amount && b.book !== false && mayWrite('finance')) {
       const names = checked.map((i) => i.name);
       const note = `Einkauf · ${checked.length} ${checked.length === 1 ? 'Artikel' : 'Artikel'}${names.length ? `: ${names.slice(0, 12).join(', ')}${names.length > 12 ? ' …' : ''}` : ''}`.slice(0, 600);
-      txId = bookExpense({ date, amount: round(amount), category: text(b.category, 60) || 'Lebensmittel', payee: store || list.name, note });
+      txId = bookExpense({ date, amount, category: text(b.category, 60) || 'Lebensmittel', payee: store || list.name, note });
     }
     db.prepare('INSERT INTO shopping_trips (list_id, date, store, amount, items, fin_tx_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(list.id, date, store, amount ? round(amount) : null, JSON.stringify(checked.map((i) => ({ name: i.name, amount: i.amount, unit: i.unit, price: i.price }))), txId, Date.now());
+      .run(list.id, date, store, amount || null, JSON.stringify(checked.map((i) => ({ name: i.name, amount: i.amount, unit: i.unit, price: i.price }))), txId, Date.now());
     db.prepare('DELETE FROM shopping_items WHERE list_id = ? AND checked_at IS NOT NULL').run(list.id);
   })();
   res.json({ list, items: itemsOf(list.id), booked: !!txId, tx_id: txId });

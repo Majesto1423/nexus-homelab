@@ -63,7 +63,7 @@ function TxModal({ tx, categories, onClose, onSaved }) {
   const set = (k, val) => setV((s) => ({ ...s, [k]: val }));
 
   const fields = [
-    { key: 'amount', label: 'Betrag (€)', type: 'number', step: '0.01', required: true },
+    { key: 'amount', label: 'Betrag (€)', type: 'money', required: true },
     { key: 'date', label: 'Datum', type: 'date', required: true },
     { key: 'category', label: 'Kategorie', datalist: categoryList(categories), placeholder: 'z. B. Lebensmittel', full: true },
     { key: 'payee', label: 'Wofür / Wo', placeholder: 'z. B. Rewe, Tankstelle, Kino', full: true },
