@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { Check, ChevronDown, ChevronRight, EyeOff, Plus, Search, Sparkles, X } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
-import { Modal, SaveState, TabRow, toast } from './ui.jsx';
+import { Modal, SaveState, TabRow, opens, toast } from './ui.jsx';
 import RatingPicker from './RatingPicker.jsx';
 import { Unfold } from '../motion.jsx';
 
@@ -38,7 +38,7 @@ export function usePref(pref, key, fallback) {
 // poster card: cover area (children) plus title and a small line below
 export function PosterCard({ title, tip, sub, coverClass, onOpen, children }) {
   return (
-    <div className="mv-card" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()} title={tip || title}>
+    <div className="mv-card" role="button" {...opens(onOpen)} title={tip || title}>
       <div className={coverClass ? `mv-poster ${coverClass}` : 'mv-poster'}>{children}</div>
       <div className="mv-meta">
         <strong>{title}</strong>

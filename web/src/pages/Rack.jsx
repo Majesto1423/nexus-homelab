@@ -6,7 +6,7 @@ import {
 import { api, downloadBlob } from '../api.js';
 import { canEdit } from '../access.js';
 import { useAutosave } from '../autosave.js';
-import { Field, Modal, PageSkeleton, toast, useBusy, useLoad, usePoll } from '../components/ui.jsx';
+import { Field, Modal, PageSkeleton, opens, toast, useBusy, useLoad, usePoll } from '../components/ui.jsx';
 import { RelatedList, useRelated } from '../components/Related.jsx';
 import { MODELS, MODEL_GROUPS, CABLE_COLORS, DEFAULT_PORTS, LEGACY_COLORS, portGroups, portList, isLight } from '../rackModels.js';
 
@@ -991,7 +991,7 @@ export default function Rack() {
                     <button className="btn sm icon ghost" title="Zuordnung lösen" onClick={() => assignEndpoint(link.endpoint.id, null, null)}><X size={13} /></button>
                   </div>
                 ) : (
-                  <div key={port.index} className="conn-row" onClick={() => selectCable(link.cable.id)}>
+                  <div key={port.index} className="conn-row" role="button" {...opens(() => selectCable(link.cable.id))}>
                     <span className="rk-plug" style={{ '--c': link.cable.color || CABLE_COLORS[0][0] }} />
                     <span className="mono" style={{ minWidth: 54 }}>{port.label}</span>
                     <span className="faint">→</span>
@@ -1051,7 +1051,7 @@ export default function Rack() {
             {rack.notes && <div style={{ whiteSpace: 'pre-wrap' }} className="muted">{rack.notes}</div>}
             <div>
               {[...rack.devices].sort((a, b) => b.position - a.position).map((d) => (
-                <div key={d.id} className="rack-dev-row" onClick={() => selectDevice(d.id)}>
+                <div key={d.id} className="rack-dev-row" role="button" {...opens(() => selectDevice(d.id))}>
                   <span className="rack-dev-he mono">{heLabel(d)}</span>
                   <span className="rack-dev-swatch" style={{ background: accentOf(d) }} />
                   <span className="rack-dev-main">

@@ -5,7 +5,7 @@ import {
   ArrowUpDown, GripVertical, ArrowUp, ArrowDown, ShieldCheck, Wrench, X,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Field, Modal, PageSkeleton, toast, useBusy, usePolled } from '../components/ui.jsx';
+import { Field, Modal, PageSkeleton, opens, toast, useBusy, usePolled } from '../components/ui.jsx';
 import { relative, daysUntil } from '../format.js';
 import { Count } from '../motion.jsx';
 
@@ -228,7 +228,7 @@ function ServiceCard({ s, onOpen, onDetail, onCheck, onEdit }) {
   const cert = certState(s);
   const checked = s.check_type !== 'none';
   return (
-    <div className={`card pve-card svc-card ${st.key}`} role="button" tabIndex={0} onClick={onDetail} onKeyDown={(e) => e.key === 'Enter' && onDetail()}>
+    <div className={`card pve-card svc-card ${st.key}`} role="button" {...opens(onDetail)}>
       <div className="pve-card-top">
         <ServiceIcon service={s} />
         <div className="pve-title">
@@ -276,7 +276,7 @@ function ServiceTable({ list, onOpen, onDetail, onCheck, onEdit }) {
             const cert = certState(s);
             const checked = s.check_type !== 'none';
             return (
-              <tr key={s.id} className="clickable" onClick={() => onDetail(s)}>
+              <tr key={s.id} className="clickable" {...opens(() => onDetail(s))}>
                 <td><ServiceBadge service={s} /></td>
                 <td>
                   <div className="row" style={{ gap: 10 }}>

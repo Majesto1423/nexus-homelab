@@ -4,7 +4,7 @@ import {
   BarChart3, Check, ChevronDown, ChevronRight, Clapperboard, ExternalLink, Film, MonitorPlay, ListChecks, Plus, RefreshCw, Star, Trash2, Tv,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
+import { Modal, PageSkeleton, opens, toast, useLoad } from '../components/ui.jsx';
 import { img, epLabel } from '../media.js';
 import { stars } from '../components/RatingPicker.jsx';
 import {
@@ -255,7 +255,7 @@ function Season({ item, s, watched, onMark, busy }) {
 
   return (
     <div className={`mv-season ${open ? 'open' : ''}`}>
-      <div className="mv-season-head" onClick={() => setOpen(!open)}>
+      <div className="mv-season-head" role="button" aria-expanded={open} {...opens(() => setOpen(!open))}>
         {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         <span className="mv-season-name">
           <strong>{s.name || `Staffel ${s.n}`}</strong>

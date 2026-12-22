@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Search, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
 import { api } from '../api.js';
-import { Field, Modal, toast } from './ui.jsx';
+import { Field, Modal, opens, toast } from './ui.jsx';
 
 // Generic list + add/edit dialog for simple tables (inventory, network devices, subnets).
 // `fields` may be a function of the form values when options depend on other fields;
@@ -100,7 +100,7 @@ export default function CrudTable({
             <thead><tr>{columns.map(header)}</tr></thead>
             <tbody>
               {visible.map((r) => (
-                <tr key={r.id} className="clickable" onClick={() => { setError(''); setEditing({ ...r }); }}>
+                <tr key={r.id} className="clickable" {...opens(() => { setError(''); setEditing({ ...r }); })}>
                   {columns.map((c) => (
                     <td key={c.key} className={c.num ? 'num' : c.className}>
                       {c.render ? c.render(r) : (r[c.key] ?? <span className="faint">–</span>)}

@@ -5,7 +5,7 @@ import {
   Download, Pencil, Trash2, ChevronRight, Users, Lock, HardDrive, Home, Search, LayoutGrid, List, X, CheckSquare, Eye, ExternalLink, RefreshCw,
 } from 'lucide-react';
 import { api, uploadWithProgress } from '../api.js';
-import { LoadError, Modal, Skeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
+import { LoadError, Modal, Skeleton, opens, toast, useBusy, useLoad } from '../components/ui.jsx';
 import { canEdit } from '../access.js';
 import { bytes, dateTime, relative, pct } from '../format.js';
 import { MotionList } from '../motion.jsx';
@@ -397,8 +397,7 @@ export default function Files() {
             {shown.map((e) => {
               const isImg = typeOf(e)?.[0] === 'image';
               return (
-                <div key={e.name} className={`files-tile ${selected.has(e.name) ? 'selected' : ''}`} role="button" tabIndex={0}
-                  onClick={() => open(e)} onKeyDown={(ev) => ev.key === 'Enter' && open(e)} title={e.name}>
+                <div key={e.name} className={`files-tile ${selected.has(e.name) ? 'selected' : ''}`} role="button" {...opens(() => open(e))} title={e.name}>
                   <label className="files-check" onClick={(ev) => ev.stopPropagation()}>
                     {!e.shared && <input type="checkbox" checked={selected.has(e.name)} onChange={() => toggle(e.name)} aria-label="Auswählen" />}
                   </label>
@@ -425,7 +424,7 @@ export default function Files() {
               </thead>
               <MotionList as="tbody">
                 {shown.map((e) => (
-                  <tr key={e.name} className={`clickable ${selected.has(e.name) ? 'selected' : ''}`} onClick={() => open(e)}>
+                  <tr key={e.name} className={`clickable ${selected.has(e.name) ? 'selected' : ''}`} {...opens(() => open(e))}>
                     <td onClick={(ev) => ev.stopPropagation()}>
                       {!e.shared && <input type="checkbox" checked={selected.has(e.name)} onChange={() => toggle(e.name)} aria-label="Auswählen" />}
                     </td>

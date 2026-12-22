@@ -12,6 +12,18 @@ export function useDialogExit(ref, panel) {
   });
 }
 
+// For what opens on a click without being a button itself: a card with buttons in it, a row of a table. Tab reaches it,
+// Enter and Space open it. Keys pressed on a button inside belong to that button.
+export const opens = (open) => ({
+  tabIndex: 0,
+  onClick: () => open(),
+  onKeyDown: (e) => {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    open();
+  },
+});
+
 const stay = () => {};
 
 // Without `onClose` it can only be closed by its own buttons: no ✕, no Escape, no Back, no click beside it.

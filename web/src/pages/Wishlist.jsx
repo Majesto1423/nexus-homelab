@@ -4,7 +4,7 @@ import {
   BellRing, Check, Copy, ExternalLink, Gift, Link2, Loader2, MoreHorizontal, Package, RefreshCw, RotateCcw, Search, Share2, ShoppingBag, Trash2, TrendingDown, TrendingUp, Undo2,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { copyText, Modal, PageSkeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
+import { copyText, Modal, PageSkeleton, opens, toast, useBusy, useLoad } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import { amountInput, parseAmount } from '../format.js';
 import { moduleOn } from '../modules.js';
@@ -329,7 +329,7 @@ function WishCard({ w, onOpen, onBought, onReopen }) {
   const d = drop(w);
   const up = w.first_price && w.price != null && w.price > w.first_price;
   return (
-    <div className={`wl-card ${w.status !== 'open' ? 'past' : ''}`} onClick={() => onOpen(w)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen(w)}>
+    <div className={`wl-card ${w.status !== 'open' ? 'past' : ''}`} role="button" {...opens(() => onOpen(w))}>
       <div className="wl-img" style={w.image ? { backgroundImage: `url(${w.image})` } : undefined}>
         {!w.image && <Gift size={34} />}
         {w.status === 'open' && w.priority === 1 && <span className="wl-flag">Muss her</span>}

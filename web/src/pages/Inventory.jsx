@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { CalendarClock, LayoutGrid, List, MapPin, Plus, Search, Settings2, ShieldAlert, Trash2, Wallet, Boxes } from 'lucide-react';
 import { api } from '../api.js';
 import { date, daysUntil, money } from '../format.js';
-import { Field, Modal, PageSkeleton, TabRow, toast, useLoad } from '../components/ui.jsx';
+import { Field, Modal, PageSkeleton, TabRow, opens, toast, useLoad } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import InventoryBoardModal, { STANDARD_FIELDS, boardIcon } from '../components/InventoryBoardModal.jsx';
 import { Count, MotionList } from '../motion.jsx';
@@ -67,7 +67,7 @@ function ItemCard({ item, board, showBoard, onOpen }) {
   const customs = (board?.custom || []).filter((c) => extra[c.key] !== undefined && extra[c.key] !== '' && extra[c.key] !== null && c.type !== 'textarea').slice(0, 3);
   const sub = [item.manufacturer, item.model].filter(Boolean).join(' ');
   return (
-    <div className="card inv-card" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
+    <div className="card inv-card" role="button" {...opens(onOpen)}>
       <div className="inv-media">
         {item.image ? <img src={item.image} alt="" loading="lazy" /> : <Icon size={34} strokeWidth={1.5} />}
         {item.category && <span className="inv-cat">{item.category}</span>}
@@ -107,7 +107,7 @@ function ItemTable({ items, boardOf, showBoard, onOpen }) {
           {items.map((r) => {
             const Icon = boardIcon(boardOf(r)?.icon);
             return (
-              <tr key={r.id} className="clickable" onClick={() => onOpen(r)}>
+              <tr key={r.id} className="clickable" {...opens(() => onOpen(r))}>
                 <td>
                   <div className="inv-name">
                     <div className="inv-thumb">{r.image ? <img src={r.image} alt="" loading="lazy" /> : <Icon size={16} />}</div>

@@ -11,7 +11,7 @@ import {
 import { api, uploadWithProgress } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { amountInput, money, parseAmount } from '../format.js';
-import { Bar, copyText, Field, LoadError, Modal, PageSkeleton, Skeleton, TabRow, toast, useBusy, useLoad } from '../components/ui.jsx';
+import { Bar, copyText, Field, LoadError, Modal, PageSkeleton, Skeleton, TabRow, opens, toast, useBusy, useLoad } from '../components/ui.jsx';
 import { useTheme } from '../components/Layout.jsx';
 import { Viewer } from './Photos.jsx';
 import { TodayPanel, TodayPage } from '../components/TravelToday.jsx';
@@ -1661,7 +1661,7 @@ function TransportCard({ b, onOpen, air, onAir }) {
   const [label, Icon] = BOOKING_KINDS[b.kind] || BOOKING_KINDS.other;
   const car = b.kind === 'car';
   return (
-    <div className="bp" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
+    <div className="bp" role="button" {...opens(onOpen)}>
       <div className="bp-top">
         <span className="bp-kind"><Icon size={15} /> {label}{b.title && !b.title.includes('→') ? ` · ${b.title}` : ''}</span>
         <span className="spacer" />
@@ -1689,7 +1689,7 @@ function TransportCard({ b, onOpen, air, onAir }) {
 function StayCard({ b, onOpen }) {
   const nights = b.start_date && b.end_date ? diffDays(b.start_date, b.end_date) : null;
   return (
-    <div className="bp stay" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
+    <div className="bp stay" role="button" {...opens(onOpen)}>
       <div className="bp-top">
         <span className="bp-kind"><BedDouble size={15} /> Unterkunft</span>
         <span className="spacer" />
@@ -2400,7 +2400,7 @@ function CostsView({ trip, onEdit, reload, openExpense }) {
 
           <div className="tr-cost-list">
             {[...rows].sort((a, b) => (a.date || '').localeCompare(b.date || '') || b.cost - a.cost).map((r) => (
-              <div key={r.key} className={`tr-cost-row ${r.expense ? 'click' : ''}`} onClick={r.expense ? () => openExpense(r.expense) : undefined}>
+              <div key={r.key} className={`tr-cost-row ${r.expense ? 'click' : ''}`} {...(r.expense && { role: 'button', ...opens(() => openExpense(r.expense)) })}>
                 <span className="tr-cost-icon"><r.Icon size={15} /></span>
                 <span className="tr-cost-text"><strong>{r.title}</strong><small>{[r.foreign, r.group, r.date && shortDate(r.date)].filter(Boolean).join(' · ')}</small></span>
                 {r.fin ? (

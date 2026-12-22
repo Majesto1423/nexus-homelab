@@ -2,7 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AlertTriangle, CalendarCheck, Check, Clock, MapPin, Plus, Repeat } from 'lucide-react';
 import { api } from '../api.js';
 import { canEdit } from '../access.js';
-import { Skeleton, toast, usePolled } from './ui.jsx';
+import { Skeleton, opens, toast, usePolled } from './ui.jsx';
 import { CardHead, FitList } from './DashWidgets.jsx';
 import { addDays, fmtDay, relDay, todayIso } from '../planner.js';
 
@@ -19,7 +19,7 @@ function Row({ it, onToggle, onCheck }) {
     );
   }
   return (
-    <div className={`plw-row ${it.kind} ${it.done ? 'done' : ''}`} onClick={open} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && open()} style={{ '--c': it.color || 'var(--accent)' }}>
+    <div className={`plw-row ${it.kind} ${it.done ? 'done' : ''}`} role="button" {...opens(open)} style={{ '--c': it.color || 'var(--accent)' }}>
       {it.kind === 'task' ? (
         <button type="button" disabled={!canEdit('planner')} className={`pl-check sm ${it.done ? 'done' : ''}`} onClick={(e) => { e.stopPropagation(); if (e.detail < 2) onToggle(it); }} aria-label="Erledigt">
           <Check size={10} strokeWidth={3.2} />

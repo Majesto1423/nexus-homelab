@@ -8,7 +8,7 @@ import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { mayLeave, UNSAVED, useLayer } from '../leave.js';
 import { onTicked, sendTicks, tick, useTicks } from '../ticks.js';
-import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, toast, useBusy, useLoad, usePoll } from '../components/ui.jsx';
+import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, opens, toast, useBusy, useLoad, usePoll } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import RatingPicker from '../components/RatingPicker.jsx';
 import { amountInput, parseAmount } from '../format.js';
@@ -343,7 +343,7 @@ function PlanView({ anchor, recipes, meta, reloadMeta, mobile }) {
           </h3>
           {(found || suggest).map((r) => (
             <div key={r.id} className="fd-sug" draggable={!mobile} onDragStart={(e) => { e.dataTransfer.setData('text/plain', `recipe:${r.id}`); setDrag(`recipe:${r.id}`); }} onDragEnd={() => setDrag(null)}
-              onClick={() => setPick({ date: days.find((d) => d >= today && !entries(d, 'dinner').length) || today, meal: 'dinner', preset: null, recipe: r.id })} role="button" tabIndex={0}>
+              role="button" {...opens(() => setPick({ date: days.find((d) => d >= today && !entries(d, 'dinner').length) || today, meal: 'dinner', preset: null, recipe: r.id }))}>
               <Thumb recipe={r} className="sm" />
               <span><b>{r.title}</b><small>{[minutes((r.prep_min || 0) + (r.cook_min || 0)), r.last_cooked ? `zuletzt ${relDay(r.last_cooked)}` : 'noch nie gekocht'].filter(Boolean).join(' · ')}</small></span>
               {r.favorite && <Heart size={13} className="fd-fav-ic" />}
@@ -980,7 +980,7 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
               <h3><i style={{ background: SECTION_COLOR[s] }} />{s}<span>{xs.filter((x) => !x.checked_at).length}</span></h3>
               <MotionList className="fd-items">
                 {xs.map((it) => (
-                  <div key={it.id} className={`fd-item ${it.checked_at ? 'done' : ''}`} onClick={() => toggle(it)} role="checkbox" aria-checked={!!it.checked_at} tabIndex={0} onKeyDown={(e) => e.key === ' ' && (e.preventDefault(), toggle(it))}>
+                  <div key={it.id} className={`fd-item ${it.checked_at ? 'done' : ''}`} role="checkbox" aria-checked={!!it.checked_at} {...opens(() => toggle(it))}>
                     <span className="fd-box"><Check size={15} strokeWidth={3} /></span>
                     <span className="fd-item-name"><span><span className="strike">{it.name}</span></span>{(it.note || it.recipe_title) && <small>{[it.note, it.recipe_title && `für ${it.recipe_title}`].filter(Boolean).join(' · ')}</small>}</span>
                     {it.unsent && <span className="fd-item-unsent" title="Noch nicht gesendet"><CloudOff size={15} aria-label="Noch nicht gesendet" /></span>}

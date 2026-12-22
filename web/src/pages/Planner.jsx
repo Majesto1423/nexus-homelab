@@ -7,7 +7,7 @@ import {
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { stepBack } from '../leave.js';
-import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
+import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, opens, toast, useBusy, useLoad } from '../components/ui.jsx';
 import {
   PRIORITIES, REMIND_OPTIONS, WD_LONG, WD_SHORT, addDays, addMonthsIso, diffDays, fmtDay, isDay, isoWeek, monthStart, parseIso, parseQuick,
   relDay, remindLabel, repeatLabel, todayIso, weekStart, weekdayOf,
@@ -455,7 +455,7 @@ function Item({ it, onTask, onEvent, onToggle, onCheck, dragging, setDragging, c
     return (
       <div className={`pl-item task ${it.done ? 'done' : ''} ${late ? 'late' : ''} ${it.projected ? 'projected' : ''} ${dragging === it.id ? 'drag' : ''}`}
         draggable={canDrag} onDragStart={(e) => { e.dataTransfer.setData('text/plain', `task:${it.id}`); e.dataTransfer.effectAllowed = 'move'; setDragging?.(it.id); }}
-        onDragEnd={() => setDragging?.(null)} onClick={() => onTask(it.id)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onTask(it.id)}>
+        onDragEnd={() => setDragging?.(null)} role="button" {...opens(() => onTask(it.id))}>
         <Check0 small done={it.done} priority={it.priority} disabled={it.projected || it.logged} onClick={() => onToggle(it)} />
         <span className="pl-item-text">
           <span className="pl-item-title"><span className="strike">{it.title}</span></span>
@@ -587,7 +587,7 @@ function MonthGrid({ anchor, items, onPick, actions }) {
         const shown = rest.slice(0, 4);
         const wd = weekdayOf(d);
         return (
-          <div key={d} className={`pl-mday ${d.slice(0, 7) !== month ? 'out' : ''} ${d === today ? 'today' : ''} ${wd === 0 || wd === 6 ? 'we' : ''}`} onClick={() => onPick(d)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onPick(d)}>
+          <div key={d} className={`pl-mday ${d.slice(0, 7) !== month ? 'out' : ''} ${d === today ? 'today' : ''} ${wd === 0 || wd === 6 ? 'we' : ''}`} role="button" {...opens(() => onPick(d))}>
             <div className="pl-mday-head">
               <b className={holidays.length ? 'hol' : ''}>{Number(d.slice(8))}</b>
               {holidays[0] && <span className="pl-mday-hol">{holidays[0].title}</span>}
@@ -664,7 +664,7 @@ function ListsView({ tasks, lists, sel, setSel, actions, reload, onEditList, mob
     const s = subs(t.id);
     const overdueDay = t.due_date && t.due_date < today && !t.done_at;
     return (
-      <div key={t.id} className={`pl-row ${t.done_at ? 'done' : ''} ${dragId === t.id ? 'drag' : ''}`} onClick={() => actions.onTask(t.id)}
+      <div key={t.id} className={`pl-row ${t.done_at ? 'done' : ''} ${dragId === t.id ? 'drag' : ''}`} role="button" {...opens(() => actions.onTask(t.id))}
         draggable={isList && !mobile} onDragStart={() => setDragId(t.id)} onDragEnd={() => setDragId(null)}
         onDragOver={(e) => dragId && e.preventDefault()} onDrop={(e) => { e.preventDefault(); reorder(t.id); }}>
         <Check0 done={!!t.done_at} priority={t.priority} onClick={() => actions.onToggle({ id: t.id, repeat: !!t.repeat, done: !!t.done_at, due_date: t.due_date, title: t.title })} />

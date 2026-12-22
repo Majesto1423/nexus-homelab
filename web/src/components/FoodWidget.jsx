@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, CookingPot, ShoppingCart } from 'lucide-react';
 import { api } from '../api.js';
-import { Skeleton, toast, usePolled } from './ui.jsx';
+import { Skeleton, opens, toast, usePolled } from './ui.jsx';
 import { CardHead } from './DashWidgets.jsx';
 import { addDays, todayIso } from '../planner.js';
 
@@ -26,7 +26,8 @@ export default function FoodWidget({ size }) {
     <div className="fdw-col">
       <div className="plw-day">{label}</div>
       {day(iso).map((p) => (
-        <div key={p.id} className={`fdw-row ${p.cooked ? 'done' : ''}`} onClick={() => (p.recipe_id ? navigate(`/food/recipes/${p.recipe_id}?servings=${p.servings}`) : navigate(`/food?date=${iso}`))} role="button" tabIndex={0}>
+        <div key={p.id} className={`fdw-row ${p.cooked ? 'done' : ''}`} role="button"
+          {...opens(() => navigate(p.recipe_id ? `/food/recipes/${p.recipe_id}?servings=${p.servings}` : `/food?date=${iso}`))}>
           {p.image ? <span className="fdw-img" style={{ backgroundImage: `url(${p.image})` }} /> : <span className="fdw-img ph"><CookingPot size={15} /></span>}
           <span className="fdw-text"><small>{MEAL[p.meal]}</small><b>{p.label}</b></span>
           {iso === today && <button className={`pl-check sm ${p.cooked ? 'done' : ''}`} title="Gekocht" aria-label="Gekocht" onClick={(e) => { e.stopPropagation(); cooked(p); }}><Check size={10} strokeWidth={3.2} /></button>}

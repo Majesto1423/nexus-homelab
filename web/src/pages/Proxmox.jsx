@@ -5,7 +5,7 @@ import {
   ArrowDownUp, Network as NetworkIcon, Plus, CheckSquare, X, Gauge, Server, PackageCheck, Cable, Archive, ShieldCheck, Package, Tag, Wrench,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { Bar, Modal, PageSkeleton, Skeleton, StatusBadge, TabRow, toast, useLoad, usePoll } from '../components/ui.jsx';
+import { Bar, Modal, PageSkeleton, Skeleton, StatusBadge, TabRow, opens, toast, useLoad, usePoll } from '../components/ui.jsx';
 import MetricChart, { SERIES_COLORS as C } from '../components/MetricChart.jsx';
 import { UpdatesWidget } from '../components/DashWidgets.jsx';
 import { bytes, rate, pct, pctText, duration, ipInCidr, relative } from '../format.js';
@@ -137,8 +137,8 @@ function GuestCard({ g, ips, selected, selecting, onSelect, onOpen, reload }) {
   const running = g.status === 'running';
   const Icon = g.type === 'qemu' ? Monitor : Box;
   return (
-    <div className={`card pve-card ${running ? 'running' : 'stopped'} ${selected ? 'selected' : ''}`} role="button" tabIndex={0}
-      onClick={() => (selecting ? onSelect() : onOpen())} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
+    <div className={`card pve-card ${running ? 'running' : 'stopped'} ${selected ? 'selected' : ''}`} role="button"
+      {...opens(() => (selecting ? onSelect() : onOpen()))}>
       <div className="pve-card-top">
         <label className="pve-check" onClick={(e) => e.stopPropagation()} title="Auswählen">
           <input type="checkbox" checked={selected} onChange={onSelect} disabled={g.template} />
@@ -294,7 +294,7 @@ function GuestBoard({ ov, reload }) {
             </thead>
             <tbody>
               {shown.map((g) => (
-                <tr key={g.vmid} className="clickable" onClick={() => navigate(`/proxmox/${g.type}/${g.vmid}`)}>
+                <tr key={g.vmid} className="clickable" {...opens(() => navigate(`/proxmox/${g.type}/${g.vmid}`))}>
                   <td onClick={(e) => e.stopPropagation()}>
                     {!g.template && <input type="checkbox" checked={selected.has(g.vmid)} onChange={() => toggle(g.vmid)} aria-label="Auswählen" />}
                   </td>
@@ -421,7 +421,7 @@ function HardwareTab({ ov, node }) {
             <thead><tr><th>Gerät</th><th>Modell</th><th>Typ</th><th className="num">Größe</th><th>Verwendung</th><th>SMART</th><th className="num">Temp.</th><th className="num">Betriebszeit</th><th>Verschleiß</th></tr></thead>
             <tbody>
               {hw.disks.map((d) => (
-                <tr key={d.devpath} className="clickable" onClick={() => setSmartOf(d)} title="SMART-Werte anzeigen">
+                <tr key={d.devpath} className="clickable" {...opens(() => setSmartOf(d))} title="SMART-Werte anzeigen">
                   <td className="mono">{d.devpath}</td>
                   <td>{d.model}<div className="faint mono" style={{ fontSize: 11.5 }}>{d.serial}</div></td>
                   <td>{d.type === 'ssd' ? 'SSD' : d.type === 'nvme' ? 'NVMe' : d.type === 'hdd' ? `HDD${d.rpm > 0 ? ` · ${d.rpm} U/min` : ''}` : d.type}</td>
