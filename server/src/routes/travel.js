@@ -237,7 +237,7 @@ travelRouter.put('/travel/trips/:id', (req, res) => {
   const trip = tripOf(req.params.id);
   const v = tripValues(req.body);
   let moved = 0;
-  db.transaction(() => {
+  withFinance(trip.id, () => {
     db.prepare(`UPDATE trips SET title = @title, destination = @destination, start_date = @start_date, end_date = @end_date,
       color = @color, budget = @budget, notes = @notes, lat = @lat, lng = @lng WHERE id = @id`).run({ ...v, id: trip.id });
     // when the dates move, the plan moves with them (same day number); days that fall off the end become ideas
@@ -249,13 +249,17 @@ travelRouter.put('/travel/trips/:id', (req, res) => {
       }
     }
     moved = db.prepare('UPDATE trip_items SET day = NULL WHERE trip_id = ? AND day IS NOT NULL AND (day < ? OR day > ?)').run(trip.id, v.start_date, v.end_date).changes;
-  })();
+  });
   res.json({ ...db.prepare('SELECT * FROM trips WHERE id = ?').get(trip.id), moved });
 });
 
 travelRouter.delete('/travel/trips/:id', (req, res) => {
-  const old = db.prepare('SELECT cover_file FROM trips WHERE id = ?').get(Number(req.params.id));
-  db.prepare('DELETE FROM trips WHERE id = ?').run(Number(req.params.id));
+  const id = Number(req.params.id);
+  const old = db.prepare('SELECT cover_file FROM trips WHERE id = ?').get(id);
+  db.transaction(() => {
+    if (req.query.finance === 'delete') for (const type of Object.keys(COST_TABLES)) deleteExpenses(type, 'trip_id', id);
+    db.prepare('DELETE FROM trips WHERE id = ?').run(id);
+  })();
   removeCoverFile(old?.cover_file);
   res.json({ ok: true });
 });
@@ -297,14 +301,14 @@ travelRouter.put('/travel/items/:id', (req, res) => {
   if (!old) throw new HttpError(404, 'Eintrag nicht gefunden');
   const v = itemValues(req.body, tripOf(old.trip_id));
   const sort = v.day === old.day ? old.sort : nextSort(old.trip_id, v.day);
-  db.prepare(`UPDATE trip_items SET day = @day, sort = @sort, time = @time, kind = @kind, title = @title, address = @address, lat = @lat, lng = @lng,
-    cost = @cost, url = @url, notes = @notes, done = @done WHERE id = @id`).run({ ...v, sort, id: old.id });
+  withFinance(old.trip_id, () => db.prepare(`UPDATE trip_items SET day = @day, sort = @sort, time = @time, kind = @kind, title = @title, address = @address,
+    lat = @lat, lng = @lng, cost = @cost, url = @url, notes = @notes, done = @done WHERE id = @id`).run({ ...v, sort, id: old.id }));
   res.json(itemOf(old.id));
 });
 
 travelRouter.delete('/travel/items/:id', (req, res) => {
   // like bookings: attached documents stay in Dateien
-  db.prepare('DELETE FROM trip_items WHERE id = ?').run(Number(req.params.id));
+  deleteCost(req, 'item');
   res.json({ ok: true });
 });
 
@@ -314,7 +318,7 @@ travelRouter.post('/travel/trips/:id/items/order', (req, res) => {
   const list = Array.isArray(req.body?.items) ? req.body.items : [];
   const upd = db.prepare('UPDATE trip_items SET day = ?, sort = ? WHERE id = ? AND trip_id = ?');
   const pos = new Map();
-  db.transaction(() => {
+  withFinance(trip.id, () => {
     for (const it of list) {
       const day = it.day && isDate(it.day) && it.day >= trip.start_date && it.day <= trip.end_date ? it.day : null;
       const key = day || '';
@@ -322,7 +326,7 @@ travelRouter.post('/travel/trips/:id/items/order', (req, res) => {
       pos.set(key, sort + 1);
       upd.run(day, sort, Number(it.id), trip.id);
     }
-  })();
+  });
   res.json({ ok: true });
 });
 
@@ -367,18 +371,18 @@ travelRouter.post('/travel/trips/:id/bookings', (req, res) => {
 });
 
 travelRouter.put('/travel/bookings/:id', (req, res) => {
-  const id = Number(req.params.id);
+  const old = db.prepare('SELECT id, trip_id FROM trip_bookings WHERE id = ?').get(Number(req.params.id));
+  if (!old) throw new HttpError(404, 'Buchung nicht gefunden');
   const v = bookingValues(req.body);
-  const info = db.prepare(`UPDATE trip_bookings SET kind = @kind, title = @title, start_date = @start_date, start_time = @start_time, end_date = @end_date,
+  withFinance(old.trip_id, () => db.prepare(`UPDATE trip_bookings SET kind = @kind, title = @title, start_date = @start_date, start_time = @start_time, end_date = @end_date,
     end_time = @end_time, from_place = @from_place, to_place = @to_place, address = @address, lat = @lat, lng = @lng, booking_ref = @booking_ref,
-    cost = @cost, paid = @paid, url = @url, notes = @notes WHERE id = @id`).run({ ...v, id });
-  if (!info.changes) throw new HttpError(404, 'Buchung nicht gefunden');
-  res.json(db.prepare('SELECT * FROM trip_bookings WHERE id = ?').get(id));
+    cost = @cost, paid = @paid, url = @url, notes = @notes WHERE id = @id`).run({ ...v, id: old.id }));
+  res.json(db.prepare('SELECT * FROM trip_bookings WHERE id = ?').get(old.id));
 });
 
 travelRouter.delete('/travel/bookings/:id', (req, res) => {
   // the attached document stays in Dateien; it may be needed later (invoices)
-  db.prepare('DELETE FROM trip_bookings WHERE id = ?').run(Number(req.params.id));
+  deleteCost(req, 'booking');
   res.json({ ok: true });
 });
 
@@ -493,34 +497,26 @@ travelRouter.put('/travel/packing/:id', (req, res) => {
   const checked = req.body?.checked !== undefined ? (req.body.checked ? 1 : 0) : old.checked;
   let buy = [0, 1, 2].includes(Number(req.body?.buy)) && req.body.buy !== null ? Number(req.body.buy) : old.buy || 0;
   if (checked && !old.checked && buy === 1) buy = 2; // packed means it is there now
-  db.prepare('UPDATE trip_packing SET title = ?, category = ?, checked = ?, buy = ?, price = ? WHERE id = ?').run(
-    title,
-    req.body?.category !== undefined ? text(req.body.category, 60) : old.category,
-    checked,
-    buy,
-    req.body?.price !== undefined ? optAmount(req.body.price, 'Preis') : old.price,
-    id,
-  );
-  // a purchase that was moved into Finanzen follows its price, and leaves Finanzen when it is no longer "gekauft"
-  if (old.fin_tx_id) {
-    const now = db.prepare('SELECT buy, price FROM trip_packing WHERE id = ?').get(id);
-    if (now.buy !== 2 || !now.price) {
-      db.prepare('UPDATE trip_packing SET fin_tx_id = NULL WHERE id = ?').run(id);
-      db.prepare('DELETE FROM fin_transactions WHERE id = ?').run(old.fin_tx_id);
-    } else if (now.price !== old.price) db.prepare('UPDATE fin_transactions SET amount = ? WHERE id = ?').run(now.price, old.fin_tx_id);
-  }
+  const category = req.body?.category !== undefined ? text(req.body.category, 60) : old.category;
+  const price = req.body?.price !== undefined ? optAmount(req.body.price, 'Preis') : old.price;
+  withFinance(old.trip_id, () => db.prepare('UPDATE trip_packing SET title = ?, category = ?, checked = ?, buy = ?, price = ? WHERE id = ?')
+    .run(title, category, checked, buy, price, id));
   res.json(db.prepare('SELECT * FROM trip_packing WHERE id = ?').get(id));
 });
 
 travelRouter.delete('/travel/packing/:id', (req, res) => {
-  db.prepare('DELETE FROM trip_packing WHERE id = ?').run(Number(req.params.id));
+  deleteCost(req, 'packing');
   res.json({ ok: true });
 });
 
 travelRouter.post('/travel/trips/:id/packing/reset', (req, res) => {
   const trip = tripOf(req.params.id);
-  if (req.body?.clear) db.prepare('DELETE FROM trip_packing WHERE trip_id = ?').run(trip.id);
-  else db.prepare('UPDATE trip_packing SET checked = 0 WHERE trip_id = ?').run(trip.id);
+  if (req.body?.clear) {
+    db.transaction(() => {
+      if (req.query.finance === 'delete') deleteExpenses('packing', 'trip_id', trip.id);
+      db.prepare('DELETE FROM trip_packing WHERE trip_id = ?').run(trip.id);
+    })();
+  } else db.prepare('UPDATE trip_packing SET checked = 0 WHERE trip_id = ?').run(trip.id);
   res.json({ ok: true });
 });
 
@@ -940,16 +936,6 @@ async function expenseValues(body, trip) {
   };
 }
 
-// a booked expense keeps its Finanzen entry in step
-function syncExpenseTx(row, trip) {
-  if (!row.fin_tx_id) return;
-  db.prepare('UPDATE fin_transactions SET date = ?, amount = ?, payee = ?, note = ? WHERE id = ?').run(
-    row.date, row.eur, row.title.slice(0, 120),
-    row.currency !== 'EUR' ? `Reise: ${trip.title} · ${fmtAmount(row.amount)} ${row.currency} zu ${row.rate}` : `Reise: ${trip.title}`,
-    row.fin_tx_id,
-  );
-}
-
 travelRouter.post('/travel/trips/:id/expenses', ah(async (req, res) => {
   const trip = tripOf(req.params.id);
   const v = await expenseValues(req.body, trip);
@@ -961,24 +947,19 @@ travelRouter.post('/travel/trips/:id/expenses', ah(async (req, res) => {
 travelRouter.put('/travel/expenses/:id', ah(async (req, res) => {
   const old = db.prepare('SELECT * FROM trip_expenses WHERE id = ?').get(Number(req.params.id));
   if (!old) throw new HttpError(404, 'Ausgabe nicht gefunden');
-  const trip = tripOf(old.trip_id);
-  const v = await expenseValues(req.body, trip);
-  db.transaction(() => {
-    db.prepare('UPDATE trip_expenses SET date = @date, title = @title, category = @category, amount = @amount, currency = @currency, rate = @rate, eur = @eur WHERE id = @id').run({ ...v, id: old.id });
-    syncExpenseTx(db.prepare('SELECT * FROM trip_expenses WHERE id = ?').get(old.id), trip);
-  })();
+  const v = await expenseValues(req.body, tripOf(old.trip_id));
+  withFinance(old.trip_id, () => db.prepare('UPDATE trip_expenses SET date = @date, title = @title, category = @category, amount = @amount, currency = @currency, rate = @rate, eur = @eur WHERE id = @id')
+    .run({ ...v, id: old.id }));
   res.json(db.prepare('SELECT * FROM trip_expenses WHERE id = ?').get(old.id));
 }));
 
 // deleting an expense also deletes its Finanzen entry: it was only there because of this expense
 travelRouter.delete('/travel/expenses/:id', (req, res) => {
-  const old = db.prepare('SELECT * FROM trip_expenses WHERE id = ?').get(Number(req.params.id));
-  if (old) {
-    db.transaction(() => {
-      db.prepare('DELETE FROM trip_expenses WHERE id = ?').run(old.id);
-      if (old.fin_tx_id) db.prepare('DELETE FROM fin_transactions WHERE id = ?').run(old.fin_tx_id);
-    })();
-  }
+  const id = Number(req.params.id);
+  db.transaction(() => {
+    deleteExpenses('expense', 'id', id);
+    db.prepare('DELETE FROM trip_expenses WHERE id = ?').run(id);
+  })();
   res.json({ ok: true });
 });
 
@@ -996,6 +977,69 @@ const COST_TABLES = {
   packing: ['trip_packing', 'price'],
 };
 
+// the expense a cost becomes in Finanzen, or null while it does not belong there
+function expenseOf(type, row, trip) {
+  const amount = row[COST_TABLES[type][1]];
+  if (!amount || (type === 'packing' && row.buy !== 2)) return null;
+  const label = type === 'booking' && row.kind !== 'stay' && (row.from_place || row.to_place)
+    ? `${[row.from_place, row.to_place].filter(Boolean).join(' → ')}${row.title && !row.title.includes('→') ? ` (${row.title})` : ''}`
+    : row.title;
+  return {
+    date: { booking: row.start_date, item: row.day, expense: row.date }[type] || trip.start_date,
+    amount,
+    payee: label.slice(0, 120),
+    note: type === 'expense' && row.currency !== 'EUR'
+      ? `Reise: ${trip.title} · ${fmtAmount(row.amount)} ${row.currency} zu ${row.rate}`
+      : `Reise: ${trip.title}`,
+  };
+}
+
+// Runs a change to a trip and passes it on to the costs that are in Finanzen already: a new price always,
+// date, payee and note unless they were corrected there by hand. A cost that is gone leaves Finanzen as well.
+function withFinance(tripId, change) {
+  const linked = () => Object.entries(COST_TABLES).flatMap(([type, [table]]) => (
+    db.prepare(`SELECT * FROM ${table} WHERE trip_id = ? AND fin_tx_id IS NOT NULL`).all(tripId).map((row) => ({ type, table, row }))));
+  return db.transaction(() => {
+    const before = linked();
+    const oldTrip = before.length && tripOf(tripId);
+    const result = change();
+    const trip = before.length && tripOf(tripId);
+    for (const { type, table, row } of before) {
+      const was = expenseOf(type, row, oldTrip);
+      const now = expenseOf(type, db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(row.id), trip);
+      const tx = db.prepare('SELECT * FROM fin_transactions WHERE id = ?').get(row.fin_tx_id);
+      if (!tx) continue;
+      if (!now) {
+        if (was) db.prepare('DELETE FROM fin_transactions WHERE id = ?').run(tx.id);
+        continue;
+      }
+      const follow = (key) => (tx[key] === was?.[key] ? now[key] : tx[key]);
+      db.prepare('UPDATE fin_transactions SET date = ?, amount = ?, payee = ?, note = ? WHERE id = ?').run(
+        type === 'packing' ? tx.date : follow('date'), // bought on that day, whenever the trip is
+        now.amount === was?.amount ? tx.amount : now.amount,
+        follow('payee'),
+        follow('note'),
+        tx.id,
+      );
+    }
+    return result;
+  })();
+}
+
+// takes what was transferred out of Finanzen again; `col` is the id of the row or of its trip
+function deleteExpenses(type, col, id) {
+  db.prepare(`DELETE FROM fin_transactions WHERE id IN (SELECT fin_tx_id FROM ${COST_TABLES[type][0]} WHERE ${col} = ?)`).run(id);
+}
+
+// deletes a cost; its expense stays in Finanzen (the money was spent) unless the request has ?finance=delete
+function deleteCost(req, type) {
+  const id = Number(req.params.id);
+  db.transaction(() => {
+    if (req.query.finance === 'delete') deleteExpenses(type, 'id', id);
+    db.prepare(`DELETE FROM ${COST_TABLES[type][0]} WHERE id = ?`).run(id);
+  })();
+}
+
 // entries: [{ type: 'booking' | 'item' | 'expense' | 'packing', id }]; each becomes an expense in category "Urlaub"
 travelRouter.post('/travel/trips/:id/finance', (req, res) => {
   const trip = tripOf(req.params.id);
@@ -1004,19 +1048,14 @@ travelRouter.post('/travel/trips/:id/finance', (req, res) => {
   let added = 0;
   db.transaction(() => {
     for (const e of entries) {
-      const [table, col] = (ownKey(COST_TABLES, e.type) && COST_TABLES[e.type]) || [];
+      const [table] = (ownKey(COST_TABLES, e.type) && COST_TABLES[e.type]) || [];
       if (!table) continue;
       const row = db.prepare(`SELECT * FROM ${table} WHERE id = ? AND trip_id = ?`).get(Number(e.id), trip.id);
-      if (!row || !row[col] || row.fin_tx_id || (e.type === 'packing' && row.buy !== 2)) continue;
-      const date = (e.type === 'booking' ? row.start_date : e.type === 'item' ? row.day : e.type === 'expense' ? row.date : null)
-        || (e.type === 'packing' && trip.start_date > isoDay(new Date()) ? isoDay(new Date()) : trip.start_date);
-      const label = e.type === 'booking' && row.kind !== 'stay' && (row.from_place || row.to_place)
-        ? `${[row.from_place, row.to_place].filter(Boolean).join(' → ')}${row.title && !row.title.includes('→') ? ` (${row.title})` : ''}`
-        : row.title;
-      const note = e.type === 'expense' && row.currency !== 'EUR'
-        ? `Reise: ${trip.title} · ${fmtAmount(row.amount)} ${row.currency} zu ${row.rate}`
-        : `Reise: ${trip.title}`;
-      const txId = bookExpense({ date, amount: row[col], category, payee: label.slice(0, 120), note });
+      const expense = row && !row.fin_tx_id && expenseOf(e.type, row, trip);
+      if (!expense) continue;
+      const today = isoDay();
+      if (e.type === 'packing' && expense.date > today) expense.date = today; // bought before the trip
+      const txId = bookExpense({ ...expense, category });
       db.prepare(`UPDATE ${table} SET fin_tx_id = ? WHERE id = ?`).run(txId, row.id);
       if (e.type === 'booking') db.prepare('UPDATE trip_bookings SET paid = 1 WHERE id = ?').run(row.id);
       added++;

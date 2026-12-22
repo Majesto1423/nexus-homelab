@@ -226,6 +226,35 @@ function ModalFoot({ onDelete, onClose, onSave, saving }) {
   );
 }
 
+// Deleting something whose costs were taken over into Finanzen: whether the expenses stay there is asked, not assumed.
+// `rows` are its cost rows; onDelete('?finance=delete') takes them out of Finanzen as well.
+function DeleteBooked({ title, children, rows, onDelete, onClose }) {
+  const sum = money(rows.reduce((s, r) => s + r.cost, 0));
+  return (
+    <Modal title={title} onClose={onClose}
+      footer={(
+        <>
+          <button className="btn" onClick={onClose}>Abbrechen</button>
+          <div className="spacer" />
+          <button className="btn danger" onClick={() => onDelete('?finance=delete')}>Auch in Finanzen löschen</button>
+          <button className="btn primary" onClick={() => onDelete('')}>In Finanzen behalten</button>
+        </>
+      )}>
+      {children}
+      <p style={{ margin: 0 }}>{rows.length === 1 ? `In Finanzen steht dafür eine Ausgabe über ${sum}. Soll sie dort bleiben?` : `In Finanzen stehen dafür ${rows.length} Ausgaben, zusammen ${sum}. Sollen sie dort bleiben?`}</p>
+    </Modal>
+  );
+}
+
+// what is in Finanzen already: of the whole trip, of one kind of cost or of a single one
+const bookedRows = (trip, type, id) => (moduleOn('finance') ? costRows(trip).filter((r) => r.fin && (!type || r.type === type) && (!id || r.id === id)) : []);
+
+// shown in the form of a cost that is in Finanzen
+function BookedHint({ value }) {
+  if (!value.fin_tx_id || !moduleOn('finance')) return null;
+  return <div className="hint" style={{ marginTop: 10 }}>In Finanzen gebucht – {parseAmount(value.cost) ? 'Änderungen werden dort übernommen.' : 'ohne Preis wird die Ausgabe dort gelöscht.'}</div>;
+}
+
 function TripModal({ trip, onClose, onSaved }) {
   const navigate = useNavigate();
   const [v, setV] = useState(() => {
@@ -252,13 +281,27 @@ function TripModal({ trip, onClose, onSaved }) {
       onSaved(r);
     } catch (err) { setError(err.message); setSaving(false); }
   };
-  const remove = async () => {
-    if (!window.confirm(`Reise „${v.title}“ mit Plan, Buchungen und Packliste wirklich löschen? Angehängte Dateien bleiben unter Dateien erhalten.`)) return;
-    await api.del(`/api/travel/trips/${v.id}`);
-    toast('Reise gelöscht');
-    navigate('/travel');
+  const [asking, setAsking] = useState(false);
+  const booked = v.id ? bookedRows(trip) : [];
+  const del = async (query = '') => {
+    try {
+      await api.del(`/api/travel/trips/${v.id}${query}`);
+      toast('Reise gelöscht');
+      navigate('/travel');
+    } catch (err) { toast(err.message, true); }
+  };
+  const remove = () => {
+    if (booked.length) setAsking(true);
+    else if (window.confirm(`Reise „${trip.title}“ mit Plan, Buchungen und Packliste wirklich löschen? Angehängte Dateien bleiben unter Dateien erhalten.`)) del();
   };
   const nights = v.start_date && v.end_date ? diffDays(v.start_date, v.end_date) : null;
+  if (asking) {
+    return (
+      <DeleteBooked title={`Reise „${trip.title}“ löschen`} rows={booked} onDelete={del} onClose={() => setAsking(false)}>
+        <p style={{ marginTop: 0 }}>Plan, Buchungen und Packliste werden gelöscht. Angehängte Dateien bleiben unter Dateien erhalten.</p>
+      </DeleteBooked>
+    );
+  }
   return (
     <Modal wide title={v.id ? 'Reise bearbeiten' : 'Neue Reise'} onClose={onClose}
       footer={<ModalFoot onDelete={v.id && remove} onClose={onClose} onSave={save} saving={saving} />}>
@@ -326,11 +369,19 @@ function ItemModal({ trip, item, onClose, onSaved }) {
       setV((s) => ({ ...s, files: s.files.filter((x) => x.id !== f.id) }));
     } catch (err) { toast(err.message, true); }
   };
-  const remove = async () => {
-    if (!window.confirm(`„${v.title}“ aus dem Plan löschen?`)) return;
-    await api.del(`/api/travel/items/${v.id}`);
-    onSaved('Gelöscht');
+  const [asking, setAsking] = useState(false);
+  const booked = v.id ? bookedRows(trip, 'item', v.id) : [];
+  const del = async (query = '') => {
+    try {
+      await api.del(`/api/travel/items/${v.id}${query}`);
+      onSaved('Gelöscht');
+    } catch (err) { toast(err.message, true); }
   };
+  const remove = () => {
+    if (booked.length) setAsking(true);
+    else if (window.confirm(`„${item.title}“ aus dem Plan löschen?`)) del();
+  };
+  if (asking) return <DeleteBooked title={`„${item.title}“ aus dem Plan löschen`} rows={booked} onDelete={del} onClose={() => setAsking(false)} />;
   const dayOpts = [['', 'Ideen (noch ohne Tag)'], ...days.map((d, i) => [d, `Tag ${i + 1} · ${dayLabel(d)}`])];
   return (
     <Modal wide title={v.id ? 'Eintrag bearbeiten' : 'Ort oder Aktivität hinzufügen'} onClose={onClose}
@@ -384,6 +435,7 @@ function ItemModal({ trip, item, onClose, onSaved }) {
         </div>
         <button type="submit" hidden />
       </form>
+      <BookedHint value={v} />
       {error && <div className="error-box" style={{ marginTop: 14 }}>{error}</div>}
     </Modal>
   );
@@ -418,10 +470,17 @@ function BookingModal({ trip, booking, onClose, onSaved }) {
       onSaved();
     } catch (err) { setError(err.message); setSaving(false); setProgress(null); }
   };
-  const remove = async () => {
-    if (!window.confirm(`„${v.title}“ löschen?`)) return;
-    await api.del(`/api/travel/bookings/${v.id}`);
-    onSaved('Gelöscht');
+  const [asking, setAsking] = useState(false);
+  const booked = v.id ? bookedRows(trip, 'booking', v.id) : [];
+  const del = async (query = '') => {
+    try {
+      await api.del(`/api/travel/bookings/${v.id}${query}`);
+      onSaved('Gelöscht');
+    } catch (err) { toast(err.message, true); }
+  };
+  const remove = () => {
+    if (booked.length) setAsking(true);
+    else if (window.confirm(`„${booking.title}“ löschen?`)) del();
   };
   const detach = async () => {
     await api.del(`/api/travel/bookings/${v.id}/file`);
@@ -432,6 +491,7 @@ function BookingModal({ trip, booking, onClose, onSaved }) {
     await api.del(`/api/travel/bookings/${v.id}/airtrail`);
     set('airtrail_id', null);
   };
+  if (asking) return <DeleteBooked title={`„${booking.title}“ löschen`} rows={booked} onDelete={del} onClose={() => setAsking(false)} />;
 
   return (
     <Modal wide title={v.id ? 'Buchung bearbeiten' : 'Neue Buchung'} onClose={onClose}
@@ -496,6 +556,7 @@ function BookingModal({ trip, booking, onClose, onSaved }) {
         )}
         <button type="submit" hidden />
       </form>
+      <BookedHint value={v} />
       {error && <div className="error-box" style={{ marginTop: 14 }}>{error}</div>}
     </Modal>
   );
@@ -1946,20 +2007,32 @@ function PackingView({ trip, setTrip, reload }) {
     setTrip((t) => ({ ...t, packing: t.packing.map((x) => (x.id === p.id ? { ...x, ...patch } : x)) }));
     api.put(`/api/travel/packing/${p.id}`, { checked: !p.checked }).catch((e) => { toast(e.message, true); reload(); });
   };
-  const remove = (p) => {
+  const [asking, setAsking] = useState(null); // item to delete that is in Finanzen, or 'all'
+  const askingFor = asking === 'all' ? bookedRows(trip, 'packing') : asking ? bookedRows(trip, 'packing', asking.id) : [];
+  const remove = (p, query) => {
+    if (query == null && bookedRows(trip, 'packing', p.id).length) { setAsking(p); return; }
+    setAsking(null);
     setTrip((t) => ({ ...t, packing: t.packing.filter((x) => x.id !== p.id) }));
-    api.del(`/api/travel/packing/${p.id}`).catch(() => reload());
+    api.del(`/api/travel/packing/${p.id}${query || ''}`).catch((e) => { toast(e.message, true); reload(); });
   };
   const importFrom = async (from) => {
     if (!from) return;
-    const r = await api.post(`/api/travel/trips/${trip.id}/packing/import`, { from });
-    toast(r.added ? `${r.added} Einträge hinzugefügt` : 'Alles schon auf der Liste');
-    reload();
+    try {
+      const r = await api.post(`/api/travel/trips/${trip.id}/packing/import`, { from });
+      toast(r.added ? `${r.added} Einträge hinzugefügt` : 'Alles schon auf der Liste');
+      reload();
+    } catch (e) { toast(e.message, true); }
   };
-  const reset = async (clear) => {
-    if (clear && !window.confirm('Die ganze Packliste leeren?')) return;
-    await api.post(`/api/travel/trips/${trip.id}/packing/reset`, { clear });
-    reload();
+  const reset = async (clear, query) => {
+    if (clear && query == null) {
+      if (bookedRows(trip, 'packing').length) { setAsking('all'); return; }
+      if (!window.confirm('Die ganze Packliste leeren?')) return;
+    }
+    setAsking(null);
+    try {
+      await api.post(`/api/travel/trips/${trip.id}/packing/reset${query || ''}`, { clear });
+      reload();
+    } catch (e) { toast(e.message, true); }
   };
 
   return (
@@ -2049,6 +2122,10 @@ function PackingView({ trip, setTrip, reload }) {
         })}
       </div>
       {list.length > 0 && <button className="btn sm ghost danger tr-pack-clear" onClick={() => reset(true)}><Trash2 size={14} /> Liste leeren</button>}
+      {asking && (
+        <DeleteBooked title={asking === 'all' ? 'Packliste leeren' : `„${asking.title}“ von der Packliste löschen`} rows={askingFor}
+          onDelete={(query) => (asking === 'all' ? reset(true, query) : remove(asking, query))} onClose={() => setAsking(null)} />
+      )}
     </div>
   );
 }
