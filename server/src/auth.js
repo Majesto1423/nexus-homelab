@@ -73,6 +73,9 @@ export function requireAuth(req, res, next) {
   if (!user) return res.status(401).json({ error: 'Nicht angemeldet' });
   // Custom header blocks cross-site form posts (a plain HTML form cannot set it).
   if (req.method !== 'GET' && req.headers['x-hl'] !== '1') return res.status(403).json({ error: 'Ungültige Anfrage' });
+  // the page belongs to somebody who signed out since (web/src/api.js): their text must not end up in this account
+  const page = req.headers['x-hl-user'];
+  if (page && page !== String(user.id)) return res.status(401).json({ error: 'In diesem Browser ist inzwischen ein anderes Konto angemeldet' });
   req.user = user;
   next();
 }

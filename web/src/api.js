@@ -1,6 +1,12 @@
+import { currentUser } from './access.js';
+
+// Every request says whose page it comes from. When somebody else has signed in in another tab meanwhile, the server
+// refuses, instead of mixing the two accounts.
+const headersOf = () => ({ 'X-HL': '1', ...(currentUser() && { 'X-HL-User': String(currentUser().id) }) });
+
 // an answer nobody waits for any more (`signal` was aborted) never arrives: neither then() nor catch() runs
 async function request(method, url, body, signal) {
-  const headers = { 'X-HL': '1' };
+  const headers = headersOf();
   let payload = body;
   if (body !== undefined && !(body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
@@ -37,7 +43,7 @@ export function uploadWithProgress(url, formData, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
-    xhr.setRequestHeader('X-HL', '1');
+    for (const [name, value] of Object.entries(headersOf())) xhr.setRequestHeader(name, value);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
     xhr.onload = () => {
       let data = {};

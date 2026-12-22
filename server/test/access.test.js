@@ -87,6 +87,16 @@ test('finance input is checked', async () => {
   assert.equal((await lea.post('/api/finance/transactions', { date: '2026-12-01', amount: 'abc' })).status, 400);
 });
 
+test('a page of somebody else in the same browser changes nothing in this account', async () => {
+  const adminId = (await admin.get('/api/auth/status')).data.user.id;
+  const tx = { date: '2026-05-05', amount: 5, category: 'Test' };
+  const r = await lea.post('/api/finance/transactions', tx, { headers: { 'x-hl-user': String(adminId) } });
+  assert.equal(r.status, 401);
+  assert.match(r.data.error, /anderes Konto/);
+  assert.equal((await lea.get('/api/finance/transactions?from=2026-05-05&to=2026-05-05')).data.length, 0);
+  assert.equal((await lea.post('/api/finance/transactions', tx, { headers: { 'x-hl-user': String(leaId) } })).status, 200);
+});
+
 test('a changed right counts right away', async () => {
   const r = await admin.put(`/api/users/${leaId}`, { perms: { planner: 'edit', finance: 'edit' } });
   assert.equal(r.status, 200);

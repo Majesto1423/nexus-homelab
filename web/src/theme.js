@@ -1,5 +1,6 @@
 // Appearance: a design (colors + shape) and a light/dark mode, both stored per device.
 // index.html applies them before the first paint; this module changes them at runtime.
+import { api } from './api.js';
 
 export const DESIGNS = [
   { id: 'standard', name: 'Typenschild', text: 'Lichtgrau wie der Serverschrank, Signal-Orange, DIN-Schrift',
@@ -275,10 +276,7 @@ function pushSoon() {
   if (isLocalOnly()) return;
   clearTimeout(pushTimer);
   pushTimer = setTimeout(() => {
-    fetch('/api/appearance', {
-      method: 'PUT', credentials: 'same-origin', headers: { 'X-HL': '1', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ design: getDesign(), custom: cleanCustom(getCustom()) }),
-    }).catch(() => {});
+    api.put('/api/appearance', { design: getDesign(), custom: cleanCustom(getCustom()) }).catch(() => {});
   }, 600);
 }
 
@@ -294,9 +292,7 @@ function applyRemote(r) {
 export async function syncAppearance() {
   if (isLocalOnly()) return;
   try {
-    const res = await fetch('/api/appearance', { credentials: 'same-origin', headers: { 'X-HL': '1' } });
-    if (!res.ok) return;
-    const r = await res.json();
+    const r = await api.get('/api/appearance');
     if (!r?.design) pushSoon(); else applyRemote(r);
   } catch {}
 }
