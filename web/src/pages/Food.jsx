@@ -53,7 +53,7 @@ function Stepper({ value, onChange, min = 0.5, step = 1, label = 'Portionen' }) 
   const dec = () => onChange(Math.max(min, value <= 1 ? Math.max(min, value - 0.5) : value - step));
   const inc = () => onChange(value < 1 ? value + 0.5 : value + step);
   return (
-    <span className="fd-stepper" aria-label={label}>
+    <span className="fd-stepper" role="group" aria-label={label}>
       <button type="button" onClick={dec} disabled={value <= min} aria-label="Weniger"><Minus size={14} /></button>
       <b>{fmtNum(value)}</b>
       <button type="button" onClick={inc} aria-label="Mehr"><Plus size={14} /></button>
@@ -152,7 +152,7 @@ function PlanEntryModal({ entry, onClose, onDone }) {
             <select value={e.meal} onChange={(x) => save({ meal: x.target.value })}>{Object.entries(MEAL_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           </label>
         </div>
-        <label className="field"><span>Portionen</span><span><Stepper value={e.servings || 1} onChange={(v) => save({ servings: v })} /></span></label>
+        <div className="field"><span>Portionen</span><span><Stepper value={e.servings || 1} onChange={(v) => save({ servings: v })} /></span></div>
         {!e.recipe_id && <label className="field"><span>Titel</span><input value={e.title || ''} onChange={(x) => typeTitle(x.target.value)} onBlur={() => (e.title?.trim() ? texts.flush() : setE((x) => ({ ...x, title: x.label })))} /></label>}
         <label className="field"><span>Notiz <SaveState state={texts.state} /></span><input value={e.note || ''} placeholder="z. B. „Reste für Mittwoch mitkochen“" onChange={(x) => typeNote(x.target.value)} onBlur={texts.flush} /></label>
         {e.prep_note && <div className="fd-prep"><Clock size={14} /> Am Vortag: {e.prep_note}</div>}
@@ -379,7 +379,7 @@ function QuickPlan({ recipe, date, onClose, onDone }) {
           <label className="field"><span>Tag</span><input type="date" value={d} onChange={(e) => setD(e.target.value)} /></label>
           <label className="field"><span>Mahlzeit</span><select value={m} onChange={(e) => setM(e.target.value)}>{Object.entries(MEAL_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         </div>
-        <label className="field"><span>Portionen</span><span><Stepper value={servings} onChange={setServings} /></span></label>
+        <div className="field"><span>Portionen</span><span><Stepper value={servings} onChange={setServings} /></span></div>
       </div>
     </Modal>
   );

@@ -252,11 +252,11 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
                   </label>
                 </div>
                 {t.due_date && (
-                  <label className="field"><span>Wiederholen</span>
+                  <div className="field" role="group" aria-label="Wiederholen"><span>Wiederholen</span>
                     <RepeatEditor value={t.repeat} anchor={t.due_date} onChange={(repeat) => change({ repeat }, 400)} />
-                  </label>
+                  </div>
                 )}
-                <label className="field"><span>Priorität</span>
+                <div className="field" role="group" aria-label="Priorität"><span>Priorität</span>
                   <span className="seg pl-prio">
                     {PRIORITIES.map(([v, label, color]) => (
                       <button key={v} type="button" className={(t.priority || 0) === v ? 'on' : ''} onClick={() => change({ priority: v })}>
@@ -264,7 +264,7 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
                       </button>
                     ))}
                   </span>
-                </label>
+                </div>
                 {t.due_date && (
                   <label className="field"><span>Erinnerung</span>
                     <select value={t.remind ?? ''} onChange={(e) => change({ remind: e.target.value === '' ? null : Number(e.target.value) })}>
@@ -382,18 +382,18 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
           {!allDay && <label className="field"><span>Uhrzeit</span><input type="time" value={e.end_time || ''} onChange={(x) => set({ end_time: x.target.value })} /></label>}
         </div>
         <label className="field"><span>Ort</span><input value={e.location || ''} onChange={(x) => set({ location: x.target.value })} placeholder="optional" /></label>
-        <label className="field"><span>Wiederholen</span><RepeatEditor value={e.repeat} anchor={e.start_date} onChange={(repeat) => set({ repeat })} /></label>
+        <div className="field" role="group" aria-label="Wiederholen"><span>Wiederholen</span><RepeatEditor value={e.repeat} anchor={e.start_date} onChange={(repeat) => set({ repeat })} /></div>
         <div className="pl-2">
           <label className="field"><span>Erinnerung</span>
             <select value={e.remind ?? ''} onChange={(x) => set({ remind: x.target.value === '' ? null : Number(x.target.value) })}>
               {REMIND_OPTIONS.map(([v, l]) => <option key={l} value={v}>{l}</option>)}
             </select>
           </label>
-          <label className="field"><span>Farbe</span>
+          <div className="field" role="group" aria-label="Farbe"><span>Farbe</span>
             <span className="pl-swatches">
               {EVENT_COLORS.map((c) => <button key={c} type="button" className={(e.color || EVENT_COLORS[0]) === c ? 'on' : ''} style={{ background: c }} onClick={() => set({ color: c })} aria-label={c} />)}
             </span>
-          </label>
+          </div>
         </div>
         <label className="field"><span>Notizen</span><textarea value={e.notes || ''} onChange={(x) => set({ notes: x.target.value })} rows={3} /></label>
       </div>
@@ -427,9 +427,9 @@ function ListModal({ list, onClose, onChanged }) {
     )}>
       <div className="pl-form">
         <label className="field"><span>Name</span><input value={l.name} onChange={(e) => setL({ ...l, name: e.target.value })} autoFocus onKeyDown={(e) => e.key === 'Enter' && save()} /></label>
-        <label className="field"><span>Farbe</span>
+        <div className="field" role="group" aria-label="Farbe"><span>Farbe</span>
           <span className="pl-swatches">{LIST_COLORS.map((c) => <button key={c} type="button" className={l.color === c ? 'on' : ''} style={{ background: c }} onClick={() => setL({ ...l, color: c })} aria-label={c} />)}</span>
-        </label>
+        </div>
         {list?.id && <label className="check"><input type="checkbox" checked={!!l.archived} onChange={(e) => setL({ ...l, archived: e.target.checked })} /> Archiviert (in der Übersicht ausblenden)</label>}
       </div>
     </Modal>
