@@ -316,6 +316,13 @@ function FaceThumb({ d, scale }) {
   );
 }
 
+// where something in the shrunk cabinet is on the screen: Safari answers in the cabinet's own pixels, the others in screen pixels
+function screenRect(el) {
+  const r = el.getBoundingClientRect(), col = el.closest('.rk-col'), z = Number(col?.style.zoom) || 1;
+  if (z === 1 || Math.abs(col.getBoundingClientRect().width - col.offsetWidth) >= 1) return r;
+  return { left: (r.left + window.scrollX) * z - window.scrollX, top: (r.top + window.scrollY) * z - window.scrollY, width: r.width * z, height: r.height * z };
+}
+
 function RackColumn({ rack, side, selectedId, onSelect, onDrop, drag, setDrag, wiring, zoom }) {
   const [hover, setHover] = useState(null);
   const devices = rack.devices.filter((d) => sidesOf(d).includes(side));
@@ -369,7 +376,7 @@ function RackColumn({ rack, side, selectedId, onSelect, onDrop, drag, setDrag, w
                   title={`${d.name} · HE ${heLabel(d)}${back ? ' · Rückseite' : ''}`}
                   draggable={!back}
                   onDragStart={(e) => {
-                    const r = e.currentTarget.getBoundingClientRect();
+                    const r = screenRect(e.currentTarget);
                     const grab = Math.min(d.height - 1, Math.floor(((e.clientY - r.top) / r.height) * d.height));
                     e.dataTransfer.setData('text/plain', String(d.id));
                     e.dataTransfer.effectAllowed = 'move';
@@ -410,7 +417,7 @@ const CableLayer = forwardRef(function CableLayer({ containerRef, cables, wire, 
     const base = root.getBoundingClientRect();
     const next = {};
     root.querySelectorAll('[data-port]').forEach((el) => {
-      const r = el.getBoundingClientRect();
+      const r = screenRect(el);
       next[el.dataset.port] = { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2 };
     });
     setPos(next);
