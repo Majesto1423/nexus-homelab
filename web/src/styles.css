@@ -5074,8 +5074,8 @@ a.kpi:hover { background: var(--surface-2); }
 .dr-rail button:hover { background: var(--surface-2); color: var(--text); }
 .dr-rail button.on { background: var(--surface-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--text-3); }
 .dr-rail-gap { flex: 1; min-height: 8px; }
-.dr-color { width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--surface); outline: 1px solid var(--border); cursor: pointer; position: relative; }
-.dr-color input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.dr-rail .dr-color { flex-shrink: 0; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.dr-rail .dr-color[aria-expanded='true'] { box-shadow: 0 0 0 2px var(--accent); }
 .dr-stage { flex: 1; min-width: 0; position: relative; overflow: hidden; background: var(--surface-2); }
 .dr-canvas { position: absolute; inset: 0; touch-action: none; display: block; cursor: crosshair; }
 .dr-canvas.tool-brush, .dr-canvas.tool-eraser { cursor: none; }
@@ -5097,6 +5097,20 @@ a.kpi:hover { background: var(--surface-2); }
 .dr-slider input[type='range'] { padding: 0; min-height: 0; height: 20px; border: 0; accent-color: var(--accent); background: none; outline: none; }
 .dr-slider b { font-weight: 500; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
 .dr-slider select { grid-column: 2 / 4; height: 30px; min-height: 0; padding: 0 8px; }
+.dr-picker { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: center; }
+.dr-picker .dr-slider { grid-column: 1 / -1; }
+.dr-wheel { position: relative; width: 136px; aspect-ratio: 1; border-radius: 50%; cursor: crosshair; touch-action: none; -webkit-user-select: none; user-select: none;
+  background: radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0)), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); box-shadow: 0 0 0 1px var(--border); }
+.dr-wheel:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.dr-wheel-dim { position: absolute; inset: 0; border-radius: 50%; background: #000; pointer-events: none; }
+.dr-wheel-dot { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); pointer-events: none; }
+.dr-picker-now { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dr-picker-now i { height: 44px; border: 1px solid var(--border); border-radius: calc(8px * var(--round)); }
+.dr-picker-now input { width: 100%; min-height: 0; height: 32px; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.dr-color-back { position: absolute; inset: 0; z-index: 9; touch-action: none; }
+.dr-color-pop { position: absolute; left: 10px; bottom: 10px; z-index: 10; width: min(330px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow-y: auto; outline: none;
+  display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: calc(10px * var(--round)); box-shadow: var(--shadow-lg); }
+.dr-color-pop .dr-wheel { width: 184px; }
 .dr-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
 .dr-swatches button { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border); cursor: pointer; padding: 0; }
 .dr-swatches button.on { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -5130,6 +5144,14 @@ a.kpi:hover { background: var(--surface-2); }
   .dr-rail-gap { display: none; }
   .dr-zoom { display: none; }
   .dr-float { bottom: 8px; }
+}
+/* a phone held sideways */
+@media (max-height: 420px) and (min-width: 601px) {
+  .dr-rail { overflow-y: auto; scrollbar-width: none; }
+  .dr-rail-gap { min-height: 0; }
+  .dr-rail .dr-color { width: 30px; height: 30px; align-self: center; }
+  .dr-color-pop { width: min(470px, calc(100% - 20px)); padding: 10px 14px; gap: 8px; }
+  .dr-color-pop .dr-wheel { width: 116px; }
 }
 .dr-editor.preview .dr-top, .dr-editor.preview .dr-rail, .dr-editor.preview .dr-panel, .dr-editor.preview .dr-float { display: none; }
 .dr-editor.preview .dr-canvas { cursor: grab; }

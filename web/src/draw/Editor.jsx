@@ -8,7 +8,9 @@ import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { Modal, PageSkeleton, toast, useLoad } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
+import { ColorPicker, ColorPopover } from './ColorPicker.jsx';
 import { BLENDS, DrawEngine, emptyMesh, hasMesh, imageCorners, loadImage, warpPoint } from './engine.js';
+import Slider from './Slider.jsx';
 
 // The drawing editor: tool rail left, canvas in the middle, brush settings and layers on the right.
 // Pen pressure, two-finger zoom/pan on touch, Ctrl+V / drag & drop for pictures, autosave.
@@ -76,6 +78,7 @@ export default function Editor({ id }) {
   const [zoom, setZoom] = useState(1);
   const [panel, setPanel] = useState(() => window.innerWidth > 900);
   const [picking, setPicking] = useState(false);
+  const [colorOpen, setColorOpen] = useState(false);
   const [lockRatio, setLockRatio] = useState(true);
   const [allLayers, setAllLayers] = useState(true);
   const [asBackground, setAsBackground] = useState(false);
@@ -705,6 +708,7 @@ export default function Editor({ id }) {
     setPreviewState(on);
     if (eng) eng.compare = false;
     setCompare(false);
+    setColorOpen(false);
     const root = rootRef.current;
     if (on && root?.requestFullscreen && !document.fullscreenElement) root.requestFullscreen().catch(() => {});
     if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -820,12 +824,10 @@ export default function Editor({ id }) {
       <div className="dr-body">
         <div className="dr-rail">
           {TOOLS.map(([k, label, Icon, key]) => (
-            <button key={k} className={tool === k ? 'on' : ''} onClick={() => setPrefs({ tool: k })} title={`${label} (${key})`} aria-label={label}><Icon size={19} /></button>
+            <button key={k} className={tool === k ? 'on' : ''} onClick={() => { setPrefs({ tool: k }); setColorOpen(false); }} title={`${label} (${key})`} aria-label={label}><Icon size={19} /></button>
           ))}
           <span className="dr-rail-gap" />
-          <label className="dr-color" title="Farbe" style={{ background: prefs.color }}>
-            <input type="color" value={prefs.color} onChange={(e) => setColor(e.target.value)} />
-          </label>
+          <button className="dr-color" style={{ background: prefs.color }} onClick={() => setColorOpen((o) => !o)} title="Farbe" aria-label="Farbe" aria-expanded={colorOpen} />
         </div>
 
         <div className="dr-stage" ref={wrapRef}>
@@ -834,6 +836,12 @@ export default function Editor({ id }) {
             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
             onPointerLeave={() => { hoverRef.current = null; requestRender(); }}
             onContextMenu={(e) => e.preventDefault()} />
+          {colorOpen && (
+            <ColorPopover onClose={() => setColorOpen(false)}>
+              <ColorPicker value={prefs.color} onChange={(color) => setPrefs({ color })} onPick={setColor} />
+              <Swatches prefs={prefs} setColor={setColor} />
+            </ColorPopover>
+          )}
           {preview && (
             <div className="dr-preview-bar">
               {eng.layers.length > 1 && eng.layers[0].type === 'image' && (
@@ -873,8 +881,8 @@ export default function Editor({ id }) {
             <ToolSettings tool={tool} prefs={prefs} setPrefs={setPrefs} setColor={setColor} sizeKey={sizeKey}
               allLayers={allLayers} setAllLayers={setAllLayers} lockRatio={lockRatio} setLockRatio={setLockRatio} />
             {active?.type === 'image' && <WrapPanel eng={eng} layer={active} act={act} prefs={prefs} setPrefs={setPrefs} />}
-            {active?.type === 'paint' && <MotifPanel eng={eng} layer={active} onAdd={addPicture} />}
             <LayersPanel eng={eng} act={act} />
+            {active?.type === 'paint' && <MotifPanel eng={eng} layer={active} onAdd={addPicture} />}
             <div className="dr-section">
               <div className="dr-section-head">Leinwand</div>
               <div className="dr-row">
@@ -1007,24 +1015,22 @@ function ExportButton({ onExport, hasBackground }) {
   );
 }
 
-function Slider({ label, value, min, max, step = 1, onChange, onStart, onEnd, format = (v) => v }) {
+function Swatches({ prefs, setColor }) {
   return (
-    <label className="dr-slider">
-      <span>{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))}
-        onPointerDown={onStart} onKeyDown={onStart} onPointerUp={onEnd} onKeyUp={onEnd} onBlur={onEnd} />
-      <b>{format(value)}</b>
-    </label>
-  );
-}
-
-function ToolSettings({ tool, prefs, setPrefs, setColor, sizeKey, allLayers, setAllLayers, lockRatio, setLockRatio }) {
-  const colors = (
     <div className="dr-swatches">
       {[...new Set([...prefs.recent, ...SWATCHES])].slice(0, 16).map((c) => (
         <button key={c} className={c === prefs.color ? 'on' : ''} style={{ background: c }} onClick={() => setColor(c)} title={c} aria-label={c} />
       ))}
     </div>
+  );
+}
+
+function ToolSettings({ tool, prefs, setPrefs, setColor, sizeKey, allLayers, setAllLayers, lockRatio, setLockRatio }) {
+  const colors = (
+    <>
+      <ColorPicker value={prefs.color} onChange={(color) => setPrefs({ color })} onPick={setColor} />
+      <Swatches prefs={prefs} setColor={setColor} />
+    </>
   );
   if (tool === 'brush' || tool === 'eraser') {
     return (
@@ -1092,7 +1098,7 @@ function ToolSettings({ tool, prefs, setPrefs, setColor, sizeKey, allLayers, set
       <div className="dr-section">
         <div className="dr-section-head">Farbe aufnehmen</div>
         <p className="hint">Tippe auf die Leinwand. Danach geht es mit dem Pinsel weiter.</p>
-        {colors}
+        <Swatches prefs={prefs} setColor={setColor} />
       </div>
     );
   }
