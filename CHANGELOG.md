@@ -2,6 +2,12 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 1.9.5 – 23.12.2026
+
+- Zeichnen: Farben wählst du jetzt aus einem Farbkreis. Rundherum liegt der Farbton, zur Mitte hin wird die Farbe blasser, ein Regler darunter macht sie dunkler. Einen Farbcode kannst du auch eintippen.
+- Zeichnen: Der Farbkreis steht rechts bei Pinsel und Füllen. Am Handy öffnest du ihn über den runden Farbknopf in der Werkzeugleiste, ein Tipp daneben schließt ihn wieder.
+- Zeichnen: Bei Malebenen stehen die Ebenen in der rechten Spalte jetzt über „Um den Arm wickeln“ und sind so schneller erreichbar.
+
 ## 1.9.4 – 23.12.2026
 
 - Dashboard: Module lassen sich jetzt überall auch schmaler ziehen. Bisher sprang ein Modul, das allein in seiner Reihe stand, sofort auf volle Breite zurück, und neben einem höheren Modul passierte gar nichts.
