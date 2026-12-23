@@ -201,9 +201,14 @@ function ShoppingPreview({ from, to, lists, onClose, onDone }) {
             <label key={i.key + i.unit} className={`fd-prev-row ${sel[i.key + i.unit] ? '' : 'off'}`}>
               <input type="checkbox" checked={!!sel[i.key + i.unit]} onChange={(e) => setSel((s) => ({ ...s, [i.key + i.unit]: e.target.checked }))} />
               <i style={{ background: SECTION_COLOR[i.section] }} />
-              <span className="fd-prev-name">{i.name}<small>{i.recipes.join(', ')}</small></span>
-              {i.staple && <span className="badge">immer da</span>}
-              {i.on_list && <span className="badge ok">schon drauf</span>}
+              <span className="fd-prev-name">
+                <span className="fd-prev-top">
+                  {i.name}
+                  {i.staple && <span className="badge">immer da</span>}
+                  {i.on_list && <span className="badge ok">schon drauf</span>}
+                </span>
+                <small>{i.recipes.join(', ')}</small>
+              </span>
               <span className="fd-prev-q">{qty(i.amount, i.unit)}</span>
             </label>
           ))}

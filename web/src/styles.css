@@ -4320,6 +4320,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .fd-prev-row.off { opacity: .55; }
 .fd-prev-row > i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .fd-prev-name { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.fd-prev-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .fd-prev-name small { font-size: calc(12px * var(--fs, 1)); color: var(--text-3); }
 .fd-prev-q { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-2); white-space: nowrap; }
 
