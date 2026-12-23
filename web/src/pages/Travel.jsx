@@ -102,7 +102,8 @@ function TripMap({ points, lines, fitKey, center, selected, onSelect, fitTo, ext
     report();
     const ro = new ResizeObserver(() => m.invalidateSize());
     ro.observe(el.current);
-    return () => { ro.disconnect(); m.remove(); map.current = null; if (mapRef) mapRef.current = null; };
+    // left while still zooming: Leaflet would finish the zoom on the removed map and throw
+    return () => { ro.disconnect(); m._animatingZoom = false; m.remove(); map.current = null; if (mapRef) mapRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
