@@ -1048,7 +1048,7 @@ export default function Food() {
         <div>
           <h1>Essen</h1>
           <div className="sub">
-            {tab === 'plan' ? `KW ${isoWeek(s)} · ${Number(s.slice(8))}.${s.slice(5, 7) === addDays(s, 6).slice(5, 7) ? '' : ` ${fmtDay(s, { month: 'long' })} `}–${fmtDay(addDays(s, 6), { day: 'numeric', month: 'long', year: 'numeric' })}`
+            {tab === 'plan' ? `KW ${isoWeek(s)} · ${s.slice(5, 7) === addDays(s, 6).slice(5, 7) ? `${Number(s.slice(8))}.` : fmtDay(s, { day: 'numeric', month: 'long' })}–${fmtDay(addDays(s, 6), { day: 'numeric', month: 'long', year: 'numeric' })}`
               : tab === 'recipes' ? `${recipes.length} Rezepte` : `${openItems} offene Artikel`}
           </div>
         </div>
