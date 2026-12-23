@@ -757,6 +757,8 @@ input, select, textarea {
 textarea { min-height: 80px; resize: vertical; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 input[type='checkbox'] { width: 16px; height: 16px; min-height: 0; accent-color: var(--accent); }
+/* icons and tick boxes keep their size when the text beside them is long */
+svg.lucide, input[type='checkbox'] { flex-shrink: 0; }
 input[type='color'] { padding: 2px; height: 34px; }
 label.field { display: flex; flex-direction: column; gap: 5px; font-size: calc(13px * var(--fs, 1)); font-weight: 500; color: var(--text-2); }
 label.check { display: flex; align-items: center; gap: 8px; font-weight: 500; color: var(--text); cursor: pointer; }
@@ -3397,7 +3399,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .mu-best small { color: var(--text-3); font-size: calc(12px * var(--fs, 1)); }
 .mu-best-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .mu-check { display: flex; gap: 8px; align-items: flex-start; font-size: calc(13px * var(--fs, 1)); color: var(--text-2); cursor: pointer; }
-.mu-check input { width: auto; margin-top: 2px; accent-color: var(--text); }
+.mu-check input { margin-top: 2px; accent-color: var(--text); }
 
 /* search */
 .mu-bigsearch { display: flex; align-items: center; gap: 14px; height: 62px; padding: 0 20px; margin-bottom: 16px; border-radius: calc(18px * var(--round)); background: rgba(var(--fg), .08); border: 1px solid rgba(var(--fg), .1); color: var(--text-2); transition: border-color .15s, background .15s; }
