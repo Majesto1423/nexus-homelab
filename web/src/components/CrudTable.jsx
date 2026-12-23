@@ -81,11 +81,11 @@ export default function CrudTable({
 
   return (
     <div className="card">
-      <div className="card-head">
+      <div className="card-head wrap">
         <h2>{title}</h2>
         <span className="badge">{rows.length}</span>
         <div className="spacer" />
-        <div className="search" style={{ width: 220 }}>
+        <div className="search crud-search">
           <Search size={15} />
           <input aria-label="Suchen" placeholder="Suchen…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>

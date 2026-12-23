@@ -718,6 +718,8 @@ img { max-width: 100%; }
 .card-head h2 { font-size: calc(15px * var(--fs, 1)); font-weight: 600; }
 .card-head .spacer { flex: 1; }
 .card-head.wrap { flex-wrap: wrap; }
+.crud-search { width: 220px; }
+@media (max-width: 520px) { .crud-search { order: 1; width: 100%; } }
 .card-body { padding: 16px 18px; }
 
 .grid { display: grid; gap: 16px; }
