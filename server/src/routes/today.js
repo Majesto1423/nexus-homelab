@@ -1,7 +1,7 @@
 import express from 'express';
 import { db } from '../db.js';
 import { agenda, addDays } from './planner.js';
-import { isoDay } from '../util.js';
+import { isoDay, yearBefore } from '../util.js';
 import { modulesOff, urlFilter } from '../modules.js';
 
 // One request for the dashboard's "Heute" card: what today holds across the life pages.
@@ -26,7 +26,7 @@ function journalInfo(today) {
   }
   const moods = new Map(db.prepare('SELECT date, mood FROM journal_entries WHERE date >= ?').all(addDays(today, -6)).map((r) => [r.date, r.mood]));
   for (const w of week) w.mood = moods.get(w.date) ?? null;
-  const yearAgo = db.prepare('SELECT date, title FROM journal_entries WHERE date = ?').get(addDays(today, -365)) || null;
+  const yearAgo = db.prepare('SELECT date, title FROM journal_entries WHERE date = ?').get(yearBefore(today)) || null;
   return { written: dates.has(today), title: entry?.title || null, mood: entry?.mood ?? null, streak, week, yearAgo };
 }
 

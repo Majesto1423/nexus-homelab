@@ -12,7 +12,7 @@ after(() => fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true }));
 
 const { isPrivateIp, publicFetch, fetchPage } = await import('../src/webfetch.js');
 const { newer, parseChangelog, pending, releasedVersions, VERSION } = await import('../src/updates.js');
-const { ownKey, isDate, optDate, text, isoDay, trimSlashes, logLine, proxyList } = await import('../src/util.js');
+const { ownKey, isDate, optDate, text, isoDay, yearBefore, trimSlashes, logLine, proxyList } = await import('../src/util.js');
 const { stripTags, attrs, metaOf, lower, decodeEntities, plainText } = await import('../src/html.js');
 
 describe('addresses at home are recognised (webfetch.js)', () => {
@@ -122,6 +122,9 @@ describe('input helpers (util.js)', () => {
     assert.equal(optDate('', 'Datum'), null);
     assert.throws(() => optDate('morgen', 'Datum'), /Datum ist ungültig/);
     assert.equal(isoDay(new Date(2026, 0, 5, 23, 30)), '2026-01-05');
+  });
+  test('a year ago is the same day of the calendar, also around a leap year', () => {
+    for (const [day, before] of [['2026-12-31', '2025-12-31'], ['2028-03-01', '2027-03-01'], ['2028-12-31', '2027-12-31'], ['2029-01-15', '2028-01-15']]) assert.equal(yearBefore(day), before);
   });
   test('text is trimmed and capped', () => {
     assert.equal(text('  hallo  '), 'hallo');

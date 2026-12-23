@@ -74,6 +74,8 @@ export const proxyList = (value) => String(value || '').split(/[\s,]+/).filter(B
 export const ownKey = (table, key) => typeof key === 'string' && Object.hasOwn(table, key);
 // local calendar day (YYYY-MM-DD), not the UTC one
 export const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// the same day one year earlier; 365 days back is another day when a February 29th lies in between
+export const yearBefore = (iso) => `${Number(iso.slice(0, 4)) - 1}${iso.slice(4)}`;
 // trimmed, capped string or null; lists and objects are no text
 export const text = (v, max = 200) => {
   const s = String(typeof v === 'object' ? '' : v ?? '').trim().slice(0, max);
