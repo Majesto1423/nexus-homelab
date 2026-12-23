@@ -157,7 +157,7 @@ export function SessionsSection({ Section }) {
               <span className="hint">Angemeldete Geräte</span>
               {info.sessions.length > 1 && <button className="btn sm" onClick={endOthers}><LogOut size={13} /> Alle anderen abmelden</button>}
             </div>
-            <div className="dash-list" style={{ padding: 0 }}>
+            <div className="dash-list session-list" style={{ padding: 0 }}>
               {info.sessions.map((s) => (
                 <div key={s.id} className="dash-row">
                   <MonitorSmartphone size={15} className="faint" />
