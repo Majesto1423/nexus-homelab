@@ -3831,6 +3831,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .jr-meal-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .jr-meal-text strong { font-size: calc(14.5px * var(--fs, 1)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .jr-meal-text small { font-size: calc(12.5px * var(--fs, 1)); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jr-meal-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
 .jr-meal-price { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .jr-meal-booked, .jr-meal-open { display: inline-flex; align-items: center; gap: 4px; max-width: 120px; padding: 2px 8px; border-radius: var(--pill); font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .jr-meal-booked { background: var(--ok-soft); color: var(--ok); }
@@ -3938,7 +3939,6 @@ button.tr-tag:hover { filter: brightness(.95); }
   .jr:not(.jr-app) .jr-aside .jr-slip-break { margin-left: 4px; }
   .jr:not(.jr-app) .jr-aside .jr-hide-sm { display: none; }
   .jr:not(.jr-app) .jr-aside .jr-slip-meta { display: none; }
-  .jr:not(.jr-app) .jr-aside .jr-meal-booked > span { display: none; }
   .jr:not(.jr-app) .jr-aside .jr-meal-cost { width: 96px; }
   .jr:not(.jr-app) .jr-aside .jr-meal-fin select { flex: 1; min-width: 0; }
   .jr:not(.jr-app) .jr-aside .jr-meal-types button { padding: 4px 9px; font-size: calc(12.5px * var(--fs, 1)); }

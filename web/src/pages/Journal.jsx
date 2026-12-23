@@ -454,10 +454,14 @@ function MealsSlip({ date, meals, onChange, startOpen, onClosedEmpty }) {
                 <strong>{m.title || MEAL_LONG[m.meal]}</strong>
                 <small>{[MEAL_LONG[m.meal], SOURCE[m.source], m.place].filter(Boolean).join(' · ')}</small>
               </span>
-              {m.cost != null && <span className="jr-meal-price">{money(m.cost)}</span>}
-              {m.booked
-                ? <span className="jr-meal-booked" title="In Finanzen gebucht"><Wallet size={12} /> <span className="jr-hide-sm">gebucht</span></span>
-                : m.cost != null && moduleOn('finance') && <span className="jr-meal-open" title="Nicht in Finanzen gebucht">nicht gebucht</span>}
+              {m.cost != null && (
+                <span className="jr-meal-side">
+                  <span className="jr-meal-price">{money(m.cost)}</span>
+                  {m.booked
+                    ? <span className="jr-meal-booked" title="In Finanzen gebucht"><Wallet size={12} /> gebucht</span>
+                    : moduleOn('finance') && <span className="jr-meal-open" title="Nicht in Finanzen gebucht">nicht gebucht</span>}
+                </span>
+              )}
             </button>
           );
         })}
