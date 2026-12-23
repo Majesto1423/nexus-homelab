@@ -52,7 +52,7 @@ export function useGridMetrics(ref) {
 export default function DashGrid({ items, cells, editing, onChange, onRemove, label, min = () => MIN, small, zoomed }) {
   const ref = useRef(null);
   const g = useGridMetrics(ref);
-  const [drag, setDrag] = useState(null); // { id, kind, axis, startRel, start, raw, preview }
+  const [drag, setDrag] = useState(null); // { id, item, kind, axis, startRel, fromY, gridH, start, raw, preview }
   const dragRef = useRef(null);
   dragRef.current = drag;
   const pointer = useRef(null);
@@ -94,9 +94,10 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
     setDrag((o) => (o ? { ...o, raw, preview } : o));
   }, [items, g.colW, g.rowH, g.gap, min]);
 
-  // near the top or bottom edge the page scrolls along
+  // Near the top or bottom edge the page scrolls along, but only when pulled that way: a corner held down there and
+  // pulled sideways would otherwise make the module taller by itself.
   useEffect(() => {
-    if (!drag) return undefined;
+    if (!drag || drag.axis === 'x') return undefined;
     const sc = scroller(ref.current);
     let raf;
     const tick = () => {
@@ -105,7 +106,10 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
         const top = sc === document.scrollingElement || sc === document.documentElement ? 0 : sc.getBoundingClientRect().top;
         const bottom = sc === document.scrollingElement || sc === document.documentElement ? window.innerHeight : sc.getBoundingClientRect().bottom;
         const edge = 70;
-        const v = p.y < top + edge ? -Math.ceil((top + edge - p.y) / 6) : p.y > bottom - edge ? Math.ceil((p.y - bottom + edge) / 6) : 0;
+        const from = dragRef.current?.fromY ?? p.y;
+        const up = p.y < top + edge && from - p.y > Math.min(12, (from - top) / 2);
+        const down = p.y > bottom - edge && p.y - from > Math.min(12, (bottom - from) / 2);
+        const v = up ? -Math.ceil((top + edge - p.y) / 6) : down ? Math.ceil((p.y - bottom + edge) / 6) : 0;
         if (v) { sc.scrollTop += v; track(p.x, p.y); }
       }
       raf = requestAnimationFrame(tick);
@@ -142,7 +146,7 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
     e.stopPropagation();
     pointer.current = { x: e.clientX, y: e.clientY };
     const b = g.box(it);
-    setDrag({ id: it.id, item: it, kind, axis, startRel: rel(e), start: b, raw: b, preview: items });
+    setDrag({ id: it.id, item: it, kind, axis, startRel: rel(e), fromY: e.clientY, gridH: ref.current.offsetHeight, start: b, raw: b, preview: items });
   };
 
   // keyboard: arrows move, Shift + arrows change the size, Delete removes
@@ -182,13 +186,14 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
   const bottom = shown.reduce((m, it) => Math.max(m, it.y + it.h), 0);
   const rows = bottom + (editing ? 6 : 0);
   const height = g.width ? Math.max(0, rows * (g.rowH + g.gap) - g.gap) : 0;
-  const dragBottom = drag ? drag.raw.top + drag.raw.height : 0;
+  // while a box is held the grid gets no shorter: at the end of the page everything would slide away under the pointer
+  const heldHeight = drag ? Math.max(drag.gridH, drag.raw.top + drag.raw.height) : 0;
 
   return (
     <>
     {editing && g.width > 0 && g.mode !== 'full' && <p className="dg-hint">Lage und Größe der Module lassen sich auf einem breiteren Bildschirm ändern.</p>}
     <div ref={ref} className={`dg ${editing ? 'is-editing' : ''} ${drag ? 'is-dragging' : ''} dg-${g.mode}`}
-      style={{ height: Math.max(height, dragBottom), '--dg-col': `${g.colW + g.gap}px`, '--dg-row': `${g.rowH + g.gap}px` }}>
+      style={{ height: Math.max(height, heldHeight), '--dg-col': `${g.colW + g.gap}px`, '--dg-row': `${g.rowH + g.gap}px` }}>
       {canArrange && <div className="dg-lines" aria-hidden="true" />}
       {g.width > 0 && order.map((id) => shown.find((x) => x.id === id)).filter(Boolean).map((it) => {
         const active = drag?.id === it.id;
