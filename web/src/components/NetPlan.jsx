@@ -241,7 +241,8 @@ function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChang
       onChanged();
     } catch (e) { toast(e.message, true); }
   };
-  const LinkActions = ({ l }) => (editable ? (
+  // a function and no component: as one it would be a new one with every refresh, and its buttons would lose the focus
+  const linkActions = (l) => (editable ? (
     <span className="np-actions">
       <button className="btn sm icon ghost" title="Bearbeiten" aria-label="Verbindung bearbeiten"
         onClick={() => onLinkForm({ a: l.a, b: l.b, kind: l.kind, a_port: l.a_port || '', b_port: l.b_port || '', label: l.label || '', manual: l.manual || null, a_rack: l.a_rack, b_rack: l.b_rack })}><Pencil size={14} /></button>
@@ -283,7 +284,7 @@ function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChang
           {link.label && <><dt>Bezeichnung</dt><dd>{link.label}</dd></>}
           {link.detail && <><dt>Hinweis</dt><dd>{link.detail}</dd></>}
         </dl>
-        <div className="np-panel-foot"><LinkActions l={link} /></div>
+        <div className="np-panel-foot">{linkActions(link)}</div>
       </aside>
     );
   }
@@ -345,7 +346,7 @@ function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChang
                 <small>{linkFacts(l, n.key)}</small>
                 {l.source !== 'manual' && <small className="faint">{(l.sources || [l.source]).map((s) => SOURCE_TEXT[s]).join(', ')}</small>}
               </div>
-              <LinkActions l={l} />
+              {linkActions(l)}
             </div>
           );
         })}
