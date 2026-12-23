@@ -153,7 +153,7 @@ export function SessionsSection({ Section }) {
       {!info ? <Skeleton error={error} onRetry={load} /> : (
         <div className="grid grid-2">
           <div>
-            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+            <div className="row wrap" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
               <span className="hint">Angemeldete Geräte</span>
               {info.sessions.length > 1 && <button className="btn sm" onClick={endOthers}><LogOut size={13} /> Alle anderen abmelden</button>}
             </div>
@@ -171,7 +171,7 @@ export function SessionsSection({ Section }) {
             </div>
           </div>
           <div>
-            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+            <div className="row wrap" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
               <span className="hint">Letzte Anmeldeversuche</span>
               <span className={`badge ${info.failed30 ? 'warn' : ''}`}>{info.failed30} fehlgeschlagen in 30 Tagen</span>
             </div>

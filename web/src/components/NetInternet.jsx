@@ -97,7 +97,7 @@ function Speed({ data, onChanged }) {
 
   return (
     <div className="card">
-      <div className="card-head">
+      <div className="card-head wrap">
         <Gauge size={17} className="faint" />
         <h2>Geschwindigkeit</h2>
         <div className="spacer" />
