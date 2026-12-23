@@ -486,7 +486,7 @@ function MediaStats({ onClose }) {
 export default function Media() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { data, error, reload: load, setData } = useLoad('media', (signal) => api.get('/api/media', signal));
+  const { data, error, reload: load } = useLoad('media', (signal) => api.get('/api/media', signal));
   const [tab, setTab] = usePref(pref, 'tab', '');
   const [kind, setKind] = usePref(pref, 'kind', 'all');
   const [sort, setSort] = usePref(pref, 'sort', 'recent');

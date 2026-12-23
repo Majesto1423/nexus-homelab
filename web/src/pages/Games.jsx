@@ -548,7 +548,7 @@ export default function Games() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const { data, error, reload: load, setData } = useLoad('games', (signal) => api.get('/api/games', signal));
+  const { data, error, reload: load } = useLoad('games', (signal) => api.get('/api/games', signal));
   const [tab, setTab] = usePref(pref, 'tab', '');
   const [sort, setSort] = usePref(pref, 'sort', 'recent');
   const [q, setQ] = useState('');
