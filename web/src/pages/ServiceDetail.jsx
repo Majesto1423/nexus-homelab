@@ -146,12 +146,12 @@ export default function ServiceDetail() {
               <div className="kpi-sub">{s.paused || s.in_maintenance ? 'Checks pausiert' : s.last_change ? `seit ${dateTime(s.last_change)}` : 'noch keine Änderung'}</div>
             </div>
             <div className="card kpi">
-              <div className="kpi-head"><span className="chip-icon teal"><Timer size={16} /></span><span className="kpi-label">Verfügbarkeit · 24 h</span></div>
+              <div className="kpi-head"><span className="chip-icon teal"><Timer size={16} /></span><span className="kpi-label">Verfügbarkeit · 24&nbsp;h</span></div>
               <div className={`kpi-value ${uptimeTone(stats?.uptime.d1)}`}><Count>{uptimeText(stats?.uptime.d1)}</Count></div>
               <div className="kpi-sub">7 Tage {uptimeText(stats?.uptime.d7)} · 30 Tage {uptimeText(stats?.uptime.d30)}</div>
             </div>
             <div className="card kpi">
-              <div className="kpi-head"><span className="chip-icon blue"><Gauge size={16} /></span><span className="kpi-label">Antwortzeit · 24 h</span></div>
+              <div className="kpi-head"><span className="chip-icon blue"><Gauge size={16} /></span><span className="kpi-label">Antwortzeit · 24&nbsp;h</span></div>
               <div className="kpi-value"><Count>{ms(stats?.latency?.avg)}</Count></div>
               <div className="kpi-sub">{stats?.latency ? `95 % unter ${ms(stats.latency.p95)} · max ${ms(stats.latency.max)}` : 'keine Messwerte'}</div>
             </div>

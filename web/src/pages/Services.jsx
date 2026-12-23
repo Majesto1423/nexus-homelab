@@ -471,7 +471,7 @@ export default function Services() {
               <div className="dot-strip">{all.map((s, i) => <i key={s.id} className={{ up: 'running', down: 'stopped', paused: 'paused' }[states[i].key] || ''} title={s.name} />)}</div>
             </div>
             <div className="card kpi">
-              <div className="kpi-head"><span className="chip-icon teal"><Timer size={16} /></span><span className="kpi-label">Verfügbarkeit · 24 h</span></div>
+              <div className="kpi-head"><span className="chip-icon teal"><Timer size={16} /></span><span className="kpi-label">Verfügbarkeit · 24&nbsp;h</span></div>
               <div className={`kpi-value ${uptimeTone(avgUptime)}`}><Count>{uptimeText(avgUptime)}</Count></div>
               <div className="kpi-sub">Durchschnitt über {withUptime.length} {withUptime.length === 1 ? 'Dienst' : 'Dienste'}</div>
             </div>
