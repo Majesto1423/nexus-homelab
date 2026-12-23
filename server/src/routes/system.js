@@ -13,7 +13,8 @@ import { backupReport, checkHealth, forgetDisk, healthSummary, ignoreBackup, wit
 import { setNodeWindows, nodeMaintenance } from '../pvemaint.js';
 import { openConsole } from '../console.js';
 import { markIntentional } from '../monitor.js';
-import { sendMail, SMTP_DEFAULTS, testMessage } from '../mailer.js';
+import { mailAddress, sendMail, SMTP_DEFAULTS, testMessage } from '../mailer.js';
+import { myGroups } from '../notify.js';
 import { sendNtfy, NTFY_DEFAULTS } from '../ntfy.js';
 import * as immich from '../immich.js';
 import * as airtrail from '../airtrail.js';
@@ -252,6 +253,7 @@ function ownSettings() {
     smtp: { to: smtp.to, ready: Boolean(smtp.host) },
     ntfy: { ...ntfy, token: '', hasToken: Boolean(ntfy.token) },
     alerts: getSetting('alerts', ALERT_DEFAULTS),
+    notifyGroups: myGroups(),
     airtrail: { url: air.url, publicUrl: air.publicUrl, apiKey: '', hasKey: Boolean(air.apiKey) },
     jellyfin: {
       ready: Boolean(jf.url && jf.apiKey), connected: Boolean(jf.userId), userName: jf.userName || '',
@@ -274,6 +276,7 @@ function masked() {
       return { ...c, token: '', hasToken: Boolean(c.token) };
     })(),
     alerts: getSetting('alerts', ALERT_DEFAULTS),
+    notifyGroups: myGroups(),
     updates: updateInfo(),
     homeassistant: (() => {
       const c = getSetting('homeassistant', HA_DEFAULTS);
@@ -396,11 +399,7 @@ function mergeProxmox(body) {
 
 function mergeSmtp(body) {
   const old = getSetting('smtp', SMTP_DEFAULTS);
-  if (!isAdmin()) {
-    const to = String(body.to || '').trim();
-    if (to && !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>".]+$/.test(to)) throw new HttpError(400, 'Das ist keine gültige E-Mail-Adresse');
-    return { ...old, to };
-  }
+  if (!isAdmin()) return { ...old, to: mailAddress(body.to) };
   return {
     host: String(body.host || '').trim(),
     port: Number(body.port) || 587,

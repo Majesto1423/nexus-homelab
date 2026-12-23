@@ -8,7 +8,8 @@ import { recordMetric } from './nethistory.js';
 import { evaluate, parseJson, reportOutages } from './netalerts.js';
 import { reverse, startNeighbors } from './netneigh.js';
 import { buildPlan } from './netplan.js';
-import { unifiPlan, unifiSeen } from './unifi.js';
+import { unifiCounters, unifiPlan, unifiSeen } from './unifi.js';
+import { rememberSurroundings } from './devicemail.js';
 import { wanSummary } from './wan.js';
 import { pveOverview } from './graph.js';
 import { isConfigured as pveConfigured } from './proxmox.js';
@@ -31,6 +32,26 @@ function recordTraffic(deviceId, { ts, ports }) {
       if (PHYSICAL.has(p.type) && p.oper === 'up' && p.inRate !== null && p.outRate !== null) insert.run(deviceId, ts, p.index, p.inRate, p.outRate);
     }
   })();
+}
+
+// Without SNMP the byte counters of UniFi tell how much goes through a device, if it is one of UniFi's or hangs on one.
+// They are taken from the last answer of the controller, so this costs no request.
+const counted = new Map(); // device id -> the counters of the check before
+function recordUnifiTraffic(d) {
+  const next = unifiCounters(d.mac);
+  const before = counted.get(d.id);
+  if (!next || next.at === before?.at) return;
+  counted.set(d.id, next);
+  if (!before) return;
+  const seconds = (next.at - before.at) / 1000;
+  const old = new Map(before.ports.map((p) => [p.port, p]));
+  const ports = next.ports.map((p) => {
+    const b = old.get(p.port);
+    // a counter that went backwards started over
+    const rate = (k) => (b && p[k] >= b[k] ? Math.round(((p[k] - b[k]) * 8) / seconds) : null);
+    return { index: p.port, type: 6, oper: 'up', inRate: rate('in'), outRate: rate('out') };
+  });
+  recordTraffic(d.id, { ts: next.at, ports });
 }
 
 const failures = new Map();
@@ -120,6 +141,7 @@ function save(d, current, r) {
     patch.snmp_ports = JSON.stringify(poll.ports);
     recordTraffic(id, poll.ports);
   }
+  if (current.monitor !== 'snmp') recordUnifiTraffic(current);
   // `current` carries edits to notifications, thresholds and watched ports made during the check
   patch.alert_state = JSON.stringify(evaluate(current, {
     status, sample, ports: snmpOk ? poll.ports.ports : null, rebooted: snmpOk && poll.rebooted, printer: snmpOk ? poll.printer : null,
@@ -150,6 +172,7 @@ export async function checkAllNetDevices() {
     const list = db.prepare(`SELECT id, maintenance FROM net_devices WHERE monitor IN (${WATCHED.map((m) => `'${m}'`).join(', ')})`).all().filter((d) => !inMaintenance(d, now));
     await pool(list, 16, checkNetDevice);
     await reportRound();
+    await rememberSurroundings((id) => failures.get(id) > 0).catch((e) => console.error('Netzwerk: Netzplan merken:', e.message));
   } finally {
     checking = false;
   }
@@ -161,12 +184,18 @@ export async function checkAllNetDevices() {
 // it, and its links are needed most just then.
 let known = { links: [], pve: [] };
 
-async function outagePlan() {
+/** the network plan with what UniFi and Proxmox know; `complete`: all of them answered */
+export async function loadPlan() {
   const { unifi, ...extra } = await unifiPlan();
   const plan = await buildPlan({ wan: wanSummary(), ...extra });
-  const links = plan.links.map(({ a, b }) => ({ a, b }));
   const pveLost = pveConfigured() && moduleOn('proxmox') && !(await pveOverview());
-  if (!unifi?.error && !pveLost) {
+  return { plan, pveLost, complete: !unifi?.error && !pveLost };
+}
+
+async function outagePlan() {
+  const { plan, pveLost, complete } = await loadPlan();
+  const links = plan.links.map(({ a, b }) => ({ a, b }));
+  if (complete) {
     known = { links, pve: plan.nodes.filter((n) => n.pve && n.type !== 'device').map(({ key, label }) => ({ key, label })) };
     return { nodes: plan.nodes, links };
   }
@@ -178,12 +207,12 @@ async function outagePlan() {
 
 // after a round: decide about the devices that went down (netalerts.js reportOutages)
 async function reportRound() {
-  const undecided = db.prepare("SELECT alert_state FROM net_devices WHERE status = 'down'").all()
-    .some((d) => { const o = parseJson(d.alert_state, {}).outage; return o && !o.sent && !o.quiet; });
-  if (!undecided) return;
+  const states = db.prepare('SELECT status, alert_state FROM net_devices WHERE alert_state IS NOT NULL').all().map((d) => ({ status: d.status, ...parseJson(d.alert_state, {}) }));
+  const undecided = states.some(({ status, outage: o }) => status === 'down' && o && !o.sent && !o.quiet);
+  if (!undecided && !states.some((s) => s.back)) return;
   let plan = null;
   try {
-    plan = await outagePlan();
+    if (undecided) plan = await outagePlan();
   } catch (e) {
     console.error('Netzwerk: Netzplan für Ausfälle:', e.message);
   }

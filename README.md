@@ -149,6 +149,12 @@ Unter *Einstellungen → Benutzer* legst du weitere Konten an. Für jedes Konto 
 
 Beim Update von einer Version vor 1.5.0 wird das vorhandene Konto Admin und behält alle Daten. Vorher legt Nexus eine Kopie der Datenbank als `data/homelab.db.bak-before-accounts` an.
 
+### E-Mail-Adresse und Einladung
+
+Bei jedem Konto lässt sich eine E-Mail-Adresse eintragen, an sie gehen die Meldungen dieser Person. Ihre eigene Adresse kann jede Person auch selbst unter *Einstellungen → E-Mail* ändern.
+
+Neue Konten lädst du per E-Mail ein: Die Person bekommt einen Link und legt darüber ihr Passwort fest. Er gilt 7 Tage und nur einmal. Er führt zu der Adresse, unter der du Nexus beim Einladen geöffnet hast, die Person muss sie also erreichen können. Lässt sich die E-Mail nicht verschicken, zeigt Nexus dir den Link zum Weitergeben. Ohne Mailserver (*Einstellungen → E-Mail*) legst du das Passwort selbst fest.
+
 ### Ausgesperrt
 
 Fehlt jemandem das Passwort oder das Handy mit den Codes, setzt ein Admin beides unter *Einstellungen → Benutzer* zurück. Ist es der einzige Admin, geht es auf dem Server, im Ordner von Nexus. `admin` steht für den Benutzernamen.
@@ -243,6 +249,12 @@ sudo sysctl -w net.ipv4.conf.br-xxxxxxxxxxxx.bc_forwarding=1
 ```
 
 Damit das einen Neustart übersteht, die Zeilen als `net.ipv4.conf.all.bc_forwarding = 1` usw. in eine Datei unter `/etc/sysctl.d/` schreiben. Ob das Paket ein anderes VLAN erreicht, entscheidet dein Router.
+
+### Benachrichtigungsgruppen
+
+Unter *Einstellungen → Meldungen → Benachrichtigungsgruppen* fasst du Benutzer und Netzwerkgeräte zusammen. Wer in einer Gruppe ist, bekommt die Meldungen zu ihren Geräten per E-Mail, auch ohne Adminrechte und ohne Zugriff auf das Modul Netzwerk. Admins bekommen weiterhin alle Meldungen. Mehrere Geräte auf einmal ordnest du unter *Netzwerk* über die Mehrfachauswahl zu.
+
+Im Betreff stehen Gruppe und Gerät. Darunter beschreibt die E-Mail das Gerät, was dahinter angeschlossen ist und wie viel Datenverkehr in den letzten 24 Stunden darüber lief. Den Datenverkehr kennt Nexus nur bei Geräten, die es per SNMP überwacht oder die an UniFi hängen. Wie so eine E-Mail aussieht, zeigt der Knopf *Testmail* in der Gruppe.
 
 ## Filme & Serien (TMDB)
 

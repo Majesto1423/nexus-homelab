@@ -52,11 +52,13 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
     may_be_off: !!device?.may_be_off,
     limits: { ...device?.limits },
     maintenance: device?.maintenance || [],
+    groups: device?.groups || [],
   }));
   const switches = useSwitches();
   const [inventory, setInventory] = useState([]);
   const [plans, setPlans] = useState([]);
   const [profiles, setProfiles] = useState([]);
+  const [groups, setGroups] = useState([]);
   const [unifi, setUnifi] = useState(false);
   const [defaults, setDefaults] = useState({});
   const [newProfile, setNewProfile] = useState(false);
@@ -67,6 +69,7 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
   useEffect(() => {
     api.get('/api/inventory').then(setInventory).catch(() => {});
     api.get('/api/net-plans').then(setPlans).catch(() => {});
+    api.get('/api/notify-groups').then(setGroups).catch(() => {});
     api.get('/api/settings').then((s) => setDefaults(s.alerts || {})).catch(() => {});
     api.get('/api/net-devices/unifi/ready').then((r) => setUnifi(!!r.configured)).catch(() => {});
     loadProfiles().then((list) => {
@@ -209,6 +212,19 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
         {monitored && (
           <div className="full"><Field field={{ key: 'notify', label: 'Meldungen zu diesem Gerät', type: 'checkbox' }} value={v.notify} onChange={set} />
             <Field field={{ key: 'may_be_off', label: 'Darf ausgeschaltet sein: kein Alarm, wenn es nicht antwortet', type: 'checkbox' }} value={v.may_be_off} onChange={set} /></div>
+        )}
+        {monitored && v.notify && groups.length > 0 && (
+          <div className="full field">
+            <span>Gruppen, die Meldungen zu diesem Gerät bekommen</span>
+            <div className="field-toggles">
+              {groups.map((g) => (
+                <label key={g.id} className="check">
+                  <input type="checkbox" checked={v.groups.includes(g.id)}
+                    onChange={(e) => setV((s) => ({ ...s, groups: e.target.checked ? [...s.groups, g.id] : s.groups.filter((x) => x !== g.id) }))} /> {g.name}
+                </label>
+              ))}
+            </div>
+          </div>
         )}
         {snmp && v.notify && (
           <div className="full net-limits">

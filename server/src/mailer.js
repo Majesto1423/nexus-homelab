@@ -4,6 +4,15 @@ import { HttpError, networkError } from './util.js';
 
 export const SMTP_DEFAULTS = { host: '', port: 587, secure: false, user: '', pass: '', from: '', to: '' };
 
+/** one address as somebody typed it, '' when empty. One only: a list would let an account write to strangers */
+export function mailAddress(value) {
+  const to = String(value ?? '').trim();
+  if (to && (to.length > 254 || !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>".]+$/.test(to))) throw new HttpError(400, 'Das ist keine gültige E-Mail-Adresse');
+  return to;
+}
+/** can Nexus send mail at all */
+export const mailReady = () => Boolean(getSetting('smtp', SMTP_DEFAULTS).host);
+
 export async function sendMail(subject, text, override) {
   const s = override || getSetting('smtp', SMTP_DEFAULTS);
   if (!s.host || !s.to) throw new HttpError(400, 'SMTP-Server und Empfänger müssen eingetragen sein');

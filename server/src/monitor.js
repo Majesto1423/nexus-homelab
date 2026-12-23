@@ -5,6 +5,7 @@ import { Agent, request } from 'undici';
 import { allUsers, db, getSetting, optimize, runAs, setSetting, ALERT_DEFAULTS } from './db.js';
 import { sendMail } from './mailer.js';
 import { sendNtfy } from './ntfy.js';
+import { notifyDevice, prefixOf } from './notify.js';
 import { isConfigured, overview } from './proxmox.js';
 import { startNetMonitor } from './netmon.js';
 import { startHealthMonitor } from './pvehealth.js';
@@ -26,7 +27,10 @@ export function alertSettings() {
 export function alert(level, source, message, ref = null) {
   db.prepare('INSERT INTO shared.alerts (ts, level, source, message, ref) VALUES (?, ?, ?, ?, ?)').run(Date.now(), level, source, message, ref);
   console.log(logLine(`[alert:${level}] ${source}: ${message}`));
-  const prefix = level === 'ok' ? 'OK' : level === 'warning' ? 'Warnung' : 'Fehler';
+  // a network device also has groups of people who want to know, and its mail describes it
+  const device = Number(/^netdevice:(\d+)$/.exec(ref || '')?.[1]);
+  if (device) { notifyDevice(level, source, message, device); return; }
+  const prefix = prefixOf(level);
   // alerts about the homelab go to every admin, through the channels each of them has switched on
   for (const admin of allUsers().filter((u) => u.admin)) {
     runAs(admin, () => {

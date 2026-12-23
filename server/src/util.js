@@ -88,6 +88,16 @@ export const optDate = (v, label) => {
   return v;
 };
 
+// a number with its word, one is the form for exactly 1; and a size like bytes() shows it (both as in web/src/format.js)
+export const counted = (n, one, many) => `${n.toLocaleString('de-DE')} ${n === 1 ? one : many}`;
+export function dataSize(bytes) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+  let i = 0;
+  let v = bytes;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v.toLocaleString('de-DE', { maximumFractionDigits: i === 0 ? 0 : 1 })} ${units[i]}`;
+}
+
 // An amount of money as people type it: "1.299,50", "1.299", "1299,5", also "1299.50" from a number pad and "1,299.50".
 // null when empty, NaN when it is none. The same function is in web/src/format.js, a test keeps them alike.
 const GERMAN = /^(\d+|[1-9]\d{0,2}(\.\d{3})+)?(,\d*)?$/;

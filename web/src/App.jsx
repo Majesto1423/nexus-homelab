@@ -1,10 +1,11 @@
 import { lazy, useCallback, useEffect, useState } from 'react';
-import { Link, Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { MapPinOff } from 'lucide-react';
 import { api } from './api.js';
 import { setUser } from './access.js';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
+import Invite from './pages/Invite.jsx';
 import Welcome from './pages/Welcome.jsx';
 
 // every page is its own chunk, so the first load only fetches the shell and the current page
@@ -48,11 +49,11 @@ const Draw = page(() => import('./pages/Draw.jsx'));
 
 export default function App() {
   const [auth, setAuth] = useState(null);
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
 
-  const refresh = useCallback(() => {
-    api.get('/api/auth/status').then((a) => { setUser(a.user); setAuth(a); })
-      .catch(() => setAuth((a) => (a?.expired ? { ...a, offline: true } : { user: null, setupRequired: false, offline: true })));
-  }, []);
+  const refresh = useCallback(() => api.get('/api/auth/status').then((a) => { setUser(a.user); setAuth(a); })
+    .catch(() => setAuth((a) => (a?.expired ? { ...a, offline: true } : { user: null, setupRequired: false, offline: true }))), []);
 
   useEffect(() => {
     refresh();
@@ -62,6 +63,10 @@ export default function App() {
   }, [refresh]);
 
   if (!auth) return <div className="center-screen"><div className="spinner" /></div>;
+  if (pathname === '/invite') {
+    const home = () => navigate('/', { replace: true });
+    return <Invite signedIn={auth.user?.username} onDone={() => refresh().then(home)} onLogin={home} />;
+  }
   if (!auth.user) return <Login setup={auth.setupRequired} offline={auth.offline} onDone={refresh} />;
 
   // signed out while a page is open: it stays underneath, so nothing typed is lost, and goes on after signing in again

@@ -5,7 +5,8 @@ import {
   RefreshCw, Router, Search, Server, ShieldCheck, Trash2, Wifi, Wrench, X,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { ipInCidr, ipToNumber, relative } from '../format.js';
+import { isAdmin } from '../access.js';
+import { counted, ipInCidr, ipToNumber, relative } from '../format.js';
 import { toast, usePoll } from './ui.jsx';
 import { InkBars } from './PrinterPanel.jsx';
 import { KINDS } from './NetDeviceEditor.jsx';
@@ -221,7 +222,7 @@ function PickAll({ ids, selected, onChange, label }) {
 }
 
 // what can be done with all chosen devices at once; a choice in a menu runs at once
-function BulkBar({ chosen, kinds, locations, plans = [], unifi, onDone, onClear }) {
+function BulkBar({ chosen, kinds, locations, groups, plans = [], unifi, onDone, onClear }) {
   const [busy, setBusy] = useState(false);
   const [profiles, setProfiles] = useState([]);
   useEffect(() => { loadProfiles().then(setProfiles); }, []);
@@ -249,6 +250,29 @@ function BulkBar({ chosen, kinds, locations, plans = [], unifi, onDone, onClear 
   };
   const check = () => run({ action: 'check' }, (c) => (c ? `${c} ${c === 1 ? 'Gerät wird' : 'Geräte werden'} geprüft` : 'Keines davon wird überwacht'));
 
+  // notification groups: who gets the messages about these devices
+  const group = async (v) => {
+    if (v !== 'new') {
+      const g = groups.find((x) => x.id === Number(v.slice(1)));
+      const into = v[0] === '+';
+      return run({ action: 'group', group: g.id, on: into }, (c) => (c ? `${counted(c, 'Gerät', 'Geräte')} ${into ? `zu „${g.name}“ hinzugefügt` : `aus „${g.name}“ entfernt`}` : `Schon in „${g.name}“`));
+    }
+    const name = window.prompt(`Name der neuen Benachrichtigungsgruppe für ${devices}`)?.trim();
+    if (!name) return undefined;
+    setBusy(true);
+    try {
+      await api.post('/api/notify-groups', { name, devices: ids });
+      toast(`Gruppe „${name}“ angelegt. Benutzer fügst du unter Einstellungen → Meldungen hinzu.`);
+      onDone(false);
+    } catch (e) { toast(e.message, true); } finally { setBusy(false); }
+    return undefined;
+  };
+  const groupOptions = [
+    ...groups.map((g) => [`+${g.id}`, `Zu „${g.name}“ hinzufügen`]),
+    ...groups.filter((g) => chosen.some((d) => d.groups.includes(g.id))).map((g) => [`-${g.id}`, `Aus „${g.name}“ entfernen`]),
+    ...(isAdmin() ? [['new', 'Neue Gruppe …']] : []),
+  ];
+
   // menus: the first entry is the label, choosing anything else acts and shows the label again
   const menu = (label, options, act) => (
     <select value="" disabled={busy} aria-label={label} onChange={(e) => { const v = e.target.value; if (v) act(v); }}>
@@ -270,6 +294,7 @@ function BulkBar({ chosen, kinds, locations, plans = [], unifi, onDone, onClear 
       {menu('Überwachung …', monitorOptions, (v) => set(v.startsWith('snmp:') ? { monitor: 'snmp', snmp_profile: Number(v.slice(5)) } : { monitor: v }))}
       {menu('Meldungen …', [['notify:1', 'Meldungen an'], ['notify:0', 'Meldungen aus'], ['off:1', 'Darf ausgeschaltet sein'], ['off:0', 'Muss erreichbar sein']],
         (v) => set(v.startsWith('notify:') ? { notify: v.endsWith('1') } : { may_be_off: v.endsWith('1') }))}
+      {groupOptions.length > 0 && menu('Gruppe …', groupOptions, group)}
       {menu('Typ …', allKinds.map((k) => [k, k]), (v) => set({ kind: v }))}
       {menu('Standort …', [...locations.map((l) => [`=${l}`, l]), ['new', 'Neuer Standort …'], ...(locations.length ? [['clear', 'Standort entfernen']] : [])], (v) => {
         if (v === 'clear') return set({ location: null });
@@ -292,6 +317,9 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
   const [query, setQuery] = useState(initialQuery || '');
   const [filter, setFilter] = useState('all');
   const [kind, setKind] = useState('');
+  const [group, setGroup] = useState(''); // id of a notification group, 'none' for devices without one
+  const [notifyGroups, setNotifyGroups] = useState([]);
+  useEffect(() => { api.get('/api/notify-groups').then(setNotifyGroups).catch(() => {}); }, [devices]);
   const [sort, setSortState] = useState(() => (localStorage.getItem(SORT_STORE) in SORTS ? localStorage.getItem(SORT_STORE) : 'ip'));
   const setSort = (v) => { setSortState(v); localStorage.setItem(SORT_STORE, v); };
   // topology: how devices hang on each other comes from the network plan
@@ -319,6 +347,7 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
     const q = query.trim().toLowerCase();
     const list = devices.filter((d) => (filter === 'all' || stateOf(d) === filter || (filter === 'down' && stateOf(d) === 'off'))
       && (!kind || d.kind === kind)
+      && (!group || (group === 'none' ? !d.groups.length : d.groups.includes(Number(group))))
       && (!q || [d.hostname, d.ip, d.mac, d.kind, d.location, d.ports, d.notes].some((v) => v && String(v).toLowerCase().includes(q))));
     const rank = { down: 0, unknown: 1, up: 2, off: 3, none: 4 };
     const cmp = {
@@ -360,7 +389,7 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
     for (const g of ordered) g.items.sort(cmp);
     return ordered;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [devices, subnets, query, filter, kind, sort, plan, folded]);
+  }, [devices, subnets, query, filter, kind, group, sort, plan, folded]);
   const shown = groups.reduce((n, g) => n + g.items.length, 0);
   // only what is shown counts as chosen, so a filter never hides a device that would be deleted
   const visible = useMemo(() => groups.flatMap((g) => g.items), [groups]);
@@ -418,6 +447,13 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
           <option value="">Alle Typen</option>
           {kinds.map((k) => <option key={k} value={k}>{k}</option>)}
         </select>
+        {(notifyGroups.length > 0 || group) && (
+          <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Benachrichtigungsgruppe">
+            <option value="">Alle Gruppen</option>
+            {notifyGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            <option value="none">Ohne Gruppe</option>
+          </select>
+        )}
         <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sortierung">
           {Object.entries(SORTS).map(([k, l]) => <option key={k} value={k}>Sortiert nach {l}</option>)}
         </select>
@@ -429,7 +465,7 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
       </div>
 
       {chosen.length > 0 && (
-        <BulkBar chosen={chosen} kinds={kinds} locations={locations} plans={plans} unifi={!!onUnifi} onClear={clear}
+        <BulkBar chosen={chosen} kinds={kinds} locations={locations} groups={notifyGroups} plans={plans} unifi={!!onUnifi} onClear={clear}
           onDone={(deleted) => { if (deleted) clear(); onChanged?.(); }} />
       )}
 

@@ -105,6 +105,7 @@ async function classic(c, base) {
     ports: (d.port_table || []).map((p) => ({
       idx: n(p.port_idx), name: p.name || `Port ${p.port_idx}`, up: !!p.up, speed: p.up && n(p.speed) ? n(p.speed) * 1e6 : null,
       in: n(p['rx_bytes-r']) !== null ? n(p['rx_bytes-r']) * 8 : null, out: n(p['tx_bytes-r']) !== null ? n(p['tx_bytes-r']) * 8 : null,
+      rx: n(p.rx_bytes), tx: n(p.tx_bytes),
     })),
   })).filter((d) => d.mac);
   const clients = (sta.data || []).map((x) => ({
@@ -117,6 +118,9 @@ async function classic(c, base) {
     essid: x.is_wired ? null : x.essid || null,
     signal: x.is_wired ? null : n(x.signal ?? x.rssi),
     vlan: n(x.vlan),
+    // of the access point: what it sent went to the client. The numbers of a cable client come from its switch port
+    rx: x.is_wired ? null : n(x.rx_bytes),
+    tx: x.is_wired ? null : n(x.tx_bytes),
   })).filter((x) => x.mac);
   return { mode: 'classic', devices, clients };
 }
@@ -397,6 +401,32 @@ export function unifiAbout(macAddress) {
         via: at ? [at.name, x.wired ? portLabel(at, x.port) : null].filter(Boolean).join(', ') : null,
       };
     }
+  }
+  return null;
+}
+
+/**
+ * Byte counters of a device, in and out as the device sees them, from the last answer (costs no request):
+ * { at, ports: [{ port, name, in, out }] }. A UniFi device has one entry per port; anything else has a single one
+ * (port 0, no name), taken from its switch port when it is alone there, or from its access point. null: not known,
+ * the integration API for example has no counters.
+ */
+export function unifiCounters(macAddress) {
+  const mac = normalizeMac(macAddress);
+  if (!mac) return null;
+  for (const c of unifiConfigs().filter(ready)) {
+    const hit = cache.get(c.plan);
+    const data = hit?.key === cacheKey(c) ? hit.value : null;
+    if (!data) continue;
+    const known = (list) => list.filter((p) => Number.isFinite(p.in) && Number.isFinite(p.out));
+    const dev = data.devices.find((x) => x.mac === mac);
+    if (dev) return { at: data.at, ports: known(dev.ports.filter((p) => p.up).map((p) => ({ port: p.idx, name: p.name, in: p.rx, out: p.tx }))) };
+    const x = data.clients.find((y) => y.mac === mac);
+    if (!x) continue;
+    if (!x.wired) return { at: data.at, ports: known([{ port: 0, name: null, in: x.tx, out: x.rx }]) };
+    const alone = data.clients.filter((y) => y.wired && y.device === x.device && y.port === x.port).length === 1;
+    const p = alone && x.port !== null ? data.devices.find((y) => y.mac === x.device)?.ports.find((y) => y.idx === x.port) : null;
+    return { at: data.at, ports: p ? known([{ port: 0, name: null, in: p.tx, out: p.rx }]) : [] };
   }
   return null;
 }

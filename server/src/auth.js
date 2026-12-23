@@ -56,6 +56,8 @@ export function sessionUser(req) {
 function startSession(req, res, userId) {
   const token = crypto.randomBytes(32).toString('hex');
   const now = Date.now();
+  // from now on the account is in use, a link from an invitation must not set another password
+  db.prepare('UPDATE users SET joined_at = COALESCE(joined_at, ?), invite_hash = NULL, invite_expires = NULL WHERE id = ?').run(now, userId);
   db.prepare('INSERT INTO sessions (token, user_id, expires, created_at, last_seen, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(token, userId, now + SESSION_TTL, now, now, req.ip, String(req.headers['user-agent'] || '').slice(0, 300));
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', maxAge: SESSION_TTL, path: '/', secure: req.secure });
@@ -319,6 +321,39 @@ authRouter.post('/login/2fa', ah(async (req, res) => {
   startSession(req, res, user.id);
   const left = JSON.parse(db.prepare('SELECT recovery_codes FROM users WHERE id = ?').get(user.id).recovery_codes || '[]').length;
   res.json({ ok: true, recoveryUsed: how === 'recovery', recoveryLeft: left });
+}));
+
+// ---------- Invitations ----------
+// An admin invites somebody by mail (routes/users.js). Whoever has the link chooses the password of the account, once.
+
+const INVITE_DAYS = 7;
+/** a new link for an account that was not used yet; the one before stops working. Only its hash is stored */
+export function newInvite(userId) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const expires = Date.now() + INVITE_DAYS * 86400000;
+  db.prepare('UPDATE users SET invite_hash = ?, invite_expires = ? WHERE id = ?').run(sha256(token), expires, userId);
+  return { token, expires };
+}
+
+function invited(token) {
+  const user = typeof token === 'string' && token
+    ? db.prepare('SELECT id, username, invite_hash FROM users WHERE invite_hash = ? AND invite_expires > ?').get(sha256(token), Date.now()) : null;
+  if (!user) throw new HttpError(410, 'Diese Einladung ist abgelaufen oder wurde schon benutzt. Bitte lass dir eine neue schicken.');
+  return user;
+}
+
+authRouter.post('/invite', (req, res) => res.json({ username: invited(req.body?.token).username }));
+
+authRouter.post('/invite/accept', ah(async (req, res) => {
+  const user = invited(req.body?.token);
+  validateCredentials({ username: user.username, password: req.body?.password });
+  const hash = await hashPassword(req.body.password);
+  // the link may have been used or replaced while the password was hashed
+  const { changes } = db.prepare('UPDATE users SET password_hash = ? WHERE id = ? AND invite_hash = ?').run(hash, user.id, user.invite_hash);
+  if (!changes) invited(null);
+  succeedLogin(req, user);
+  startSession(req, res, user.id);
+  res.json({ ok: true });
 }));
 
 authRouter.post('/logout', (req, res) => {

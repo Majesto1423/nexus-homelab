@@ -239,6 +239,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS login_attempts (
   reason TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_login_attempts ON login_attempts(ts);`);
+// invitations by e-mail (routes/users.js): only the hash of the link is kept. joined_at: the first time the person
+// signed in; accounts from before this column count as used when there is a trace of it
+addColumn('users', 'invite_hash', 'TEXT');
+addColumn('users', 'invite_expires', 'INTEGER');
+addColumn('users', 'joined_at', 'INTEGER', () => db.prepare(`UPDATE users SET joined_at = COALESCE(created_at, ?) WHERE totp_secret IS NOT NULL
+  OR EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = users.id) OR EXISTS (SELECT 1 FROM login_attempts l WHERE l.ok = 1 AND l.username = users.username)`).run(Date.now()));
 
 // inventory is split into boards (Hardware, Möbel, …) that are configured in the UI
 db.exec(`CREATE TABLE IF NOT EXISTS inventory_boards (
@@ -402,6 +408,23 @@ db.exec(`CREATE TABLE IF NOT EXISTS net_plans (
 // the plan a device or subnet belongs to when nothing else tells (empty = found out by the plan)
 addColumn('net_devices', 'plan_id', 'INTEGER REFERENCES net_plans(id) ON DELETE SET NULL');
 addColumn('subnets', 'plan_id', 'INTEGER REFERENCES net_plans(id) ON DELETE SET NULL');
+// notification groups, see notify.js: the people of a group get the messages about its devices
+db.exec(`CREATE TABLE IF NOT EXISTS notify_groups (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notify_group_users (
+  group_id INTEGER NOT NULL REFERENCES notify_groups(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (group_id, user_id)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS notify_group_devices (
+  group_id INTEGER NOT NULL REFERENCES notify_groups(id) ON DELETE CASCADE,
+  device_id INTEGER NOT NULL REFERENCES net_devices(id) ON DELETE CASCADE,
+  PRIMARY KEY (group_id, device_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_notify_group_users ON notify_group_users(user_id);
+CREATE INDEX IF NOT EXISTS idx_notify_group_devices ON notify_group_devices(device_id);`);
 if (!db.prepare('SELECT COUNT(*) AS n FROM inventory_boards').get().n) {
   const { lastInsertRowid } = db.prepare('INSERT INTO inventory_boards (name, icon, categories, fields, custom, sort) VALUES (?, ?, ?, ?, ?, 0)').run(
     'Hardware', 'server',

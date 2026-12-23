@@ -7,6 +7,7 @@ import express from 'express';
 import { authRouter, requireAuth } from './auth.js';
 import { dataRouter } from './routes/data.js';
 import { networkRouter } from './routes/network.js';
+import { notifyRouter } from './routes/notify.js';
 import { widgetsRouter } from './routes/widgets.js';
 import { filesRouter } from './routes/files.js';
 import { systemRouter } from './routes/system.js';
@@ -83,7 +84,7 @@ app.use('/api', (req, res, next) => {
   };
   next();
 });
-app.use('/api', modulesRouter, usersRouter, updatesRouter, dataRouter, networkRouter, widgetsRouter, filesRouter, systemRouter, mediaRouter, gamesRouter, financeRouter, travelRouter, spotifyRouter, journalRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
+app.use('/api', modulesRouter, usersRouter, updatesRouter, dataRouter, networkRouter, notifyRouter, widgetsRouter, filesRouter, systemRouter, mediaRouter, gamesRouter, financeRouter, travelRouter, spotifyRouter, journalRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 
 // the build writes .br and .gz copies of the text assets; hand those out when the browser accepts them

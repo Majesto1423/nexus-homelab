@@ -146,3 +146,56 @@ export function totp(secret, step = totpStepNow()) {
   const o = h[h.length - 1] & 15;
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1000000).padStart(6, '0');
 }
+
+// ---------- a mail server that keeps what it gets ----------
+
+const unquote = (s, underscore) => Buffer.from((underscore ? s.replace(/_/g, ' ') : s.replace(/=\r?\n/g, ''))
+  .replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString('utf8');
+
+function readMail(raw) {
+  const cut = raw.indexOf('\r\n\r\n');
+  const head = raw.slice(0, cut).replace(/\r\n[ \t]+/g, ' ');
+  const field = (name) => new RegExp(`^${name}: (.*)$`, 'im').exec(head)?.[1] || '';
+  const body = raw.slice(cut + 4).replace(/\r\n$/, '');
+  const how = field('Content-Transfer-Encoding').toLowerCase();
+  const text = how === 'base64' ? Buffer.from(body, 'base64').toString('utf8') : how === 'quoted-printable' ? unquote(body) : Buffer.from(body, 'latin1').toString('utf8');
+  const subject = field('Subject').replace(/\?=\s+=\?/g, '?==?')
+    .replace(/=\?utf-8\?([qb])\?(.*?)\?=/gi, (_, k, v) => (k.toLowerCase() === 'b' ? Buffer.from(v, 'base64').toString('utf8') : unquote(v, true)));
+  return { to: field('To'), subject, text: text.replace(/\r\n/g, '\n') };
+}
+
+/** { settings (for /api/settings/smtp), mails: [{ to, subject, text }], wait(n), close() } */
+export async function mailServer() {
+  const mails = [];
+  const server = net.createServer((c) => {
+    c.on('error', () => {});
+    c.setEncoding('latin1');
+    c.write('220 mail.test ESMTP\r\n');
+    let buffer = '';
+    let data = null;
+    c.on('data', (d) => {
+      buffer += d;
+      for (let i = buffer.indexOf('\r\n'); i >= 0; i = buffer.indexOf('\r\n')) {
+        const line = buffer.slice(0, i);
+        buffer = buffer.slice(i + 2);
+        if (data !== null) {
+          if (line === '.') { mails.push(readMail(data)); data = null; c.write('250 ok\r\n'); } else data += `${line.replace(/^\.\./, '.')}\r\n`;
+        } else if (/^DATA/i.test(line)) { data = ''; c.write('354 go\r\n'); } else if (/^QUIT/i.test(line)) c.end('221 bye\r\n');
+        else c.write('250 ok\r\n');
+      }
+    });
+  });
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  return {
+    mails,
+    settings: { host: '127.0.0.1', port: server.address().port, from: 'nexus@example.org', user: '', pass: '', secure: false },
+    /** the mails once `n` of them are there; a moment longer, so that one too many shows up as well */
+    async wait(n) {
+      const end = Date.now() + 5000;
+      while (mails.length < n && Date.now() < end) await sleep(20);
+      await sleep(150);
+      return mails;
+    },
+    close: () => new Promise((resolve) => { server.close(resolve); }),
+  };
+}

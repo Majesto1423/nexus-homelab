@@ -9,6 +9,7 @@ import { serviceNodeWindow } from '../pvemaint.js';
 import { pve, resolveNode } from '../proxmox.js';
 import * as immich from '../immich.js';
 import { whileAllowed } from '../access.js';
+import { VIRTUAL_PORT } from '../nethistory.js';
 import { HA_DEFAULTS, TOGGLE_DOMAINS, haState, haSubscribe, haEntitiesChanged } from '../halive.js';
 import { checkBase, savedBy } from '../versions.js';
 
@@ -53,8 +54,6 @@ widgetsRouter.get('/widgets/uptime', (req, res) => {
 });
 
 // ---------- Port traffic ----------
-
-const VIRTUAL_PORT = /^(ifb|br|switch|vlan|bond|veth|docker|virbr|tun|tap|wg|lo)|\./i;
 
 widgetsRouter.get('/widgets/traffic', (req, res) => {
   const hours = Math.max(1, Math.min(72, Number(req.query.hours) || 6));

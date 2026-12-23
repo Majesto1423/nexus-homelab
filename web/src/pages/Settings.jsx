@@ -9,6 +9,7 @@ import { api } from '../api.js';
 import { counted } from '../format.js';
 import { isAdmin } from '../access.js';
 import UserSettings from '../components/UserSettings.jsx';
+import NotifyGroups from '../components/NotifyGroups.jsx';
 import { SOURCE_URL } from '../source.js';
 import { MODULES, isDisabled, moduleOn, saveModules, useModulesOff } from '../modules.js';
 import { copyText, Field, LoadError, PageSkeleton, Skeleton, toast, useLoad } from '../components/ui.jsx';
@@ -594,7 +595,7 @@ const GROUPS = [
       { id: 'planner', module: 'planner', icon: CalendarCheck, color: '#0d9488', title: 'Planer & Kalender', text: 'Müllabfuhr, Feiertage, Zusammenfassung, Kalender-Abo', keywords: 'müll abfall tonne feiertage kalender ics abo aufgaben termine erinnerung zusammenfassung',
         sections: [['Ebenen', 'feiertage bundesland garantien reisen essensplan wartung'], ['Müllabfuhr', 'müll abfall tonne straße ort mymuell'], ['Zusammenfassung', 'morgens täglich uhrzeit'], ['Kalender-Abo', 'ics icsx handy kalender']] },
       { id: 'alerts', icon: Bell, color: '#f59e0b', title: 'Meldungen', text: 'Wann und wohin gemeldet wird', keywords: 'warnung alarm speicher garantie zertifikat',
-        sections: [['Kanäle', 'dashboard e-mail push'], ['Homelab', 'dienste vms container netzwerk proxmox anmeldung ip port neustart snmp neue geräte drucker papierstau backup sicherung festplatte smart zfs'], ['Medien', 'folgen serien spiele erscheinen'], ['Erinnerungen', 'finanzen reisen wöchentlich'], ['Schwellenwerte', 'speicher garantie zertifikat netzwerk cpu ram temperatur drucker toner tinte backup alter ssd verschleiß']] },
+        sections: [['Kanäle', 'dashboard e-mail push'], ['Homelab', 'dienste vms container netzwerk proxmox anmeldung ip port neustart snmp neue geräte drucker papierstau backup sicherung festplatte smart zfs'], ['Gruppen', 'benachrichtigungsgruppen benutzer geräte empfänger verteiler e-mail'], ['Medien', 'folgen serien spiele erscheinen'], ['Erinnerungen', 'finanzen reisen wöchentlich'], ['Schwellenwerte', 'speicher garantie zertifikat netzwerk cpu ram temperatur drucker toner tinte backup alter ssd verschleiß']] },
       { id: 'email', icon: Mail, color: '#3b82f6', title: 'E-Mail (SMTP)', text: 'Versand von Meldungen per E-Mail', keywords: 'smtp mail server',
         sections: [['SMTP-Server', 'port benutzer passwort absender empfänger']] },
       { id: 'push', icon: BellRing, color: '#8b5cf6', title: 'Push (ntfy)', text: 'Meldungen sofort aufs Handy', keywords: 'ntfy handy app topic',
@@ -606,8 +607,8 @@ const GROUPS = [
     items: [
       { id: 'modules', admin: true, icon: LayoutGrid, color: '#0891b2', title: 'Module', text: 'Nicht gebrauchte Tabs ausschalten', keywords: 'modul tab reiter menü seitenleiste ausblenden verstecken ausschalten einschalten',
         sections: [['Übersicht', 'planer'], ['Alltag', 'finanzen essen wunschliste reisen tagebuch'], ['Medien', 'fotos filme serien spiele musik zeichnen'], ['Homelab', 'proxmox dienste netzwerk serverschrank inventar'], ['Ablage', 'dokumente dateien']] },
-      { id: 'users', admin: true, icon: Users, color: '#7c3aed', title: 'Benutzer', text: 'Konten und was jeder sehen und ändern darf', keywords: 'benutzer konto konten user rechte zugriff berechtigung admin familie passwort zurücksetzen löschen anlegen',
-        sections: [['Konten', 'anlegen rechte admin passwort löschen'], ['Getrennt', 'gemeinsam privat eigene daten dateien']] },
+      { id: 'users', admin: true, icon: Users, color: '#7c3aed', title: 'Benutzer', text: 'Konten und was jeder sehen und ändern darf', keywords: 'benutzer konto konten user rechte zugriff berechtigung admin familie passwort zurücksetzen löschen anlegen e-mail adresse einladen einladung',
+        sections: [['Konten', 'anlegen rechte admin passwort löschen e-mail einladen'], ['Getrennt', 'gemeinsam privat eigene daten dateien']] },
       { id: 'security', icon: ShieldCheck, color: '#16a34a', title: 'Sicherheit', text: 'Passwort, Zwei-Faktor-Anmeldung, Sitzungen', keywords: 'passwort 2fa totp sitzungen geräte anmeldung',
         sections: [['Passwort', 'ändern'], ['Zwei-Faktor', '2fa totp authenticator wiederherstellungscodes'], ['Sitzungen', 'geräte abmelden anmeldungen']] },
       { id: 'appearance', icon: Palette, color: '#db2777', title: 'Design', text: 'Farben, Ecken und hell/dunkel', keywords: 'design theme farbe dunkel hell modus aussehen stil rund eckig',
@@ -1685,7 +1686,7 @@ export default function Settings() {
       body = <ModuleSettings />;
       break;
     case 'users':
-      body = <UserSettings SetCard={SetCard} />;
+      body = <UserSettings SetCard={SetCard} onOwnMail={(to) => { setSaved((x) => ({ ...x, smtp: { ...x.smtp, to } })); setS((x) => ({ ...x, smtp: { ...x.smtp, to } })); }} />;
       break;
     case 'updates':
       body = <UpdateSettings info={saved.updates} onInfo={(updates) => setSaved((x) => ({ ...x, updates }))} />;
@@ -2041,9 +2042,13 @@ export default function Settings() {
               <ToggleRow title="Push (ntfy)"
                 description={ntfyOk ? `Thema ${saved.ntfy.topic.slice(0, 16)}…` : <>ntfy ist noch nicht eingerichtet. <Link to="/settings/push">Einrichten</Link></>}
                 value={s.alerts.ntfy} onChange={a('ntfy')} />
+              {saved.notifyGroups.length > 0 && (
+                <SetRow title={saved.notifyGroups.length > 1 ? 'Gruppen' : 'Gruppe'}
+                  description={<>Meldungen zu den Geräten in {saved.notifyGroups.join(', ')} bekommst du immer per E-Mail{smtpOk ? ` an ${saved.smtp.to}.` : <>, dafür fehlt aber noch {saved.smtp.to ? 'ein Mailserver' : 'deine Adresse'}. {(isAdmin() || !saved.smtp.to) && <Link to="/settings/email">Einrichten</Link>}</>}</>} />
+              )}
             </div>
           </SetCard>
-          {isAdmin() && <SetCard title="Homelab" status={on(['serviceDown', 'guestDown', 'deviceDown', 'deviceLimits', 'deviceEvents', 'printerAlerts', 'newDevices', 'proxmoxDown', 'backupAlerts', 'diskHealth', 'loginAlerts', 'ipChange', 'wanDown'])} description="Wenn im Homelab etwas ausfällt oder sich ändert. Gilt für alle: Im Dashboard sieht sie, wer das Modul sehen darf, E-Mail und Push gehen an Admins.">
+          {isAdmin() && <SetCard title="Homelab" status={on(['serviceDown', 'guestDown', 'deviceDown', 'deviceLimits', 'deviceEvents', 'printerAlerts', 'newDevices', 'proxmoxDown', 'backupAlerts', 'diskHealth', 'loginAlerts', 'ipChange', 'wanDown'])} description="Wenn im Homelab etwas ausfällt oder sich ändert. Gilt für alle: Im Dashboard sieht sie, wer das Modul sehen darf, E-Mail und Push gehen an Admins und bei Netzwerkgeräten auch an deren Gruppen.">
             <div className="set-rows">
               {alertOn('serviceDown') && <ToggleRow title="Dienste" description="Dienst nicht erreichbar / wieder erreichbar" value={s.alerts.serviceDown} onChange={a('serviceDown')} />}
               {alertOn('guestDown') && <ToggleRow title="VMs und Container" description="Unerwartet gestoppt" value={s.alerts.guestDown} onChange={a('guestDown')} />}
@@ -2060,6 +2065,7 @@ export default function Settings() {
               {alertOn('wanDown') && <ToggleRow title="Internet" description="Internet seit zwei Minuten weg / wieder da, mit Dauer" value={s.alerts.wanDown ?? true} onChange={a('wanDown')} />}
             </div>
           </SetCard>}
+          {isAdmin() && moduleOn('network') && <NotifyGroups SetCard={SetCard} />}
           {['newEpisodes', 'gameReleases'].some(alertOn) && <SetCard title="Medien" status={on(['newEpisodes', 'gameReleases'])}>
             <div className="set-rows">
               {alertOn('newEpisodes') && <ToggleRow title="Neue Folgen" description="Neue Folge einer Serie, die du schaust oder gesehen hast" value={s.alerts.newEpisodes} onChange={a('newEpisodes')} />}

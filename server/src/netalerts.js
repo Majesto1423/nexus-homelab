@@ -1,5 +1,7 @@
 import { alert, alertSettings } from './monitor.js';
 import { inMaintenance } from './maintenance.js';
+import { nodeInMaintenance } from './pvemaint.js';
+import { notifyBehind } from './notify.js';
 import { FAULTS } from './printer.js';
 
 // Decides what is reported about a network device after a check: thresholds, watched ports, restarts and SNMP
@@ -170,12 +172,16 @@ export function evaluate(d, r, now = Date.now()) {
   // stays quiet. The first check of a device reports nothing.
   if (r.status === 'down' && d.status !== 'down') {
     state.outage = known && watchesDown(d, settings) ? { since: now } : { since: now, quiet: 1 };
+    // back and gone again before anybody was told
+    if (state.back) { state.outage.told = state.back; delete state.back; }
   }
   const back = d.status === 'down' && r.status !== 'down';
   // outages from before reportOutages existed were reported right away
   if (back && (state.outage ? state.outage.sent : true) && watchesDown(d, settings)) {
     push('ok', ` ist wieder erreichbar${rebooted ? ' (wurde neu gestartet)' : ''}`);
   }
+  // its groups heard that it was cut off (reportOutages), they hear after the round that it is back
+  if (back && state.outage?.told && !state.outage.sent) state.back = state.outage.told;
   if (back) delete state.outage;
   if (rebooted && !back && on && !calm && settings.deviceEvents !== false) push('warning', ' wurde neu gestartet');
 
@@ -274,22 +280,30 @@ export function reportOutages(rows, plan, { now = Date.now(), missed = () => fal
   const nameOf = (key) => { const d = devices.get(key); return d ? d.hostname || d.ip : labels.get(key) || key; };
   const changed = new Map();
   const open = new Map();
+  const returned = [];
   for (const [key, d] of devices) {
-    if (d.status !== 'down' || inMaintenance(d, now)) continue;
     const state = parseJson(d.alert_state, {});
+    if (state.back && d.status !== 'down') {
+      if (watchesDown(d, settings)) returned.push({ id: d.id, name: nameOf(key), gates: state.back });
+      delete state.back;
+      changed.set(d.id, state);
+    }
+    if (d.status !== 'down' || inMaintenance(d, now)) continue;
     const o = state.outage;
     if (!o || o.sent || o.quiet) continue;
     // notifications switched off in the meantime
     if (!watchesDown(d, settings)) { o.quiet = 1; changed.set(d.id, state); continue; }
     open.set(key, { d, state, o });
   }
+  if (returned.length) notifyBehind('ok', returned);
   if (!open.size) return changed;
 
   const states = new Map();
+  const hosts = new Map(); // key of an offline Proxmox node → its name
   for (const n of plan?.nodes || []) {
     if (n.type === 'inet' || isInternet(n.key)) states.set(n.key, n.status === 'up' || n.status === 'warn' ? 'up' : 'open');
     // a Proxmox node that is offline takes its guests with it; the Proxmox check reports the node
-    else if (n.type !== 'device' && n.pve && !n.pve.online) states.set(n.key, 'down');
+    else if (n.type !== 'device' && n.pve && !n.pve.online) { states.set(n.key, 'down'); hosts.set(n.key, n.pve.node || n.label); }
   }
   for (const [key, d] of devices) states.set(key, deviceState(d, now, missed));
   const decided = plan ? outageCauses(plan.links, states, [...open.keys()]) : new Map();
@@ -318,6 +332,21 @@ export function reportOutages(rows, plan, { now = Date.now(), missed = () => fal
       o.sent = 1;
       delete o.released;
     }
+  }
+
+  // The message about the cause goes to the groups of the cause. Whoever is only in a group with a device behind it
+  // would hear nothing about that device, so these groups get a message of their own, one for all their devices.
+  // A cause that is quiet on purpose (maintenance, may be off) stays quiet for them too.
+  const reported = ({ key }) => {
+    if (hosts.has(key)) return !nodeInMaintenance(hosts.get(key), now);
+    const cause = devices.get(key);
+    return Boolean(cause && (open.get(key)?.o || parseJson(cause.alert_state, {}).outage)?.sent);
+  };
+  const cut = [...open].filter(([, { o }]) => o.behind && !o.told)
+    .map(([key, { d, o }]) => ({ id: d.id, name: nameOf(key), gates: o.behind.filter(reported), o })).filter((x) => x.gates.length);
+  if (cut.length) {
+    const told = notifyBehind('error', cut);
+    for (const { id, gates, o } of cut) if (told.has(id)) o.told = gates;
   }
   return changed;
 }

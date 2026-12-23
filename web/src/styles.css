@@ -5481,6 +5481,28 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
   .us-right .seg { width: 100%; }
   .us-right .seg button { flex: 1; }
 }
+.us-access { gap: 8px; }
+.us-access .seg { align-self: flex-start; }
+.us-access .field { max-width: 340px; }
+
+/* ---------- Einstellungen → Meldungen: notification groups ---------- */
+.ng-pick { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ng-pick legend { padding: 0 0 6px; font-size: calc(13px * var(--fs, 1)); font-weight: 500; color: var(--text-2); }
+.ng-pick legend .faint { margin-left: 6px; font-weight: 400; }
+.ng-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ng-tools .search { flex: 1; min-width: 0; }
+.ng-tools .btn { flex-shrink: 0; }
+.ng-list { max-height: min(280px, 38dvh); overflow-y: auto; border: 1px solid var(--border); border-radius: calc(8px * var(--round)); }
+.ng-list > .hint { margin: 0; padding: 12px; }
+.ng-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; }
+.ng-item + .ng-item { border-top: 1px solid var(--border); }
+.ng-item:hover { background: var(--surface-2); }
+.ng-item input { flex-shrink: 0; width: auto; }
+.ng-item span { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.ng-item strong { font-weight: 500; font-size: calc(14px * var(--fs, 1)); }
+.ng-item small { font-size: calc(12.5px * var(--fs, 1)); color: var(--text-3); }
+.ng-item small.warn-text { color: var(--warn); }
+
 /* looking only: no ticking off, no dragging, no typing into what is already there */
 .readonly .pl-check, .readonly .td-check, .readonly .jr-mood button, .readonly .rk-lib-item, .readonly .rk-port, .readonly .pl-title-input,
 .readonly :is(.modal-body, .pl-drawer-body, .jr-paper, .jr-slip) :is(input, select, textarea, .seg button, .switch) { pointer-events: none; }

@@ -183,6 +183,7 @@ function Device({ id }) {
     ['Modell', uni?.model],
     ['Firmware', uni?.version],
     ['Meldungen', on && (d.notify === 0 ? 'aus' : snmp && limitText ? `${d.may_be_off ? '' : 'bei Ausfall; '}${limitText}` : d.may_be_off ? 'nicht bei Ausfall' : 'bei Ausfall')],
+    ['Benachrichtigt', on && d.notify !== 0 && d.group_names.length > 0 && `${d.group_names.length > 1 ? 'Gruppen' : 'Gruppe'} ${d.group_names.join(', ')}`],
     ['Wartungsfenster', on && d.maintenance.length > 0 && <div className="maint-list">{d.maintenance.map((w, i) => <span key={i}>{windowText(w)}</span>)}</div>],
     ['Seriennummer', d.printer?.serial && <span className="mono">{d.printer.serial}</span>],
     ['SNMP-Name', info?.name !== d.hostname && info?.name],

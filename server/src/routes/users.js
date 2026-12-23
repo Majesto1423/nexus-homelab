@@ -1,10 +1,12 @@
+import crypto from 'node:crypto';
 import express from 'express';
-import { allUsers, db, dropPersonal, getSetting, setSetting } from '../db.js';
+import { allUsers, db, dropPersonal, getSetting, runAs, setSetting } from '../db.js';
 import { EXTRA_AREAS, accountChanged, adminOnly } from '../access.js';
-import { validateCredentials } from '../auth.js';
+import { newInvite, validateCredentials } from '../auth.js';
+import { SMTP_DEFAULTS, mailAddress, mailReady, sendMail } from '../mailer.js';
 import { MODULES } from '../modules.js';
 import { hashPassword } from '../passwords.js';
-import { HttpError, ah } from '../util.js';
+import { HttpError, ah, trimSlashes } from '../util.js';
 
 // Accounts and their rights (Einstellungen → Benutzer). Only admins get here.
 export const usersRouter = express.Router();
@@ -17,7 +19,11 @@ const cleanPerms = (input) => {
   return out;
 };
 
-const ROWS = `SELECT u.id, u.username, u.is_admin, u.permissions, u.created_at, u.totp_secret IS NOT NULL AS twofactor,
+// The address of an account is the one its own messages go to (Einstellungen → E-Mail), there is only one of them
+const mailOf = (user) => runAs(user, () => getSetting('smtp', SMTP_DEFAULTS).to || '');
+const setMail = (id, to) => runAs(id, () => setSetting('smtp', { ...getSetting('smtp', SMTP_DEFAULTS), to }));
+
+const ROWS = `SELECT u.id, u.username, u.is_admin, u.permissions, u.created_at, u.joined_at, u.invite_expires, u.totp_secret IS NOT NULL AS twofactor,
   (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
   (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires > @now) AS sessions
   FROM users u`;
@@ -27,8 +33,10 @@ function shape(row, me) {
   return {
     id: row.id, username: row.username, admin: Boolean(row.is_admin), perms: cleanPerms(perms), created_at: row.created_at,
     twofactor: Boolean(row.twofactor), last_seen: row.last_seen, sessions: row.sessions, me: row.id === me,
+    email: mailOf(row.id), joined: Boolean(row.joined_at), invited: row.invite_expires || null,
   };
 }
+const answer = (req) => ({ users: list(req.user.id), areas: AREAS, mail: mailReady() });
 const list = (me) => db.prepare(`${ROWS} ORDER BY u.username COLLATE NOCASE`).all({ now: Date.now() }).map((r) => shape(r, me));
 
 function find(id) {
@@ -47,23 +55,75 @@ function checkName(name, exceptId = 0) {
 
 const otherAdmin = (id) => allUsers().some((u) => u.admin && u.id !== id);
 
-usersRouter.get('/users', (req, res) => res.json({ users: list(req.user.id), areas: AREAS }));
+// ---------- Invitations ----------
+
+// The address people open Nexus with is only known to the browser of the admin
+function originOf(value) {
+  const url = trimSlashes(String(value || '').trim());
+  if (!/^https?:\/\/[^\s/?#@]+$/i.test(url)) throw new HttpError(400, 'Die Adresse von Nexus für den Link fehlt');
+  return url;
+}
+
+// Makes the link and sends it. The admin gets it as well: to pass it on when the mail did not go out. The token is
+// behind a #, so it does not end up in the log of a proxy.
+async function invite(req, id, origin) {
+  const user = find(id);
+  const email = mailOf(user);
+  const { token, expires } = newInvite(user.id);
+  const link = `${origin}/invite#${token}`;
+  const until = new Date(expires).toLocaleString('de-DE', { dateStyle: 'long', timeStyle: 'short' });
+  let error = null;
+  if (!mailReady()) error = 'Es ist noch kein Mailserver eingerichtet (Einstellungen → E-Mail)';
+  else {
+    try {
+      await sendMail('Einladung zu Nexus', [
+        `Hallo ${user.username},`,
+        `${req.user.username} hat für dich ein Konto in Nexus angelegt. Über diesen Link legst du dein Passwort fest und bist danach angemeldet:`,
+        link,
+        `Dein Benutzername: ${user.username}\nDer Link gilt bis ${until} Uhr und funktioniert nur einmal.`,
+        'Wenn du damit nichts anfangen kannst, lösche diese E-Mail einfach. Ohne den Link passiert nichts.',
+      ].join('\n\n'), { ...getSetting('smtp', SMTP_DEFAULTS), to: email });
+    } catch (e) { error = e.message; }
+  }
+  return { username: user.username, email, link, expires, error };
+}
+
+usersRouter.get('/users', (req, res) => res.json(answer(req)));
 
 usersRouter.post('/users', ah(async (req, res) => {
   const b = req.body || {};
   checkName(b.username);
-  validateCredentials({ username: String(b.username).trim(), password: b.password });
-  const hash = await hashPassword(b.password);
+  const email = mailAddress(b.email);
+  const origin = b.invite ? originOf(b.url) : null;
+  if (b.invite && !email) throw new HttpError(400, 'Für eine Einladung fehlt die E-Mail-Adresse');
+  // somebody who is invited chooses the password; until then nobody knows the one that is stored
+  const password = b.invite ? crypto.randomBytes(24).toString('base64url') : b.password;
+  validateCredentials({ username: String(b.username).trim(), password });
+  const hash = await hashPassword(password);
   // ids are never used twice: the id names the folder of the personal data
-  db.transaction(() => {
+  const id = db.transaction(() => {
     const username = checkName(b.username);
     const accounts = getSetting('accounts', { lastId: 0 });
     const id = Math.max(accounts.lastId || 0, ...allUsers().map((u) => u.id)) + 1;
     db.prepare('INSERT INTO shared.users (id, username, password_hash, is_admin, permissions, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(id, username, hash, b.admin ? 1 : 0, JSON.stringify(cleanPerms(b.perms)), Date.now());
     setSetting('accounts', { ...accounts, lastId: id });
+    return id;
   })();
-  res.json({ users: list(req.user.id), areas: AREAS });
+  // not before the account is there: this opens its own database
+  if (email) setMail(id, email);
+  const invitation = b.invite ? await invite(req, id, origin) : undefined;
+  res.json({ ...answer(req), invitation });
+}));
+
+// once more, or for the first time, as long as nobody has used the account
+usersRouter.post('/users/:id(\\d+)/invite', ah(async (req, res) => {
+  const user = find(req.params.id);
+  const origin = originOf(req.body?.url);
+  if (db.prepare('SELECT joined_at FROM shared.users WHERE id = ?').get(user.id).joined_at) throw new HttpError(400, `${user.username} benutzt das Konto schon. Ein vergessenes Passwort setzt du zurück.`);
+  if (!mailOf(user)) throw new HttpError(400, 'Für eine Einladung fehlt die E-Mail-Adresse');
+  const invitation = await invite(req, user.id, origin);
+  res.json({ ...answer(req), invitation });
 }));
 
 usersRouter.put('/users/:id(\\d+)', (req, res) => {
@@ -72,10 +132,17 @@ usersRouter.put('/users/:id(\\d+)', (req, res) => {
   const username = 'username' in b ? checkName(b.username, user.id) : user.username;
   const admin = 'admin' in b ? Boolean(b.admin) : user.admin;
   if (user.admin && !admin && !otherAdmin(user.id)) throw new HttpError(400, 'Mindestens ein Konto muss Admin bleiben');
+  // an address that stays as it is, is not checked: admins could enter several of them under Einstellungen → E-Mail
+  const email = 'email' in b && String(b.email ?? '').trim() !== mailOf(user) ? mailAddress(b.email) : null;
   db.prepare('UPDATE shared.users SET username = ?, is_admin = ?, permissions = ? WHERE id = ?')
     .run(username, admin ? 1 : 0, JSON.stringify('perms' in b ? cleanPerms(b.perms) : user.perms), user.id);
+  if (email !== null) {
+    setMail(user.id, email);
+    // the link went to the old address, which may have been a typo
+    db.prepare('UPDATE shared.users SET invite_hash = NULL, invite_expires = NULL WHERE id = ?').run(user.id);
+  }
   if (admin !== user.admin || 'perms' in b) accountChanged(user.id);
-  res.json({ users: list(req.user.id), areas: AREAS });
+  res.json(answer(req));
 });
 
 // a new password for somebody who forgot it, or whose phone with the codes is gone; all their devices are signed out
@@ -86,12 +153,12 @@ usersRouter.post('/users/:id(\\d+)/reset', ah(async (req, res) => {
   if (!password && !twofactor) throw new HttpError(400, 'Nichts ausgewählt');
   if (password) {
     validateCredentials({ username: user.username, password });
-    db.prepare('UPDATE shared.users SET password_hash = ? WHERE id = ?').run(await hashPassword(password), user.id);
+    db.prepare('UPDATE shared.users SET password_hash = ?, invite_hash = NULL, invite_expires = NULL WHERE id = ?').run(await hashPassword(password), user.id);
   }
   if (twofactor) db.prepare('UPDATE shared.users SET totp_secret = NULL, totp_pending = NULL, totp_last = NULL, recovery_codes = NULL WHERE id = ?').run(user.id);
   db.prepare('DELETE FROM shared.sessions WHERE user_id = ?').run(user.id);
   accountChanged(user.id);
-  res.json({ users: list(req.user.id), areas: AREAS });
+  res.json(answer(req));
 }));
 
 // deletes the account with everything private; what the person added to common modules stays
@@ -109,5 +176,5 @@ usersRouter.delete('/users/:id(\\d+)', (req, res) => {
   })();
   accountChanged(user.id);
   dropPersonal(user.id);
-  res.json({ users: list(req.user.id), areas: AREAS });
+  res.json(answer(req));
 });

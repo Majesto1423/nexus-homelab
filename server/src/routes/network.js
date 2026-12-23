@@ -17,6 +17,7 @@ import { DNS_TYPES, dnsLookup, tcpTest, traceroute, wake } from '../nettools.js'
 import { forgetController, unifiAbout, unifiPlan, unifiReady } from '../unifi.js';
 import { startUnifiImport, unifiImportList, unifiImportReady, unifiImportStatus } from '../unifiimport.js';
 import { checkAddress, freeAddresses, subnetAddresses } from '../ipam.js';
+import { checkGroups, groupNames, groupsByDevice, groupsOf, moveDevices, setDeviceGroups } from '../notify.js';
 import { WAN_RANGES, checkWan, runSpeedTest, saveWanSettings, wanOverview, wanSeries, wanSummary } from '../wan.js';
 
 export const networkRouter = express.Router();
@@ -94,7 +95,7 @@ function validate(v, id) {
   else if (['snmp_profile', 'snmp_community', 'snmp_version'].some(changed)) Object.assign(v, FRESH);
 }
 
-function summary(d) {
+function summary(d, groups = groupsOf(d.id)) {
   const { snmp_community: community, snmp_ports: portsJson, snmp_info: infoJson, alert_state: state, ...rest } = d;
   const info = parseJson(infoJson, null);
   const ports = parseJson(portsJson, {}).ports || [];
@@ -102,6 +103,7 @@ function summary(d) {
   return {
     ...rest,
     ...maintenanceInfo(d),
+    groups,
     limits: parseJson(d.limits, {}),
     port_watch: parseJson(d.port_watch, []),
     has_community: !!community,
@@ -123,8 +125,9 @@ function summary(d) {
 
 networkRouter.get('/net-devices', (req, res) => {
   const day = dayOverview();
+  const groups = groupsByDevice();
   res.json(db.prepare('SELECT * FROM net_devices ORDER BY hostname COLLATE NOCASE').all()
-    .map((d) => ({ ...summary(d), ...(isWatched(d) ? day(d.id) : { buckets: null, uptime: null }) })));
+    .map((d) => ({ ...summary(d, groups.get(d.id) || []), ...(isWatched(d) ? day(d.id) : { buckets: null, uptime: null }) })));
 });
 
 function detail(id) {
@@ -136,6 +139,7 @@ function detail(id) {
   const own = `"${d.hostname}"`;
   return {
     ...summary(d),
+    group_names: groupNames(d.id),
     info,
     ports_list: (parseJson(d.snmp_ports, {}).ports || []).map((p) => ({ ...p, physical: PHYSICAL.has(p.type) })),
     access: d.monitor === 'snmp' ? { name: profile?.name || null, version: profile?.version || d.snmp_version || '2c' } : null,
@@ -174,7 +178,9 @@ networkRouter.get('/net-devices/:id', (req, res) => res.json(detail(req.params.i
 networkRouter.post('/net-devices', (req, res) => {
   const v = pick(req.body, FIELDS);
   validate(v, null);
+  const groups = checkGroups(req.body?.groups);
   const row = insert('net_devices', v);
+  if (groups.length) setDeviceGroups(row.id, groups);
   checkSoon(row);
   res.json(summary(row));
 });
@@ -183,7 +189,9 @@ networkRouter.put('/net-devices/:id', (req, res) => {
   const id = Number(req.params.id);
   const v = pick(req.body, FIELDS);
   validate(v, id);
+  const groups = req.body?.groups === undefined ? null : checkGroups(req.body.groups);
   const row = update('net_devices', id, v);
+  if (groups) setDeviceGroups(id, groups);
   checkSoon(row);
   res.json(summary(row));
 });
@@ -195,7 +203,7 @@ networkRouter.delete('/net-devices/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// several devices at once: delete them, check them now, or give them all the same values
+// several devices at once: delete them, check them now, put them into a notification group, or give them all the same values
 const BULK_FIELDS = ['kind', 'location', 'monitor', 'snmp_profile', 'notify', 'may_be_off', 'plan_id'];
 
 networkRouter.post('/net-devices/bulk', (req, res) => {
@@ -215,6 +223,7 @@ networkRouter.post('/net-devices/bulk', (req, res) => {
     list.forEach((r) => checkSoon(r, { fresh: true }));
     return res.json({ count: list.length });
   }
+  if (action === 'group') return res.json({ count: moveDevices(req.body.group, rows.map((r) => r.id), req.body.on !== false) });
   if (action !== 'set') throw new HttpError(400, 'Unbekannte Aktion');
   const values = pick(req.body?.values, BULK_FIELDS);
   if (!Object.keys(values).length) throw new HttpError(400, 'Nichts zu ändern');

@@ -95,6 +95,21 @@ export function uptimeOf(id) {
   return { d1: since(1), d7: since(7), d30: since(30), d90: since(90) };
 }
 
+// bridges, VLANs and shaping interfaces (ifb) only mirror traffic of real ports
+export const VIRTUAL_PORT = /^(ifb|br|switch|vlan|bond|veth|docker|virbr|tun|tap|wg|lo)|\./i;
+
+/**
+ * bytes per port in the last 24 hours: Map port → { in, out, hours: how much of the day was measured }.
+ * A rate counts for the time since the one before it, but not for a gap: nothing is known about that.
+ */
+const MAX_STEP = 10 * 60000;
+export function dayTraffic(id, now = Date.now()) {
+  const rows = db.prepare(`SELECT port, SUM(in_rate * dt) / 8000 AS i, SUM(out_rate * dt) / 8000 AS o, SUM(dt) AS t FROM (
+    SELECT port, in_rate, out_rate, MIN(ts - LAG(ts, 1, ts - 60000) OVER (PARTITION BY port ORDER BY ts), ${MAX_STEP}) AS dt
+    FROM net_traffic WHERE device_id = ? AND ts > ? AND ts <= ?) GROUP BY port`).all(id, now - DAY, now);
+  return new Map(rows.map((r) => [r.port, { in: r.i, out: r.o, hours: r.t / 3600000 }]));
+}
+
 // 24 hourly buckets and the share of successful checks per device, for the device list
 export function dayOverview() {
   const now = Date.now();
