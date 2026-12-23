@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarClock, LayoutGrid, List, MapPin, Plus, Search, Settings2, ShieldAlert, Trash2, Wallet, Boxes } from 'lucide-react';
 import { api } from '../api.js';
-import { counted, date, daysUntil, money } from '../format.js';
+import { amountInput, counted, date, daysUntil, money } from '../format.js';
 import { Field, Modal, PageSkeleton, TabRow, opens, toast, useLoad } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import InventoryBoardModal, { STANDARD_FIELDS, boardIcon } from '../components/InventoryBoardModal.jsx';
@@ -79,7 +79,7 @@ function ItemCard({ item, board, showBoard, onOpen }) {
         {customs.length > 0 && (
           <dl className="inv-extra">
             {customs.map((c) => (
-              <div key={c.key}><dt>{c.label}</dt><dd>{c.type === 'checkbox' ? (extra[c.key] ? 'Ja' : 'Nein') : c.type === 'date' ? date(extra[c.key]) : String(extra[c.key])}</dd></div>
+              <div key={c.key}><dt>{c.label}</dt><dd>{c.type === 'checkbox' ? (extra[c.key] ? 'Ja' : 'Nein') : c.type === 'date' ? date(extra[c.key]) : c.type === 'number' ? amountInput(extra[c.key]) : String(extra[c.key])}</dd></div>
             ))}
           </dl>
         )}
