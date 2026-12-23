@@ -3217,7 +3217,7 @@ button.tr-tag:hover { filter: brightness(.95); }
   background-repeat: no-repeat; background-position: right 13px center; background-size: 12px; }
 .mu-error { background: rgba(255, 90, 90, .12); border: 1px solid rgba(255, 120, 120, .35); color: color-mix(in srgb, var(--bad) 80%, var(--text)); border-radius: calc(12px * var(--round)); padding: 12px 16px; margin-bottom: 16px; }
 .mu-loading { display: grid; place-items: center; padding: 70px 0; }
-.mu-empty-line { color: var(--text-3); margin: 0; }
+.mu-empty-line { color: var(--text-3); margin-block: 0; } /* the sides stay auto: right below .mu-page it is centred like the rest */
 .mu-hint-big { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 70px 20px; color: var(--text-2); text-align: center; font-size: calc(15px * var(--fs, 1)); }
 .mu-hint-big svg { color: rgb(var(--tint)); filter: brightness(var(--lift)); }
 .mu-hint-big small { color: var(--text-3); }
@@ -3368,7 +3368,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .mu-song:hover .mu-stars .mv-star-bg, .mu-trow:hover .mu-stars .mv-star-bg { opacity: 1; }
 
 /* album / playlist rows */
-.mu-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.mu-rows { list-style: none; margin-block: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .mu-trow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto 50px; gap: 14px; align-items: center; padding: 7px 12px 7px 8px; border-radius: calc(12px * var(--round)); transition: background .15s; }
 .mu-trow:hover { background: rgba(var(--fg), .07); }
 .mu-trow.current { background: rgba(var(--tint), .2); }
