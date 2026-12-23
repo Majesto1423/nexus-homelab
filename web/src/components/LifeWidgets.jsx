@@ -125,6 +125,13 @@ export function TodayWidget({ size, hide }) {
   }
   if (t.wishes > 0 && shown('wishlist')) facts.push(<Fact key="wl" to="/wishlist" label="Wunschliste" tone="ok" value={`${t.wishes}× Wunschpreis erreicht`} sub="jetzt zuschlagen?" />);
 
+  const moreFacts = (n) => <span key="more" className="td-more faint">+ {n} weitere</span>;
+  // in a small cell the facts are the last rows of the list; the planner only has the others
+  const more = (n) => {
+    const rows = cell ? n - facts.length : n;
+    return rows > 0 ? <Link key="more" to="/planner" className="td-more">+ {rows} weitere im Planer</Link> : moreFacts(n);
+  };
+
   return (
     <div className={`card td2 size-${size || 'l'} ${facts.length && !cell ? '' : 'no-facts'} ${today.length || overdue.length ? '' : 'is-free'}`}>
       <CardHead icon={CalendarDays} title="Heute" to="/planner" linkLabel="Planer">
@@ -132,7 +139,7 @@ export function TodayWidget({ size, hide }) {
         <span className="faint td-count">{openCount ? `${openCount} offen` : today.length ? 'alles erledigt' : ''}</span>
       </CardHead>
       <div className="td2-body">
-        <FitList className="td-agenda" more={(n) => <Link key="more" to="/planner" className="td-more">+ {n} weitere im Planer</Link>}>
+        <FitList className="td-agenda" more={more}>
           {overdue.length > 0 && (
             <Link key="od" to="/planner/tasks" className="td-overdue">
               <AlertTriangle size={14} />
@@ -149,7 +156,7 @@ export function TodayWidget({ size, hide }) {
           {tomorrow.slice(0, 4).map((it, i) => <AgendaRow key={`m${i}`} it={it} onToggle={onToggle} />)}
           {cell && facts.map((f) => <div key={`f-${f.key}`} className="td-fact-line">{f}</div>)}
         </FitList>
-        {!cell && facts.length > 0 && <div className="td-facts">{facts}</div>}
+        {!cell && facts.length > 0 && <FitList className="td-facts" more={moreFacts}>{facts}</FitList>}
       </div>
     </div>
   );
