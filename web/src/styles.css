@@ -3649,7 +3649,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .set-steps code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
 
 @media (max-width: 1100px) {
-  .mu-ratings { grid-template-columns: 1fr; }
+  .mu-ratings { grid-template-columns: minmax(0, 1fr); }
   .mu-best { position: static; }
   .mu-stats-hero { grid-template-columns: repeat(3, auto); }
   .mu-dist { grid-column: 1 / -1; }
@@ -3671,7 +3671,7 @@ button.tr-tag:hover { filter: brightness(.95); }
   .mu-now-player .mu-controls { justify-content: center; }
   .mu-now-player .mu-seek-row { width: 100%; }
   .mu-vol { display: none; }
-  .mu-songs, .mu-ratings .mu-songs { grid-template-columns: 1fr; }
+  .mu-songs, .mu-ratings .mu-songs { grid-template-columns: minmax(0, 1fr); }
   .mu-stats-hero { padding: 22px; gap: 20px; }
   .mu-stat strong { font-size: calc(34px * var(--fs, 1)); }
   .mu-mosaic { display: none; }
