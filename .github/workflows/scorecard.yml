@@ -10,8 +10,33 @@ on:
 permissions: read-all
 
 jobs:
+  # Scorecard reports app/android/gradle/wrapper/gradle-wrapper.jar unless the workflow that checks this file (ci.yml) has
+  # already succeeded for the same commit. Both start with the same push, so Scorecard has to wait for CI.
+  ci:
+    name: Auf CI warten
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+    steps:
+      - name: Höchstens 10 Minuten warten
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 60); do
+            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&head_sha=$GITHUB_SHA" \
+              --jq '.workflow_runs[0].status // "noch nicht gestartet"' || true)"
+            echo "CI: $status"
+            if [ "$status" = completed ]; then exit 0; fi
+            sleep 10
+          done
+
   analysis:
     name: Scorecard
+    needs: ci
+    # also without a CI run to wait for (schedule) and after a failed one
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       security-events: write

@@ -1,0 +1,5 @@
+# For the vulnerability check of OpenSSF Scorecard (.github/workflows/scorecard.yml), which reads package-lock.json here.
+
+[[IgnoredVulns]]
+id = "GHSA-rwwr-mcmf-whxp"
+reason = "The bug is in parseBinary, which plist has only had since 5.0.0. The Capacitor CLI uses plist 3.1.1, which reads XML only, and it does so on the computer that builds the app, not in the app or in Nexus. Remove this entry once @capacitor/cli uses plist 5.0.1 or newer."
