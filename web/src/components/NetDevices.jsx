@@ -157,6 +157,7 @@ const over = (value, limit) => (limit && value !== null && value !== undefined &
 function DeviceRow({ d, switchLabel, limits, onEdit, picked, onPick, tree }) {
   const Icon = KIND_ICONS[d.kind] || CircleHelp;
   const state = stateOf(d);
+  const down = state === 'down' && !d.in_maintenance;
   const live = d.live;
   const limit = (k, key) => Number(d.limits?.[k] ?? limits[key]) || 0;
   const name = (
@@ -190,8 +191,8 @@ function DeviceRow({ d, switchLabel, limits, onEdit, picked, onPick, tree }) {
       <span className="nl-ip mono">{d.ip || 'DHCP'}</span>
       <span className="nl-status" title={d.last_error || undefined}>
         {d.in_maintenance ? <Wrench size={13} /> : <span className={`dot ${dotOf(d)}`} />}
-        <span className={`nl-state ${state === 'down' ? 'err-text' : state === 'none' || state === 'off' ? 'faint' : ''}`}>
-          {statusText(d)}{state === 'down' && d.last_change ? ` ${relative(d.last_change).replace('vor', 'seit')}` : ''}
+        <span className={`nl-state ${down ? 'err-text' : state === 'none' || state === 'off' ? 'faint' : ''}`}>
+          {statusText(d)}{down && d.last_change ? ` ${relative(d.last_change).replace('vor', 'seit')}` : ''}
         </span>
         {state === 'up' && <span className="faint nl-ms">{d.monitor === 'unifi' ? 'UniFi' : ms(d.latency)}</span>}
       </span>
