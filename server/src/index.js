@@ -144,9 +144,11 @@ function cspFor(html) {
 }
 
 const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
-if (fs.existsSync(publicDir)) {
-  const indexFile = path.join(publicDir, 'index.html');
-  const csp = cspFor(fs.existsSync(indexFile) ? fs.readFileSync(indexFile, 'utf8') : '');
+const indexFile = path.join(publicDir, 'index.html');
+if (fs.existsSync(indexFile)) {
+  // read once: the page only changes with a new version of Nexus
+  const page = fs.readFileSync(indexFile, 'utf8');
+  const csp = cspFor(page);
   app.use(precompressed(publicDir));
   app.use(express.static(publicDir, {
     index: false,
@@ -163,7 +165,7 @@ if (fs.existsSync(publicDir)) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     // no page has a dot in the first part of its address: /.env, /robots.txt and /wp-login.php are none
     if (/^\/[^/]*\./.test(req.path)) return res.status(404).type('text').send('Nicht gefunden');
-    res.sendFile(indexFile, { headers: { 'Cache-Control': 'no-cache', 'Content-Security-Policy': csp(req.headers.host) } });
+    res.set({ 'Cache-Control': 'no-cache', 'Content-Security-Policy': csp(req.headers.host) }).type('html').send(page);
   });
 }
 

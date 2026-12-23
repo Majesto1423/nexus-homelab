@@ -152,6 +152,10 @@ describe('input helpers (util.js)', () => {
   test('a log entry stays one line', () => {
     assert.equal(logLine('Anmeldung für "a\r\n[alert:ok] gefälscht"'), 'Anmeldung für "a [alert:ok] gefälscht"');
   });
+  test('a log entry cannot control the terminal', () => {
+    assert.equal(logLine('Anmeldung für "\x1b[2J\x1b[31mrot\x07\x9b1m"'), 'Anmeldung für "[2J[31mrot1m"');
+    assert.equal(logLine('Tab\tbleibt ein Abstand, „Ümläute“ € 🦢 bleiben'), 'Tab bleibt ein Abstand, „Ümläute“ € 🦢 bleiben');
+  });
 });
 
 describe('reading web pages (html.js)', () => {

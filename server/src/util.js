@@ -24,13 +24,14 @@ export function toDb(value) {
 
 // shared input helpers for the route modules
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-// a day that exists: Date.parse turns February 31st into March 3rd. Only a string: ?from=a&from=b arrives as an array,
-// and String(['2026-01-01']) would pass the check
-export const isDate = (v) => {
-  if (typeof v !== 'string' || !DATE_RE.test(v)) return false;
+// Date.parse turns February 31st into March 3rd
+const dayExists = (v) => {
   const day = new Date(`${v}T00:00:00Z`);
   return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(v);
 };
+// a day that exists. Only a string: ?from=a&from=b arrives as an array, and String(['2026-01-01']) would pass the check.
+// (One expression that starts with typeof: CodeQL does not see the check behind an early return and reports every use)
+export const isDate = (v) => typeof v === 'string' && DATE_RE.test(v) && dayExists(v);
 // "https://host///" → "https://host"; a loop, because /\/+$/ takes quadratic time on a long run of slashes
 export const trimSlashes = (v) => {
   const s = String(v ?? '');
@@ -58,8 +59,10 @@ export const networkError = (e) => {
   const code = e.cause?.code || e.code;
   return NETWORK_ERRORS[code] || e.message || code || String(e);
 };
-// one line in the container log: a value with line breaks could fake further entries
-export const logLine = (v) => String(v).replace(/[\r\n]+/g, ' ');
+// one line in the container log: a value with line breaks could fake further entries, and other control characters (a user
+// name from a failed login may hold escape sequences) could clear or recolour the terminal that shows the log.
+// (No \n is left for the second step, but CodeQL only counts a value as clean where \n is removed)
+export const logLine = (v) => String(v).replace(/[\r\n\t]+/g, ' ').replace(/[\n\x00-\x1f\x7f-\x9f]/g, '');
 // addresses of reverse proxies from the environment (TRUST_PROXY, TRUSTED_PROXIES) for Express: separated by spaces like in
 // Caddy or by commas, Caddy's shortcut private_ranges included. A typo is reported and left out, it must not stop the start.
 export const proxyList = (value) => String(value || '').split(/[\s,]+/).filter(Boolean).flatMap((entry) => {

@@ -18,7 +18,7 @@ after(async () => { await server?.stop(); await mail?.close(); });
 beforeEach(() => { mail.mails.length = 0; });
 
 const user = (r, name) => r.data.users.find((u) => u.username === name);
-const tokenIn = (text) => new RegExp(`${URL_}/invite#([\\w-]{43})`).exec(text)?.[1];
+const tokenIn = (text) => /https:\/\/nexus\.example\.org\/invite#([\w-]{43})/.exec(text)?.[1]; // the address in URL_
 
 test('without a mail server the admin gets the link to pass on', async () => {
   const r = await admin.post('/api/users', { username: 'ohne', email: 'ohne@example.org', invite: true, url: URL_, perms: {} });
