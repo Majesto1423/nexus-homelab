@@ -2,6 +2,13 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 1.9.4 – 23.12.2026
+
+- Dashboard: Module lassen sich jetzt überall auch schmaler ziehen. Bisher sprang ein Modul, das allein in seiner Reihe stand, sofort auf volle Breite zurück, und neben einem höheren Modul passierte gar nichts.
+- Dashboard: Die Kante bleibt, wo du sie loslässt. Steht rechts ein Modul, passt es sich an, sonst bleibt der Platz frei, auch nach dem Speichern. In den freien Platz passt ein weiteres Modul. Solange du nichts schmaler ziehst, füllen die Reihen weiter die ganze Breite, bestehende Dashboards sehen aus wie vorher.
+- Dashboard: Ein Modul am Ende einer Reihe gibt seinen Platz nicht mehr an das linke ab. Um Breite zwischen zwei Modulen zu verteilen, ziehst du an der Lücke dazwischen.
+- Dashboard: Beim Kleinerziehen am unteren Fensterrand wird ein Modul nicht mehr von selbst höher, und das letzte Modul der Seite fällt nicht mehr auf die kleinste Höhe zusammen.
+
 ## 1.9.3 – 23.12.2026
 
 - Diese Version behebt rund 130 Fehler, darunter einige Sicherheitslücken. Neue Bereiche gibt es nicht, die Datenbank bleibt unverändert.
