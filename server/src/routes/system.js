@@ -183,7 +183,8 @@ function cleanBoards(list) {
         .filter((w) => w && typeof w.id === 'string' && ID_RE.test(w.id) && !seen.has(w.id) && seen.add(w.id))
         .map((w) => {
           const wd = int(w.w, 1, 24, 6);
-          return { id: w.id, x: int(w.x, 0, 24 - wd, 0), y: int(w.y, 0, 2000, 0), w: wd, h: int(w.h, 1, 40, 6) };
+          // own: pulled narrower than its row by hand, the room beside it stays free (web/src/dashLayout.js)
+          return { id: w.id, x: int(w.x, 0, 24 - wd, 0), y: int(w.y, 0, 2000, 0), w: wd, h: int(w.h, 1, 40, 6), ...(w.own === true && { own: true }) };
         });
       return { id: b.id, label: (typeof b.label === 'string' ? b.label.trim().slice(0, 40) : '') || 'Dashboard', items };
     });

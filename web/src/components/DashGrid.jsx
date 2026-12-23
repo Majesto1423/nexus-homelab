@@ -1,146 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GripVertical, Trash2 } from 'lucide-react';
+import { clamp, COLS, forMode, MAX_H, place, resize, tidy } from '../dashLayout.js';
 
-// The dashboard grid (2026-12-21): 24 columns of fluid width and rows of fixed height. Every module is a box
-// { id, x, y, w, h } in grid units. Boxes never overlap and rise to the top like in a column of type: moving
-// or resizing one pushes what it covers down, the rest closes the gaps.
-export const COLS = 24;
-export const MAX_H = 40;
+// The dashboard grid on screen: draws the boxes, moves and resizes them by pointer or keyboard. Where a box ends up
+// and what its neighbours do is worked out in dashLayout.js.
 const MIN = { w: 2, h: 2 };
-
-const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-const byYX = (a, b) => a.y - b.y || a.x - b.x;
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-
-// the first free spot for a w×h box: row by row, left to right
-export function freeSpot(items, w, h, cols = COLS) {
-  const ww = Math.min(w, cols);
-  for (let y = 0; y < 10000; y++) {
-    for (let x = 0; x + ww <= cols; x++) {
-      const box = { x, y, w: ww, h };
-      if (!items.some((i) => hit(i, box))) return { x, y };
-    }
-  }
-  return { x: 0, y: 0 };
-}
-
-// boxes in their order, each in the first spot where it fits
-export function pack(list, cols = COLS) {
-  const out = [];
-  for (const it of list) {
-    const w = Math.min(cols, it.w);
-    out.push({ ...it, w, ...freeSpot(out, w, it.h, cols) });
-  }
-  return out;
-}
-
-// every box rises until it touches the one above
-export function compact(items) {
-  const out = [];
-  for (const it of [...items].sort(byYX)) {
-    let { y } = it;
-    while (y > 0 && !out.some((o) => hit(o, { ...it, y: y - 1 }))) y--;
-    out.push({ ...it, y });
-  }
-  return out;
-}
-
-// a saved layout made safe: sizes within the grid, overlaps pushed apart, gaps closed
-export function tidy(items) {
-  const placed = [];
-  for (const it of [...items].sort(byYX)) {
-    const w = clamp(Math.round(it.w) || 6, 1, COLS);
-    let b = { ...it, w, h: clamp(Math.round(it.h) || 6, 1, MAX_H), x: clamp(Math.round(it.x) || 0, 0, COLS - w), y: Math.max(0, Math.round(it.y) || 0) };
-    let c;
-    while ((c = placed.find((p) => hit(p, b)))) b = { ...b, y: c.y + c.h };
-    placed.push(b);
-  }
-  return fill(compact(placed));
-}
-
-// every row goes across the whole width (2026-12-21): a box grows to the right into free columns up to the
-// next box or the edge, a gap at the start of a row goes to the box after it
-export function fill(items) {
-  const out = items.map((i) => ({ ...i }));
-  // a plain row (boxes of the same top and height, nothing else in those rows) shares the width in proportion
-  const bands = new Map();
-  for (const it of out) bands.set(`${it.y}:${it.h}`, [...(bands.get(`${it.y}:${it.h}`) || []), it]);
-  for (const row of bands.values()) {
-    const total = row.reduce((t, i) => t + i.w, 0);
-    if (total >= COLS || out.some((o) => !row.includes(o) && o.y < row[0].y + row[0].h && row[0].y < o.y + o.h)) continue;
-    let cum = 0;
-    for (const it of row.sort((a, b) => a.x - b.x)) {
-      const x = Math.round((cum * COLS) / total);
-      cum += it.w;
-      it.w = Math.round((cum * COLS) / total) - x;
-      it.x = x;
-    }
-  }
-  const free = (it, box) => !out.some((o) => o !== it && hit(o, box));
-  for (const it of [...out].sort((a, b) => b.x - a.x)) {
-    while (it.x + it.w < COLS && free(it, { ...it, w: it.w + 1 })) it.w += 1;
-  }
-  for (const it of [...out].sort((a, b) => a.x - b.x)) {
-    while (it.x > 0 && free(it, { ...it, x: it.x - 1, w: it.w + 1 })) { it.x -= 1; it.w += 1; }
-  }
-  return out;
-}
-
-const overlapsAny = (list) => list.some((a, i) => list.some((b, j) => i < j && hit(a, b)));
-const sameRows = (a, b) => a.y < b.y + b.h && b.y < a.y + a.h;
-
-// A new width moves the border to the neighbours, so the row stays full: what one box gains, the boxes beside it
-// give (down to their smallest size), and the last box in a row that gets narrower hands the columns to the left.
-export function resize(items, id, w, h, minW = () => 2) {
-  const it = items.find((o) => o.id === id);
-  let list = items;
-  const want = w - it.w;
-  let d = want;
-  if (d) {
-    const right = it.x + it.w;
-    const after = items.filter((o) => o.id !== id && o.x === right && sameRows(o, it));
-    const before = items.filter((o) => o.id !== id && o.x + o.w === it.x && sameRows(o, it));
-    let next = null;
-    if (after.length) {
-      if (d > 0) d = Math.min(d, ...after.map((o) => o.w - minW(o.id)));
-      if (d) next = items.map((o) => (o.id === id ? { ...o, w: o.w + d } : after.includes(o) ? { ...o, x: o.x + d, w: o.w - d } : o));
-    } else if (right === COLS && d < 0 && before.length) {
-      next = items.map((o) => (o.id === id ? { ...o, x: o.x - d, w: o.w + d } : before.includes(o) ? { ...o, w: o.w - d } : o));
-    } else {
-      next = items.map((o) => (o.id === id ? { ...o, w } : o));
-    }
-    if (next && !overlapsAny(next)) list = next;
-    else if (want > 0) list = items.map((o) => (o.id === id ? { ...o, w } : o)); // no room beside it: it pushes down below
-  }
-  const cur = list.find((o) => o.id === id);
-  return place(list, { ...cur, h });
-}
-
-// the moved (or resized) box takes its spot; what it covers moves down below it, then everything rises
-export function place(items, moved) {
-  const m = { ...moved, w: clamp(moved.w, 1, COLS), h: clamp(moved.h, 1, MAX_H) };
-  m.x = clamp(m.x, 0, COLS - m.w);
-  m.y = Math.max(0, m.y);
-  const placed = [m];
-  for (const it of items.filter((i) => i.id !== m.id).sort(byYX)) {
-    let b = { ...it };
-    let c;
-    while ((c = placed.find((p) => hit(p, b)))) b = { ...b, y: c.y + c.h };
-    placed.push(b);
-  }
-  return fill(compact(placed));
-}
-
-// a narrower screen: small boxes get wider, the rest takes half or the whole width, in reading order.
-// small(id) names modules that still read well narrow (key figures): a quarter on a tablet, half on a phone.
-const WIDTH_FOR = {
-  mid: (w, sm) => (w <= 4 || (sm && w <= 8) ? 6 : w <= 12 ? 12 : COLS),
-  phone: (w, sm) => (w <= 4 || (sm && w <= 12) ? 12 : COLS),
-};
-export function forMode(items, mode, small = () => false) {
-  if (mode === 'full') return items;
-  return fill(pack([...items].sort(byYX).map((i) => ({ ...i, w: WIDTH_FOR[mode](i.w, small(i.id)) }))));
-}
 const modeOf = (width) => (width >= 960 ? 'full' : width >= 600 ? 'mid' : 'phone');
 
 const fsNow = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs')) || 1;
@@ -300,7 +164,7 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
       const nb = items.find((o) => o.id !== it.id && o.y === it.y && o.h === it.h && (step[0] < 0 ? o.x + o.w === it.x : o.x === it.x + it.w));
       if (nb) {
         const [a, b] = step[0] < 0 ? [{ ...it, x: nb.x }, { ...nb, x: nb.x + it.w }] : [{ ...nb, x: it.x }, { ...it, x: it.x + nb.w }];
-        onChange(fill(items.map((o) => (o.id === a.id ? a : o.id === b.id ? b : o))));
+        onChange(tidy(items.map((o) => (o.id === a.id ? a : o.id === b.id ? b : o))));
         return;
       }
     }

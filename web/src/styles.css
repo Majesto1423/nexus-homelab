@@ -5940,7 +5940,8 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 .dg-del:hover { color: var(--err); background: var(--err-soft); }
 @container cell (max-width: 170px) { .dg-size, .dg-grip { display: none; } }
 .dg-resize { position: absolute; z-index: 2; touch-action: none; }
-.dg-r-x { top: 44px; bottom: 22px; right: -5px; width: 12px; cursor: ew-resize; }
+/* covers the whole gap: the border between two modules can be taken hold of from either side */
+.dg-r-x { top: 44px; bottom: 22px; right: -11.5px; width: 19px; cursor: ew-resize; }
 .dg-r-y { left: 22px; right: 22px; bottom: -5px; height: 12px; cursor: ns-resize; }
 .dg-r-xy { right: -3px; bottom: -3px; width: 26px; height: 26px; cursor: nwse-resize; }
 .dg-r-xy::after { content: ''; position: absolute; right: 8px; bottom: 8px; width: 9px; height: 9px; border-right: 2.5px solid var(--accent); border-bottom: 2.5px solid var(--accent); border-bottom-right-radius: 2px; }

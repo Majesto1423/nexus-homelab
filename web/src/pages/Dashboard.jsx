@@ -18,7 +18,7 @@ import {
   WatchingWidget, FinanceWidget, PlayingWidget, NetPlanWidget, DashZoom, ZoomButton, FitList, PveWait,
 } from '../components/DashWidgets.jsx';
 import { CpuKpi, RamKpi, StorageKpi, ServicesKpi, GuestsKpi, NetworkKpi } from '../components/DashKpi.jsx';
-import DashGrid, { COLS, freeSpot, pack, tidy } from '../components/DashGrid.jsx';
+import DashGrid from '../components/DashGrid.jsx';
 import NowPlayingWidget from '../components/MusicWidget.jsx';
 import PlannerWidget from '../components/PlannerWidget.jsx';
 import FoodWidget from '../components/FoodWidget.jsx';
@@ -27,6 +27,7 @@ import { TodayWidget, JournalWidget, WishlistWidget, LettersWidget, ClusterWidge
 import { bytes, counted, pct, pctText, relative, date, daysUntil } from '../format.js';
 import { moduleOn, urlOn, useModulesOff } from '../modules.js';
 import { isAdmin } from '../access.js';
+import { COLS, freeSpot, pack, tidy } from '../dashLayout.js';
 
 function greeting(h) {
   if (h < 5) return 'Gute Nacht';
@@ -101,7 +102,7 @@ const WIDGET_TAB = {
 };
 const widgetOn = (id) => !WIDGET_TAB[id] || moduleOn(WIDGET_TAB[id]);
 
-// ---- boards (Unter-Dashboards): { id, label, items: [{ id, x, y, w, h }] } ----
+// ---- boards (Unter-Dashboards): { id, label, items: [{ id, x, y, w, h, own }] }, see dashLayout.js ----
 const at = (id, x, y, w, h) => ({ id, x, y, w, h });
 const overview = () => [
   at('kpi-services', 0, 0, 4, 4), at('kpi-guests', 4, 0, 4, 4), at('kpi-cpu', 8, 0, 4, 4), at('kpi-ram', 12, 0, 4, 4), at('kpi-storage', 16, 0, 4, 4), at('kpi-network', 20, 0, 4, 4),
@@ -134,7 +135,7 @@ const rows = (ids, per = 4, h = 8) => ids.map((id, i) => {
 const cleanItems = (list) => {
   const seen = new Set();
   return tidy((Array.isArray(list) ? list : []).filter((w) => WIDGET[w?.id] && !seen.has(w.id) && seen.add(w.id))
-    .map((w) => ({ id: w.id, x: +w.x || 0, y: +w.y || 0, w: +w.w || WIDGET[w.id].w, h: +w.h || WIDGET[w.id].h })));
+    .map((w) => ({ id: w.id, x: +w.x || 0, y: +w.y || 0, w: +w.w || WIDGET[w.id].w, h: +w.h || WIDGET[w.id].h, own: w.own === true })));
 };
 
 // Version 5 (2026-12-21) holds the boards. A version 4 dashboard (one page with groups) becomes the new
@@ -440,7 +441,7 @@ export default function Dashboard() {
     setSaving(true);
     try {
       const d = await api.put('/api/dashboard/layout', {
-        boards: boards.map((b) => ({ id: b.id, label: b.label.trim() || 'Dashboard', items: b.items.map(({ id, x, y, w, h }) => ({ id, x, y, w, h })) })),
+        boards: boards.map((b) => ({ id: b.id, label: b.label.trim() || 'Dashboard', items: b.items.map(({ id, x, y, w, h, own }) => ({ id, x, y, w, h, own })) })),
       });
       const b = readBoards(d);
       setBoards(b);
@@ -716,7 +717,7 @@ export default function Dashboard() {
               <button className="btn sm icon danger" onClick={() => removeBoard(board.id)} disabled={boards.length < 2} title="Dashboard löschen" aria-label={`Dashboard ${board.label} löschen`}><Trash2 size={15} /></button>
             </div>
           )}
-          <span className="dash-bar-text">Module ziehen, an Ecke oder Kanten größer und kleiner ziehen – die Nachbarn passen sich an, jede Reihe bleibt voll breit.</span>
+          <span className="dash-bar-text">Module ziehen, an Ecke oder Kanten größer und kleiner ziehen. Der Nachbar rechts passt sich an, ohne Nachbar bleibt der Platz frei.</span>
           <div className="spacer" />
           <button className="btn sm ghost" onClick={() => { if (window.confirm('Alle Dashboards auf den Standard zurücksetzen?')) { const d = defaultBoards(); setBoards(d); openBoard(d[0].id); } }}><RotateCcw size={14} /> Standard</button>
           <button className="btn sm" onClick={() => setAdding(true)}><Plus size={14} /> Modul hinzufügen</button>

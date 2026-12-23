@@ -1,4 +1,4 @@
-// The dashboard layout (version 5): several boards, each a grid of boxes { id, x, y, w, h } in 24 columns.
+// The dashboard layout (version 5): several boards, each a grid of boxes { id, x, y, w, h, own } in 24 columns.
 // The server keeps what the client sends within bounds and leaves the older layout (version 4) readable.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -38,6 +38,17 @@ test('boards are saved with their boxes and kept within the grid', async () => {
   ]);
   const back = await admin.get('/api/dashboard/layout');
   assert.equal(back.data.version, 5);
+  assert.deepEqual(back.data.boards, r.data.boards);
+});
+
+test('a module pulled narrower than its row keeps that width', async () => {
+  const r = await admin.put('/api/dashboard/layout', {
+    boards: [{ id: 'main', label: 'Übersicht', items: [{ id: 'netplan', x: 0, y: 0, w: 15, h: 9, own: true }, { id: 'uptime', x: 0, y: 9, w: 24, h: 7, own: 'ja' }, { id: 'notes', x: 0, y: 16, w: 24, h: 6, own: false }] }],
+  });
+  assert.deepEqual(r.data.boards[0].items, [
+    { id: 'netplan', x: 0, y: 0, w: 15, h: 9, own: true }, { id: 'uptime', x: 0, y: 9, w: 24, h: 7 }, { id: 'notes', x: 0, y: 16, w: 24, h: 6 },
+  ]);
+  const back = await admin.get('/api/dashboard/layout');
   assert.deepEqual(back.data.boards, r.data.boards);
 });
 
