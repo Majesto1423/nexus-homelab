@@ -72,8 +72,9 @@ const STATE_V1 = {
   OFFLINE: 'getrennt', PENDING_ADOPTION: 'wartet auf Übernahme', UPDATING: 'wird aktualisiert', GETTING_READY: 'wird eingerichtet', ADOPTING: 'wird übernommen',
   DELETING: 'wird entfernt', CONNECTION_INTERRUPTED: 'Verbindung unterbrochen', ISOLATED: 'isoliert',
 };
-const kindOfModel = (model, features = []) => {
+const kindOfModel = (model, features) => {
   if (/^(UDM|UDR|UXG|UCG|USG|UX)/i.test(model || '')) return 'Router';
+  if (!Array.isArray(features)) return 'Netzwerk';
   if (features.includes('accessPoint')) return 'Access Point';
   if (features.includes('switching')) return 'Switch';
   return 'Netzwerk';
@@ -138,10 +139,11 @@ async function integration(c, base) {
   if (!site) throw new HttpError(502, 'UniFi meldet keine Site');
   const path = `/integration/v1/sites/${encodeURIComponent(site.id)}`;
   const list = await pages(c, base, `${path}/devices`);
-  // the list leaves out uplink and ports; one request per device, a few at a time
+  // the list leaves out uplink and ports; one request per device, a few at a time. The features are taken from the
+  // list, where they are an array of names; the answer for one device has an object there
   const details = [];
   for (let i = 0; i < list.length; i += 6) {
-    details.push(...await Promise.all(list.slice(i, i + 6).map((d) => get(c, base, `${path}/devices/${encodeURIComponent(d.id)}`).catch(() => d))));
+    details.push(...await Promise.all(list.slice(i, i + 6).map((d) => get(c, base, `${path}/devices/${encodeURIComponent(d.id)}`).then((x) => ({ ...x, features: d.features }), () => d))));
   }
   const macOf = new Map(details.map((d) => [d.id, normalizeMac(d.macAddress)]));
   const devices = details.map((d) => ({
@@ -149,7 +151,7 @@ async function integration(c, base) {
     ip: d.ipAddress || null,
     name: d.name || d.model || d.macAddress,
     model: d.model || null,
-    kind: kindOfModel(d.model, d.features || []),
+    kind: kindOfModel(d.model, d.features),
     online: d.state === 'ONLINE',
     stateText: d.state === 'ONLINE' ? null : STATE_V1[d.state] || String(d.state || 'unbekannt').toLowerCase(),
     clients: null,
