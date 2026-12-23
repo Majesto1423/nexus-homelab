@@ -14,7 +14,7 @@ const { evaluate, reportOutages } = await import('../src/netalerts.js');
 const { checkNetDevice, loadPlan } = await import('../src/netmon.js');
 const { createPlan } = await import('../src/netplans.js');
 const { controllerData, unifiConfigs } = await import('../src/unifi.js');
-const { rememberSurroundings, treeOf } = await import('../src/devicemail.js');
+const { describeDevice, rememberSurroundings, treeOf } = await import('../src/devicemail.js');
 const { dayTraffic } = await import('../src/nethistory.js');
 const { groupList, moveDevices, saveGroup, testGroup } = await import('../src/notify.js');
 
@@ -195,7 +195,11 @@ describe('what the mail says', () => {
     mails.length = 0;
     down('drucker');
     [{ text }] = await mail.wait(1);
-    assert.match(text, /Datenverkehr in den letzten 24 Stunden\nNicht bekannt/);
+    assert.match(text, /Datenverkehr in den letzten 24 Stunden\nNicht bekannt\. Nexus misst/);
+    // watched by SNMP, so that is not the reason
+    db.prepare("UPDATE net_devices SET monitor = 'snmp' WHERE id = ?").run(dev.drucker);
+    assert.match((await describeDevice(dev.drucker))([]), /\nNicht bekannt, das Gerät hat dazu keine Werte geliefert\.$/);
+    db.prepare("UPDATE net_devices SET monitor = 'ping' WHERE id = ?").run(dev.drucker);
   });
 
   test('a gap in the measurements is not filled up, and the mail tells how long was measured', async () => {
@@ -378,6 +382,7 @@ describe('with UniFi', () => {
     assert.equal(sum('pc')[0].o, 0);
     near(sum('handy')[0].i, 3e6);
     assert.deepEqual(sum('vm-a'), [], 'two machines on one port: nobody knows whose it was');
+    assert.match((await describeDevice(ids['vm-a']))([]), /\nNicht bekannt, UniFi hat dazu keine Werte geliefert\.$/);
   });
 
   test('who was connected is remembered when the controller forgets it', async () => {

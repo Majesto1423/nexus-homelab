@@ -169,7 +169,10 @@ function trafficLines(d, around, read) {
   const front = up?.id ? db.prepare('SELECT * FROM net_devices WHERE id = ?').get(up.id) : null;
   const p = front ? atPort(read(front), up.ownPort) : null;
   if (p) return [`${dataSize(p.in + p.out)} insgesamt: ${dataSize(p.out)} empfangen, ${dataSize(p.in)} gesendet${measured(read(front).hours)}, gemessen an ${up.label}, ${p.name}`];
-  return ['Nicht bekannt. Nexus misst den Datenverkehr nur bei Geräten, die es per SNMP überwacht oder die an UniFi hängen.'];
+  // it could be known, but there is nothing: a device that was just added, or a controller without counters
+  const silent = d.monitor === 'snmp' ? 'das Gerät' : unifiAbout(d.mac) ? 'UniFi' : null;
+  return [silent ? `Nicht bekannt, ${silent} hat dazu keine Werte geliefert.`
+    : 'Nicht bekannt. Nexus misst den Datenverkehr nur bei Geräten, die es per SNMP überwacht oder die an UniFi hängen.'];
 }
 
 // ---------- the text ----------

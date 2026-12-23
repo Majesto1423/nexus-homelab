@@ -234,7 +234,7 @@ Mit einem UniFi-Controller (Dream Machine, Cloud Gateway, Cloud Key oder selbst 
 2. In Nexus unter *Einstellungen → UniFi* einen Namen (z. B. „Zuhause“), die Adresse des Controllers (z. B. `https://192.168.1.1`) und den Schlüssel eintragen.
 3. „TLS-Zertifikat prüfen“ bei selbstsigniertem Zertifikat ausgeschaltet lassen, *Verbindung testen* und speichern.
 
-Nimmt der Controller den Schlüssel nur über die neue offizielle Schnittstelle an, sieht Nexus, an welchem Gerät ein Client hängt, aber nicht an welchem Port.
+Nimmt der Controller den Schlüssel nur über die neue offizielle Schnittstelle an, sieht Nexus, an welchem Gerät ein Client hängt, aber nicht an welchem Port. Auch den Datenverkehr erfährt es dort nicht.
 
 Es lassen sich mehrere Controller eintragen (*UniFi-Anbindung hinzufügen*), z. B. für das Netz der Eltern oder des Büros. Jeder bekommt einen eigenen Netzplan mit seinem Namen. Weitere Netzpläne ohne UniFi legst du unter *Netzwerk → Netzplan → + Netzplan* an. Ein Gerät landet im Plan, der an ihm eingestellt ist, sonst in dem seines UniFi-Controllers, seines Subnetzes oder dessen, womit es verbunden ist. Unter *Alle* stehen die Pläne nebeneinander und lassen sich mit einer Verbindung der Art „VPN“ verbinden.
 
@@ -254,7 +254,7 @@ Damit das einen Neustart übersteht, die Zeilen als `net.ipv4.conf.all.bc_forwar
 
 Unter *Einstellungen → Meldungen → Benachrichtigungsgruppen* fasst du Benutzer und Netzwerkgeräte zusammen. Wer in einer Gruppe ist, bekommt die Meldungen zu ihren Geräten per E-Mail, auch ohne Adminrechte und ohne Zugriff auf das Modul Netzwerk. Admins bekommen weiterhin alle Meldungen. Mehrere Geräte auf einmal ordnest du unter *Netzwerk* über die Mehrfachauswahl zu.
 
-Im Betreff stehen Gruppe und Gerät. Darunter beschreibt die E-Mail das Gerät, was dahinter angeschlossen ist und wie viel Datenverkehr in den letzten 24 Stunden darüber lief. Den Datenverkehr kennt Nexus nur bei Geräten, die es per SNMP überwacht oder die an UniFi hängen. Wie so eine E-Mail aussieht, zeigt der Knopf *Testmail* in der Gruppe.
+Im Betreff stehen Gruppe und Gerät. Darunter beschreibt die E-Mail das Gerät, was dahinter angeschlossen ist und wie viel Datenverkehr in den letzten 24 Stunden darüber lief. Den Datenverkehr kennt Nexus nur bei Geräten, die es per SNMP überwacht oder die an [UniFi](#unifi) hängen. Wie so eine E-Mail aussieht, zeigt der Knopf *Testmail* in der Gruppe.
 
 ## Filme & Serien (TMDB)
 
