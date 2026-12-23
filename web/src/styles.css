@@ -4039,6 +4039,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .pl-item.layer { background: transparent; box-shadow: none; border-style: dashed; border-color: color-mix(in srgb, var(--c) 55%, var(--border)); color: var(--text-2); }
 .pl-item.layer .pl-item-title { color: var(--text); }
 .pl-item.waste { align-items: center; font-weight: 600; background: transparent; box-shadow: none; border-style: dashed; }
+.pl-item.waste span { min-width: 0; hyphens: auto; overflow-wrap: anywhere; }
 .pl-item.waste.done { color: var(--text-3); }
 .pl-item.waste.done .pl-bin { opacity: .55; }
 .pl-item.waste.done span { text-decoration: line-through; }
