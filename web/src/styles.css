@@ -2175,7 +2175,7 @@ a.dash-row:hover { background: var(--surface-2); }
 /* unsaved changes: the bar sticks to the bottom of the screen until saved */
 .set-panel-foot:has(.set-dirty) { position: sticky; bottom: var(--mini, 0px); z-index: 4; background: var(--surface); box-shadow: 0 -1px 0 var(--text), 0 -8px 16px -12px rgba(0,0,0,.25); }
 .set-dirty { color: var(--text) !important; font-weight: 600; }
-.set-savebar { position: sticky; bottom: calc(14px + var(--mini, 0px)); z-index: 6; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px 8px 16px; border-radius: var(--radius);
+.set-savebar { position: sticky; bottom: calc(14px + var(--mini, 0px)); z-index: 6; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px 8px 16px; border-radius: var(--radius);
   background: var(--surface); border: 1px solid var(--text); box-shadow: var(--shadow-lg); font-weight: 600; font-size: calc(14px * var(--fs, 1)); }
 .set-savebar .spacer { flex: 1; }
 
