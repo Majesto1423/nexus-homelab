@@ -1034,7 +1034,7 @@ function useNearby(trip) {
       try { localStorage.setItem(nearKey, JSON.stringify(next)); } catch {}
       return next;
     });
-    if (!cats.includes(c) && !data[c] && (box || view)) {
+    if (!cats.includes(c) && (!data[c] || data[c].error) && (box || view)) {
       const b = box || view;
       const g = gen.current;
       setData((d) => ({ ...d, [c]: { busy: true, items: [] } }));
@@ -1146,18 +1146,18 @@ function NearbyOverlay({ nb, view, trip, planned, dayTarget, onAdd, onQuick, zoo
             <button key={k} className={`tr-near-chip ${active ? 'on' : ''}`} style={{ '--c': c.color }} aria-pressed={active}
               onClick={() => nb.toggleCat(k, zoomOk ? view : null)}>
               <c.Icon size={13} /> {c.label}
-              {active && (d?.busy ? <span className="spinner sm" /> : d?.items ? <small>{d.items.length}</small> : null)}
+              {active && (d?.busy ? <span className="spinner sm" /> : d?.items && !d.error ? <small>{d.items.length}</small> : null)}
             </button>
           );
         })}
       </div>
-      {nb.on && !nb.current && (!zoomOk || moved || (!nb.box && !busy)) && (
-        <div className="tr-near-hint">
+      {nb.on && !nb.current && (
+        <div className="tr-near-foot">
+          {errors.length > 0 && <div className="tr-near-err"><AlertTriangle size={14} /> {errors[0]}</div>}
           {!zoomOk ? <button className="btn sm" onClick={() => { pending.current = true; zoomIn(); }}><Search size={14} /> Zum Suchen näher heranzoomen</button>
-            : <button className="btn sm primary" onClick={() => nb.search(view)}><Search size={14} /> In diesem Bereich suchen</button>}
+            : (moved || (!busy && (!nb.box || errors.length > 0))) && <button className="btn sm primary" onClick={() => nb.search(view)}><Search size={14} /> In diesem Bereich suchen</button>}
         </div>
       )}
-      {nb.on && errors.length > 0 && !nb.current && <div className="tr-near-err"><AlertTriangle size={14} /> {errors[0]}</div>}
       {nb.on && nb.current && (
         <NearbyCard trip={trip} s={{ ...nb.current, info: nb.info }} planned={planned(nb.current)} dayTarget={dayTarget}
           onAdd={() => onAdd(nb.current, nb.info)} onQuick={() => onQuick(nb.current, nb.info)} onClose={() => nb.setSel(null)} />
