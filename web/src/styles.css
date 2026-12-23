@@ -4368,6 +4368,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .fd-ing:hover { background: var(--surface-2); }
 .fd-ing input { flex: none; transform: translateY(2px); }
 .fd-ing.done > span { text-decoration: line-through; color: var(--text-3); }
+.fd-ing > span:not(.fd-ing-q) { min-width: 0; hyphens: auto; overflow-wrap: anywhere; }
 .fd-ing-q { min-width: 74px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
 .fd-ing small, .fd-parsed small { color: var(--text-3); }
 .fd-steps ol { list-style: none; padding: 8px 16px 16px; counter-reset: none; display: flex; flex-direction: column; gap: 14px; }
