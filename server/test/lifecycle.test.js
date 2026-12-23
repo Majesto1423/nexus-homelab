@@ -40,6 +40,11 @@ test('private databases are open before the shutdown', async () => {
   assert.equal((await admin.post('/api/finance/transactions', { date: '2026-12-02', amount: 7, payee: 'Markt' })).status, 200);
 });
 
+test('a new account starts with some staples, all of them can be removed', async () => {
+  assert.deepEqual((await admin.get('/api/food/meta')).data.staples, ['Pfeffer', 'Salz', 'Wasser', 'Zucker', 'Öl']);
+  assert.deepEqual((await admin.put('/api/food/staples', { names: [] })).data, []);
+});
+
 test('SIGTERM lets a running request finish, refuses new ones and exits with 0', async () => {
   const body = JSON.stringify({ title: 'Kurz vor dem Herunterfahren' });
   const answer = new Promise((resolve, reject) => {
@@ -97,6 +102,12 @@ test('after the restart the task written during the shutdown is there', async ()
   const lea = server.client();
   await lea.login('lea', PASSWORD);
   assert.deepEqual((await lea.get('/api/finance/transactions')).data.map((t) => t.payee), ['Kiosk']);
+});
+
+test('after the restart the emptied list of staples is still empty', async () => {
+  const c = server.client();
+  await c.login('admin', PASSWORD);
+  assert.deepEqual((await c.get('/api/food/meta')).data.staples, []);
 });
 
 test('a second signal ends at once', async () => {

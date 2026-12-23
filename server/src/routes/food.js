@@ -13,6 +13,7 @@ import { moduleOn } from '../modules.js';
 // Finishing a shopping trip books it as an expense in Finanzen; "gekocht" adds a meal to the Tagebuch.
 
 personalSchema(() => {
+  const newAccount = !db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'pantry_staples'").get();
   db.exec(`
   CREATE TABLE IF NOT EXISTS recipes (
     id INTEGER PRIMARY KEY,
@@ -109,7 +110,7 @@ personalSchema(() => {
   }
   // the Vorrat (best-before tracking) was removed on 2026-12-15 at the user's request
   db.exec('DROP TABLE IF EXISTS pantry_items; DROP TABLE IF EXISTS pantry_log; DROP TABLE IF EXISTS pantry_habits;');
-  if (!db.prepare('SELECT key FROM pantry_staples LIMIT 1').get()) {
+  if (newAccount) { // only then: whoever empties the list wants to see salt and oil on the shopping list
     const ins = db.prepare('INSERT OR IGNORE INTO pantry_staples (key, name) VALUES (?, ?)');
     for (const n of ['Salz', 'Pfeffer', 'Wasser', 'Öl', 'Zucker']) ins.run(n.toLowerCase(), n);
   }
