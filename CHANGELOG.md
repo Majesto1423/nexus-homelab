@@ -2,6 +2,33 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 1.9.3 – 23.12.2026
+
+- Diese Version behebt rund 130 Fehler, darunter einige Sicherheitslücken. Neue Bereiche gibt es nicht, die Datenbank bleibt unverändert.
+- Sicherheit: Die Anmeldesperre ließ sich mit vielen gleichzeitigen Versuchen umgehen. Außerdem konnte jedes Gerät im Netz ohne Anmeldung den Arbeitsspeicher füllen, bis Nexus abstürzte. Beides geht nicht mehr.
+- Sicherheit: Hinter einem eigenen Reverse-Proxy hielt Nexus alle Geräte für eines, fünf falsche Passwörter sperrten deshalb alle aus. Jetzt gilt TRUSTED_PROXIES aus der .env auch hier. Steht dort schon die Adresse deines Proxys, musst du nichts tun.
+- Sicherheit: Abmelden, ein neues Passwort und das Beenden von Sitzungen schließen jetzt auch offene VM-Konsolen.
+- Sicherheit: Konten ohne Adminrechte senden Testmails nur noch an ihre eigene Adresse. Eine am Gerät gespeicherte SNMP-Community geht nur noch an dessen Adresse. Fehlermeldungen nennen keine internen Pfade mehr.
+- Sicherheit: Über HTTPS merken sich Browser jetzt ein halbes Jahr lang, dass Nexus nur verschlüsselt erreichbar ist (HSTS). Das Zertifikat deines Proxys sollte also nicht ablaufen.
+- Speichern: Bricht die Verbindung ab, versucht Nexus bei Dokumenten, Briefen, Tagebuch, Aufgaben und Notizen so lange weiter, bis alles gespeichert ist. Text landet auch nicht mehr im falschen Dokument.
+- Speichern: Hat ein anderes Gerät ein Dokument, einen Tagebucheintrag oder die Dashboard-Notiz inzwischen geändert, fragt Nexus, welche Fassung bleiben soll.
+- Speichern: Läuft die Anmeldung beim Schreiben ab, erscheint sie über der offenen Seite. Danach geht es an derselben Stelle weiter.
+- Fehlermeldungen: Scheitert das Laden oder Speichern, steht der Grund da, beim Laden mit „Erneut versuchen“. Vorher sahen Listen und Dashboard-Module dann einfach leer aus, und wer weitertippte, konnte seine Notizen, Lesezeichen oder Dashboards überschreiben.
+- Eingaben: Halb ausgefüllte Fenster fragen vor dem Schließen nach, und ein Doppelklick legt nichts mehr doppelt an.
+- Beträge: „1.299“ wurde an vielen Stellen als 1,30 Euro gespeichert. Punkt und Komma werden jetzt überall richtig gelesen.
+- Dateien: Gescheiterte Uploads zählen nicht mehr als hochgeladen und lassen sich wiederholen. Gleichnamige Dateien in einem Upload überschreiben sich nicht mehr.
+- Reisen: Ausgaben in den Finanzen folgen jetzt jeder Änderung an Buchungen, Programmpunkten und Packliste. Beim Löschen fragt Nexus, ob sie bleiben sollen.
+- Einkaufsliste: Haken, die du ohne Empfang setzt, bleiben gemerkt und werden nachgesendet. Die Liste muss dafür vorher geöffnet gewesen sein.
+- Planer: Die Schnelleingabe versteht Datum und Uhrzeit zuverlässiger. Unmögliche Tage wie der 31.02. nimmt Nexus nirgends mehr an.
+- Suche (Strg+K): Sie findet jetzt auch Zeichnungen, Mahlzeiten und Ausgaben.
+- Netzwerk: UniFi funktioniert auch mit API-Schlüsseln, die nur für die offizielle API gelten. Vorher brach die Abfrage ab.
+- Bilder: Große Fotos verkleinert der Browser vor dem Hochladen, der Aufnahmeort fällt dabei weg.
+- Handy: Seiten lassen sich nicht mehr seitlich verschieben, und Knöpfe liegen nicht mehr unter der Adressleiste des Browsers oder dem Mini-Player. „Zurück“ schließt offene Fenster, statt die Seite zu verlassen.
+- Safari auf iPhone, iPad und Mac: Kabel im Rack, Packliste, Bewertungen und weitere Stellen sitzen jetzt richtig.
+- Darstellung: Schrift ist in allen Designs besser lesbar. Abgeschnittene Texte bei großer Schrift, langen Wörtern und mittleren Fensterbreiten sind behoben.
+- Bedienung: Karten, Tabellenzeilen und Fenster gehen auch mit der Tastatur, Felder haben Namen für Vorleseprogramme.
+- README: Ein neuer Abschnitt beschreibt, wie du ohne Passwort oder Handy wieder in das einzige Admin-Konto kommst.
+
 ## 1.9.2 – 22.12.2026
 
 - Aktualisieren: Ein Befehl statt drei. „./update.sh“ im Ordner von Nexus holt die neue Version, startet sie, wartet, bis sie bereit ist, und räumt alte Images von Nexus weg. Schlägt ein Schritt fehl, hört das Skript dort auf. Wer Nexus selbst baut, nutzt denselben Befehl.
