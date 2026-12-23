@@ -2,6 +2,17 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 1.10.0 – 23.12.2026
+
+- Benutzer: Bei jedem Konto lässt sich jetzt eine E-Mail-Adresse eintragen, an sie gehen die Meldungen dieser Person. Ihre eigene Adresse kann jede Person auch selbst unter Einstellungen → E-Mail ändern.
+- Benutzer: Neue Konten lädst du per E-Mail ein. Die Person bekommt einen Link und legt darüber ihr Passwort fest. Er gilt 7 Tage und nur einmal. Lässt sich die E-Mail nicht verschicken, zeigt Nexus dir den Link zum Weitergeben.
+- Meldungen: Unter Einstellungen → Meldungen gibt es jetzt Benachrichtigungsgruppen aus Benutzern und Netzwerkgeräten. Wer in einer Gruppe ist, bekommt die Meldungen zu ihren Geräten per E-Mail, auch ohne Adminrechte und ohne Zugriff auf das Modul Netzwerk.
+- Meldungen: Ist ein Gerät nicht erreichbar, weil eines davor ausgefallen ist, erfährt das auch seine Gruppe. Sie bekommt eine Meldung für alle ihre betroffenen Geräte zusammen.
+- Meldungen: E-Mails zu Netzwerkgeräten nennen im Betreff die Gruppe und das Gerät. Darunter stehen Typ, Modell, Adresse und Standort, was hinter dem Gerät angeschlossen ist und wie viel Datenverkehr in den letzten 24 Stunden darüber lief. Ein Beispiel verschickt der Knopf „Testmail“ in der Gruppe.
+- Meldungen: Admins bekommen weiterhin alle Meldungen über ihre eingeschalteten Kanäle. Auch ihre E-Mails zu Netzwerkgeräten sind jetzt so ausführlich.
+- Meldungen: Den Datenverkehr kennt Nexus bei Geräten, die es per SNMP überwacht oder die an UniFi hängen. Bei UniFi beginnt die Messung mit diesem Update. Nimmt dein Controller den Schlüssel nur über die neue offizielle Schnittstelle an, gibt es dort keine Werte.
+- Netzwerk: Geräte ordnest du einer Gruppe beim Bearbeiten zu, mehrere auf einmal über die Mehrfachauswahl. Die Geräteliste lässt sich nach Gruppe filtern.
+
 ## 1.9.5 – 23.12.2026
 
 - Zeichnen: Farben wählst du jetzt aus einem Farbkreis. Rundherum liegt der Farbton, zur Mitte hin wird die Farbe blasser, ein Regler darunter macht sie dunkler. Einen Farbcode kannst du auch eintippen.
