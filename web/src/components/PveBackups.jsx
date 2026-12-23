@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
-import { bytes, duration, relative } from '../format.js';
+import { bytes, counted, duration, relative } from '../format.js';
 import { Skeleton, toast, usePolled } from './ui.jsx';
 
 const STATE = {
@@ -75,7 +75,7 @@ export default function PveBackups() {
         )}
         <div className="bk-note faint">
           Nexus liest die Backup-Protokolle von Proxmox aus den letzten 90 Tagen. Ältere Sicherungen und solche, die in einer VM selbst laufen, sieht es nicht.
-          {data.days > 0 && ` Als zu alt gilt ein Backup nach ${data.days} Tagen, änderbar unter `}{data.days > 0 && <Link to="/settings/alerts">Meldungen</Link>}{data.days > 0 && '.'}
+          {data.days > 0 && ` Als zu alt gilt ein Backup nach ${counted(data.days, 'Tag', 'Tagen')}, änderbar unter `}{data.days > 0 && <Link to="/settings/alerts">Meldungen</Link>}{data.days > 0 && '.'}
         </div>
       </div>
 

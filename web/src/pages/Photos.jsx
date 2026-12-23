@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useFocusInside, useLayer } from '../leave.js';
-import { bytes } from '../format.js';
+import { bytes, counted } from '../format.js';
 import { Count } from '../motion.jsx';
 import { LoadError, useLoad } from '../components/ui.jsx';
 
@@ -338,7 +338,7 @@ export default function Photos() {
       <div className="page-head">
         <div>
           <h1>Fotos</h1>
-          <div className="sub">{stats ? `${num(stats.total)} Fotos und Videos aus Immich` : 'Fotos und Videos aus Immich'}</div>
+          <div className="sub">{stats ? `${counted(stats.total, 'Aufnahme', 'Fotos und Videos')} aus Immich` : 'Fotos und Videos aus Immich'}</div>
         </div>
         <div className="spacer" />
         {items.length > 0 && <button className="btn" onClick={() => setOpen({ index: 0, play: true })}><Play size={15} /> Diashow</button>}
@@ -365,7 +365,7 @@ export default function Photos() {
           <div className="card kpi">
             <div className="kpi-head"><span className="chip-icon teal"><CalendarRange size={16} /></span><span className="kpi-label">Zeitraum</span></div>
             <div className="kpi-value">{years.length ? (years.length > 1 ? `${years[years.length - 1].year} – ${years[0].year}` : years[0].year) : '–'}</div>
-            <div className="kpi-sub">{ov.months?.length ? `${ov.months.length} Monate mit Aufnahmen` : 'keine Zeitleiste'}</div>
+            <div className="kpi-sub">{ov.months?.length ? `${counted(ov.months.length, 'Monat', 'Monate')} mit Aufnahmen` : 'keine Zeitleiste'}</div>
           </div>
         </div>
       )}

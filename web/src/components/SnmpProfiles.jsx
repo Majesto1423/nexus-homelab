@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { KeyRound, Pencil, PlugZap, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api.js';
+import { counted } from '../format.js';
 import { Field, Modal, toast } from './ui.jsx';
 
 const AUTH = [['', 'Keine Anmeldung'], ['sha', 'SHA'], ['sha224', 'SHA-224'], ['sha256', 'SHA-256'], ['sha384', 'SHA-384'], ['sha512', 'SHA-512'], ['md5', 'MD5 (veraltet)']];
@@ -15,7 +16,7 @@ export function TestResult({ result }) {
   if (!result.ok) return <div className="error-box">{result.error}</div>;
   return (
     <div className="info-box snmp-ok">
-      <strong>{result.name || 'Verbindung steht'}</strong> antwortet in {result.latency} ms · {result.ports} Ports
+      <strong>{result.name || 'Verbindung steht'}</strong> antwortet in {result.latency} ms · {counted(result.ports, 'Port', 'Ports')}
       {result.values.length > 0 && <> · liefert {result.values.join(', ')}</>}
       {result.descr && <div className="faint">{result.descr}</div>}
     </div>

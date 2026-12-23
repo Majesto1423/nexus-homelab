@@ -24,7 +24,7 @@ import PlannerWidget from '../components/PlannerWidget.jsx';
 import FoodWidget from '../components/FoodWidget.jsx';
 import TravelTodayWidget from '../components/TravelToday.jsx';
 import { TodayWidget, JournalWidget, WishlistWidget, LettersWidget, ClusterWidget } from '../components/LifeWidgets.jsx';
-import { bytes, pct, pctText, relative, date, daysUntil } from '../format.js';
+import { bytes, counted, pct, pctText, relative, date, daysUntil } from '../format.js';
 import { moduleOn, urlOn, useModulesOff } from '../modules.js';
 import { isAdmin } from '../access.js';
 
@@ -565,7 +565,7 @@ export default function Dashboard() {
                 <span className={`dash-row-side mono ${d.status === 'down' && !d.may_be_off ? 'err-text' : ''}`}>
                   {d.status === 'down' ? (d.may_be_off ? 'aus' : 'offline') : d.status === 'unknown' ? '…'
                     : d.latency === null || d.latency === undefined ? 'online' : `${d.latency.toLocaleString('de-DE', { maximumFractionDigits: 1 })} ms`}
-                  {d.status === 'down' && d.last_change && <small>seit {relative(d.last_change)}</small>}
+                  {d.status === 'down' && d.last_change && <small>seit {relative(d.last_change).replace(/^vor /, '')}</small>}
                 </span>
               </Link>
             ))}
@@ -622,7 +622,7 @@ export default function Dashboard() {
               <Link key={w.id} to="/inventory" className="dash-row">
                 <ShieldAlert size={15} color={d < 0 ? 'var(--err)' : 'var(--warn)'} />
                 <span className="dash-row-main"><strong>{w.name}</strong><small>Garantie</small></span>
-                <span className={`badge ${d < 0 ? 'err' : 'warn'}`}>{d < 0 ? `abgelaufen ${date(w.warranty_until)}` : `noch ${d} Tage`}</span>
+                <span className={`badge ${d < 0 ? 'err' : 'warn'}`}>{d < 0 ? `abgelaufen ${date(w.warranty_until)}` : `noch ${counted(d, 'Tag', 'Tage')}`}</span>
               </Link>
             );
           })}

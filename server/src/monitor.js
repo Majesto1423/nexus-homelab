@@ -260,7 +260,7 @@ async function checkCert(s) {
     const when = new Date(expires).toLocaleDateString('de-DE');
     alert('warning', 'Dienst', left < 0
       ? `Zertifikat von "${s.name}" ist am ${when} abgelaufen`
-      : `Zertifikat von "${s.name}" läuft am ${when} ab (noch ${left} Tage)`);
+      : `Zertifikat von "${s.name}" läuft am ${when} ab (noch ${left === 1 ? '1 Tag' : `${left} Tage`})`);
     alerted = 1;
   } else if (!soon) {
     alerted = 0;

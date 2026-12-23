@@ -115,7 +115,7 @@ dataRouter.put('/inventory-boards/:id', (req, res) => {
 dataRouter.delete('/inventory-boards/:id', (req, res) => {
   const id = Number(req.params.id);
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM inventory WHERE board_id = ?').get(id);
-  if (n) throw new HttpError(409, `Das Board enthält noch ${n} Einträge. Verschiebe oder lösche sie zuerst.`);
+  if (n) throw new HttpError(409, n === 1 ? 'Das Board enthält noch einen Eintrag. Verschiebe oder lösche ihn zuerst.' : `Das Board enthält noch ${n} Einträge. Verschiebe oder lösche sie zuerst.`);
   if (db.prepare('SELECT COUNT(*) AS n FROM inventory_boards').get().n <= 1) throw new HttpError(400, 'Das letzte Board kann nicht gelöscht werden');
   db.prepare('DELETE FROM inventory_boards WHERE id = ?').run(id);
   res.json({ ok: true });

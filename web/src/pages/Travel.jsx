@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { api, uploadWithProgress } from '../api.js';
 import { useAutosave } from '../autosave.js';
-import { amountInput, money, parseAmount } from '../format.js';
+import { amountInput, counted, money, parseAmount } from '../format.js';
 import { Bar, copyText, Field, LoadError, Modal, PageSkeleton, Skeleton, TabRow, opens, toast, useBusy, useLoad } from '../components/ui.jsx';
 import { useTheme } from '../components/Layout.jsx';
 import { Viewer } from './Photos.jsx';
@@ -281,7 +281,7 @@ function TripModal({ trip, onClose, onSaved }) {
     setError('');
     try {
       const r = v.id ? await api.put(`/api/travel/trips/${v.id}`, v) : await api.post('/api/travel/trips', v);
-      if (r.moved) toast(`${r.moved} Einträge lagen außerhalb der neuen Daten und sind jetzt unter „Ideen“`);
+      if (r.moved) toast(r.moved === 1 ? '1 Eintrag lag außerhalb der neuen Daten und ist jetzt unter „Ideen“' : `${r.moved} Einträge lagen außerhalb der neuen Daten und sind jetzt unter „Ideen“`);
       onSaved(r);
     } catch (err) { setError(err.message); setSaving(false); }
   };
@@ -319,7 +319,7 @@ function TripModal({ trip, onClose, onSaved }) {
           <span className="hint">{v.lat != null ? <><MapPin size={12} /> Auf der Karte gefunden: dort startet die Karte, und die Ortssuche bevorzugt Treffer in der Nähe.</> : 'Optional: suchen, damit die Karte gleich am Ziel startet.'}</span>
         </div>
         <Field field={{ key: 'start_date', label: 'Anreise', type: 'date', required: true }} value={v.start_date} onChange={set} />
-        <Field field={{ key: 'end_date', label: 'Abreise', type: 'date', required: true, hint: nights != null && nights >= 0 ? `${nights + 1} Tage, ${nightsLabel(nights)}` : undefined }} value={v.end_date} onChange={set} />
+        <Field field={{ key: 'end_date', label: 'Abreise', type: 'date', required: true, hint: nights != null && nights >= 0 ? `${counted(nights + 1, 'Tag', 'Tage')}, ${nightsLabel(nights)}` : undefined }} value={v.end_date} onChange={set} />
         <Field field={{ key: 'budget', label: 'Budget (€)', type: 'money', placeholder: 'optional' }} value={v.budget} onChange={set} />
         <div className="field full">
           <span>Farbe</span>
@@ -775,7 +775,7 @@ function TripTile({ trip }) {
         <strong>{trip.title}</strong>
         <span>{[trip.destination, rangeLabel(trip.start_date, trip.end_date)].filter(Boolean).join(' · ')}</span>
         <span className="tr-tile-facts">
-          {nights + 1} Tage · {trip.item_count} Orte{trip.cost ? ` · ${money(trip.cost)}` : ''}
+          {counted(nights + 1, 'Tag', 'Tage')} · {counted(trip.item_count, 'Ort', 'Orte')}{trip.cost ? ` · ${money(trip.cost)}` : ''}
         </span>
       </div>
     </Link>
@@ -1415,7 +1415,7 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
         <div className="tr-plan-list">
           <div className="tr-plan-tools">
             <span className="faint">
-              {sel === 'all' ? `${trip.items.filter((x) => x.day).length} Einträge an ${days.length} Tagen` : sel === 'ideas' ? 'Noch keinem Tag zugeordnet' : `Tag ${dayIdx(sel) + 1} von ${days.length}`}
+              {sel === 'all' ? `${counted(trip.items.filter((x) => x.day).length, 'Eintrag', 'Einträge')} an ${counted(days.length, 'Tag', 'Tagen')}` : sel === 'ideas' ? 'Noch keinem Tag zugeordnet' : `Tag ${dayIdx(sel) + 1} von ${days.length}`}
             </span>
             <span className="spacer" />
             {trip.items.length > 1 && (
@@ -1824,7 +1824,7 @@ function BookingsView({ trip, openBooking, air, onAir, onImport }) {
           {unpaid > 0 && (
             <div className="tr-banner">
               <Wallet size={17} />
-              <span><strong>{money(unpaid)} noch offen</strong><small>bei {trip.bookings.filter((b) => b.cost && !b.paid).length} Buchungen</small></span>
+              <span><strong>{money(unpaid)} noch offen</strong><small>bei {counted(trip.bookings.filter((b) => b.cost && !b.paid).length, 'Buchung', 'Buchungen')}</small></span>
             </div>
           )}
         </div>
@@ -1917,7 +1917,7 @@ function CountryTips({ trip, list, onAdded }) {
       await Promise.all(renames);
       const r = fresh.length ? await api.post(`/api/travel/trips/${trip.id}/packing/import`, { items: fresh }) : { added: 0 };
       const n = r.added + renames.length;
-      toast(items.length === 1 ? (renames.length ? `Umbenannt in „${items[0].title}“` : `„${items[0].title}“ hinzugefügt`) : `${n} Sachen übernommen`);
+      toast(items.length === 1 ? (renames.length ? `Umbenannt in „${items[0].title}“` : `„${items[0].title}“ hinzugefügt`) : `${counted(n, 'Sache', 'Sachen')} übernommen`);
       onAdded();
     } catch (e) { toast(e.message, true); }
     setBusy(false);
@@ -2031,7 +2031,7 @@ function PackingView({ trip, setTrip, reload }) {
     if (!from) return;
     try {
       const r = await api.post(`/api/travel/trips/${trip.id}/packing/import`, { from });
-      toast(r.added ? `${r.added} Einträge hinzugefügt` : 'Alles schon auf der Liste');
+      toast(r.added ? `${counted(r.added, 'Eintrag', 'Einträge')} hinzugefügt` : 'Alles schon auf der Liste');
       reload();
     } catch (e) { toast(e.message, true); }
   });
@@ -2052,7 +2052,7 @@ function PackingView({ trip, setTrip, reload }) {
       <div className="tr-pack-top">
         <Ring value={list.length ? done / list.length : 0} size={64}>{list.length ? `${Math.round((done / list.length) * 100)}%` : '–'}</Ring>
         <div className="tr-pack-top-text">
-          <strong>{list.length ? (done === list.length ? 'Alles gepackt!' : `${list.length - done} Sachen noch einpacken`) : 'Packliste'}</strong>
+          <strong>{list.length ? (done === list.length ? 'Alles gepackt!' : `${counted(list.length - done, 'Sache', 'Sachen')} noch einpacken`) : 'Packliste'}</strong>
           <span>{list.length ? `${done} von ${list.length} erledigt` : 'Starte mit der Standardliste oder übernimm eine Liste einer früheren Reise.'}</span>
         </div>
         <div className="tr-pack-top-actions">
@@ -2494,7 +2494,7 @@ function PhotosView({ trip, reload }) {
   return (
     <div className="tr-photos">
       <div className="tr-plan-tools">
-        <span className="faint">{items.length}{data.loading ? '+' : ''} Fotos und Videos</span>
+        <span className="faint">{data.loading ? `${items.length}+ Fotos und Videos` : counted(items.length, 'Aufnahme', 'Fotos und Videos')}</span>
         <span className="spacer" />
         <button className={`btn sm ${picking ? 'primary' : 'ghost'}`} onClick={() => setPicking((v) => !v)}><ImageIcon size={14} /> {picking ? 'Foto antippen …' : 'Titelbild wählen'}</button>
         {data.webUrl && <a className="btn sm ghost" href={data.webUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Immich</a>}
@@ -2568,7 +2568,7 @@ function ReviewView({ trip }) {
   }, [trip, flights]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stats = [
-    ['Tage', `${days.length}`, `${days.length - 1} Nächte`],
+    ['Tage', `${days.length}`, nightsLabel(days.length - 1)],
     ['Orte', `${planned.length}`, done.length ? `${done.length} abgehakt` : 'im Tagesplan'],
     groundKm >= 1 && ['Vor Ort', fmtKm(groundKm), 'Luftlinie zwischen den Orten'],
     r?.flights?.km > 0 && ['Geflogen', fmtKm(r.flights.km), `${flights.length} ${flights.length === 1 ? 'Flug' : 'Flüge'}${r.flights.minutes ? ` · ${Math.floor(r.flights.minutes / 60)} h ${pad(r.flights.minutes % 60)} min` : ''}`],
@@ -2698,7 +2698,7 @@ function TripDetail({ id, tab }) {
         <div className="tr-hero-bottom">
           <div className="tr-hero-text">
             <h1>{trip.title}</h1>
-            <span>{[trip.destination, `${rangeLabel(trip.start_date, trip.end_date)} · ${nights + 1} Tage`].filter(Boolean).join(' · ')}</span>
+            <span>{[trip.destination, `${rangeLabel(trip.start_date, trip.end_date)} · ${counted(nights + 1, 'Tag', 'Tage')}`].filter(Boolean).join(' · ')}</span>
           </div>
           <Countdown trip={trip} />
         </div>

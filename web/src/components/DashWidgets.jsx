@@ -656,7 +656,7 @@ export function InternetWidget() {
               <strong className="mono">{n.ip || '–'}</strong>
               {n.ip && <button className="btn sm icon ghost" onClick={() => copyText(n.ip, 'IP-Adresse kopiert')} aria-label="IP-Adresse kopieren"><Copy size={13} /></button>}
             </div>
-            {n.since && <small className="faint">seit {relative(n.since)}{n.previous ? ` · vorher ${n.previous}` : ''}</small>}
+            {n.since && <small className="faint">seit {relative(n.since).replace(/^vor /, '')}{n.previous ? ` · vorher ${n.previous}` : ''}</small>}
           </div>
           <div className="inet-checks">
             {n.pings.map((p) => (

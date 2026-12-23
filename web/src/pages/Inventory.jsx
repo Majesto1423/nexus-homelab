@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarClock, LayoutGrid, List, MapPin, Plus, Search, Settings2, ShieldAlert, Trash2, Wallet, Boxes } from 'lucide-react';
 import { api } from '../api.js';
-import { date, daysUntil, money } from '../format.js';
+import { counted, date, daysUntil, money } from '../format.js';
 import { Field, Modal, PageSkeleton, TabRow, opens, toast, useLoad } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import InventoryBoardModal, { STANDARD_FIELDS, boardIcon } from '../components/InventoryBoardModal.jsx';
@@ -266,7 +266,7 @@ export default function Inventory() {
         <div className="card stat">
           <span className="stat-label"><ActiveIcon size={15} /> Einträge</span>
           <span className="stat-value"><Count>{stats.count}</Count></span>
-          <span className="stat-sub">{board ? board.name : `in ${boards.length} Boards`}</span>
+          <span className="stat-sub">{board ? board.name : `in ${counted(boards.length, 'Board', 'Boards')}`}</span>
         </div>
         <div className="card stat">
           <span className="stat-label"><Wallet size={15} /> Gesamtwert</span>

@@ -4,6 +4,7 @@ import {
   BarChart3, Check, ChevronDown, ChevronRight, Clapperboard, ExternalLink, Film, MonitorPlay, ListChecks, Plus, RefreshCw, Star, Trash2, Tv,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { counted } from '../format.js';
 import { Modal, PageSkeleton, opens, toast, useLoad } from '../components/ui.jsx';
 import { img, epLabel } from '../media.js';
 import { todayIso } from '../planner.js';
@@ -396,7 +397,7 @@ function Detail({ id, preview, onClose, onChanged }) {
           <div className="mv-tv-head">
             <div className="mv-tv-sum">
               <strong>{p.watched} von {p.aired} Folgen gesehen</strong>
-              <small>{pct(p)} %{p.total > p.aired ? ` · ${p.total - p.aired} Folgen noch nicht erschienen` : ''}{p.last ? ` · zuletzt ${epLabel(p.last.season, p.last.episode)} am ${day(p.last.at)}` : ''}</small>
+              <small>{pct(p)} %{p.total > p.aired ? ` · ${counted(p.total - p.aired, 'Folge', 'Folgen')} noch nicht erschienen` : ''}{p.last ? ` · zuletzt ${epLabel(p.last.season, p.last.episode)} am ${day(p.last.at)}` : ''}</small>
               <div className="bar"><div style={{ width: `${pct(p)}%` }} /></div>
             </div>
             {p.next && (

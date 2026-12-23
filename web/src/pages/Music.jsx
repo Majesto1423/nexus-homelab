@@ -5,6 +5,7 @@ import {
   ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Clock, Disc3, ExternalLink, Heart, ListMusic, ListOrdered, ListPlus, MessageSquare, Mic, Music, Play, Trophy, RefreshCw, Search, Sparkles, Star, User, X,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { counted } from '../format.js';
 import { useFocusInside, useLayer } from '../leave.js';
 import { Modal, TabRow, toast, useLoad } from '../components/ui.jsx';
 import {
@@ -429,7 +430,7 @@ function RateCard({ t, onPlay }) {
 function CollectionTile({ x, kind }) {
   const sub = kind === 'album'
     ? [x.year, x.type === 'single' ? 'Single' : x.type === 'compilation' ? 'Compilation' : artistsText(x.artists)].filter(Boolean).join(' · ')
-    : kind === 'playlist' ? [x.owner, x.total != null && `${x.total} Songs`].filter(Boolean).join(' · ')
+    : kind === 'playlist' ? [x.owner, x.total != null && counted(x.total, 'Song', 'Songs')].filter(Boolean).join(' · ')
       : (x.genres.slice(0, 2).join(', ') || 'Künstler');
   return (
     <Link to={`/music/${kind}/${x.id}`} className={`mu-tile ${kind === 'artist' ? 'artist' : ''}`}>
@@ -616,7 +617,7 @@ function BestPlaylist({ info, onChange }) {
     try {
       const r = await api.post('/api/spotify/best-playlist/sync', { min });
       onChange(r);
-      toast(`Playlist mit ${r.count} Songs gespeichert`);
+      toast(`Playlist mit ${counted(r.count, 'Song', 'Songs')} gespeichert`);
     } catch (e) { toast(e.message, true); } finally { setBusy(false); }
   };
   const setAuto = (auto) => api.put('/api/spotify/best-playlist', { auto }).then(onChange).catch((e) => toast(e.message, true));
@@ -718,7 +719,7 @@ function Ratings() {
             <Link key={a.id || a.name} to={a.id ? `/music/artist/${a.id}` : '#'} className="mu-artist-chip">
               <span className="mu-artist-rank">{i + 1}</span>
               <Cover src={a.image} round icon={User} size={18} />
-              <span><strong>{a.name}</strong><small>{a.n} Songs · ★ {one(a.avg)}</small></span>
+              <span><strong>{a.name}</strong><small>{counted(a.n, 'Song', 'Songs')} · ★ {one(a.avg)}</small></span>
             </Link>
           ))}
         </Shelf>
@@ -798,7 +799,7 @@ function Review({ year: yearParam }) {
     try {
       const p = await api.post(`/api/spotify/review/${year}/playlist`, { limit: 50 });
       setData((d) => ({ ...d, yearPlaylists: { ...(d.yearPlaylists || {}), [year]: p.id } }));
-      toast(`„Nexus Rückblick ${year}“ mit ${p.count} Songs gespeichert`);
+      toast(`„Nexus Rückblick ${year}“ mit ${counted(p.count, 'Song', 'Songs')} gespeichert`);
     } catch (e) { toast(e.message, true); } finally { setBusy(false); }
   };
 
@@ -876,7 +877,7 @@ function Review({ year: yearParam }) {
             {r.bestMonth != null && <strong>Am meisten bewertet im {['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][r.bestMonth]}</strong>}
             <div className="mu-month-bars">
               {r.months.map((m, i) => (
-                <div key={i} className={`mu-month ${i === r.bestMonth ? 'best' : ''}`} title={m.n ? `${MONTHS[i]}: ${m.n} Songs, ★ ${one(m.avg)}` : `${MONTHS[i]}: keine`}>
+                <div key={i} className={`mu-month ${i === r.bestMonth ? 'best' : ''}`} title={m.n ? `${MONTHS[i]}: ${counted(m.n, 'Song', 'Songs')}, ★ ${one(m.avg)}` : `${MONTHS[i]}: keine`}>
                   <small>{m.n || ''}</small>
                   <i style={{ height: `${(m.n / maxMonth) * 100}%` }} />
                   <span>{MONTHS[i]}</span>
@@ -988,7 +989,7 @@ function AlbumView({ id, onCover }) {
   return (
     <>
       <DetailHero image={a.image} kind={a.type === 'single' ? 'Single' : 'Album'} title={a.name}
-        sub={<><Artists artists={a.artists} /> · {a.year} · {a.tracks.length} Songs · {mmss(total)}</>}
+        sub={<><Artists artists={a.artists} /> · {a.year} · {counted(a.tracks.length, 'Song', 'Songs')} · {mmss(total)}</>}
         onPlay={() => playContext(a.uri)} url={`https://open.spotify.com/album/${a.id}`}>
         {avg && <span className="mu-badge lg"><Star size={13} fill="currentColor" /> {one(avg.avg)} · {avg.n} von {a.tracks.length} bewertet</span>}
       </DetailHero>
@@ -1027,7 +1028,7 @@ function PlaylistView({ id, onCover }) {
   return (
     <>
       <DetailHero image={p.image} kind="Playlist" title={p.name}
-        sub={<>{p.description && <span className="mu-desc">{plainText(p.description)}</span>}{[p.owner, p.total != null && `${p.total} Songs`].filter(Boolean).join(' · ')}</>}
+        sub={<>{p.description && <span className="mu-desc">{plainText(p.description)}</span>}{[p.owner, p.total != null && counted(p.total, 'Song', 'Songs')].filter(Boolean).join(' · ')}</>}
         onPlay={() => playContext(p.uri)} url={`https://open.spotify.com/playlist/${p.id}`}>
         {avg && <span className="mu-badge lg"><Star size={13} fill="currentColor" /> {one(avg.avg)} · {avg.n} bewertet</span>}
       </DetailHero>

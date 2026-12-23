@@ -8,7 +8,7 @@ import { api } from '../api.js';
 import { Bar, Modal, PageSkeleton, Skeleton, StatusBadge, TabRow, opens, toast, useLoad, usePoll } from '../components/ui.jsx';
 import MetricChart, { SERIES_COLORS as C } from '../components/MetricChart.jsx';
 import { UpdatesWidget } from '../components/DashWidgets.jsx';
-import { bytes, rate, pct, pctText, duration, ipInCidr, relative } from '../format.js';
+import { bytes, counted, rate, pct, pctText, duration, ipInCidr, relative } from '../format.js';
 import Related from '../components/Related.jsx';
 import PveBackups from '../components/PveBackups.jsx';
 import { MaintenanceEditor, whenText, windowText } from './Services.jsx';
@@ -758,7 +758,7 @@ function parseConfig(type, c) {
   ] : [
     ['Hostname', c.hostname],
     ['Betriebssystem', `${OS_TYPES[c.ostype] || c.ostype || '–'}${c.arch ? ` · ${c.arch}` : ''}`],
-    ['CPU', `${c.cores || 'alle'} Kerne${c.cpulimit ? ` · Limit ${c.cpulimit}` : ''}`],
+    ['CPU', `${c.cores ? counted(c.cores, 'Kern', 'Kerne') : 'alle Kerne'}${c.cpulimit ? ` · Limit ${c.cpulimit}` : ''}`],
     ['Arbeitsspeicher', `${bytes(Number(c.memory || 512) * 1048576, 0)} · Swap ${bytes(Number(c.swap ?? 512) * 1048576, 0)}`],
     ['Typ', c.unprivileged === 1 || c.unprivileged === '1' ? 'unprivilegiert' : 'privilegiert'],
     ['Features', c.features || '–'],

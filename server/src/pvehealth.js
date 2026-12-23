@@ -94,6 +94,7 @@ const stateOf = (g, days, now) => {
 };
 
 // "a, b und 3 weitere"
+const dayText = (n) => (n === 1 ? '1 Tag' : `${n} Tage`);
 const names = (list) => (list.length > 6 ? `${list.slice(0, 5).map((g) => g.name).join(', ')} und ${list.length - 5} weitere` : list.map((g) => g.name).join(', '));
 
 export async function checkBackups({ now = Date.now(), force = false } = {}) {
@@ -163,8 +164,8 @@ export async function checkBackups({ now = Date.now(), force = false } = {}) {
         db.prepare('UPDATE pve_backups SET stale_told = ? WHERE vmid = ?').run(late ? 1 : 0, g.vmid);
       }
       if (never.length) messages.push(['warning', never.length === 1 ? `Von ${guestLabel(never[0])} ist kein Backup bekannt` : `Von ${never.length} VMs und Containern ist kein Backup bekannt: ${names(never)}`]);
-      if (old.length === 1) messages.push(['warning', `Das letzte Backup von ${guestLabel(old[0])} ist ${Math.floor((now - old[0].last_ok) / DAY)} Tage alt`]);
-      else if (old.length) messages.push(['warning', `Bei ${old.length} VMs und Containern ist das letzte Backup älter als ${days} Tage: ${names(old)}`]);
+      if (old.length === 1) messages.push(['warning', `Das letzte Backup von ${guestLabel(old[0])} ist ${dayText(Math.floor((now - old[0].last_ok) / DAY))} alt`]);
+      else if (old.length) messages.push(['warning', `Bei ${old.length} VMs und Containern ist das letzte Backup älter als ${dayText(days)}: ${names(old)}`]);
       if (back.length) messages.push(['ok', `Backup wieder aktuell: ${names(back)}`]);
     }
     saveMeta({

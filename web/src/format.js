@@ -52,6 +52,9 @@ export function relative(ts) {
   return `vor ${Math.floor(s / 86400)} T`;
 }
 
+// a number with its word, one is the form for exactly 1: "1 Song", "12 Songs"
+export const counted = (n, one, many) => `${(n ?? 0).toLocaleString('de-DE')} ${Number(n) === 1 ? one : many}`;
+
 export function money(v) {
   if (v === null || v === undefined || v === '') return '–';
   return Number(v).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });

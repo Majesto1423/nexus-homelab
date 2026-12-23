@@ -4,7 +4,7 @@ import {
   BarChart3, Clock, ExternalLink, Gamepad2, Library, Plus, RefreshCw, Search, Star, Trash2, Trophy,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { parseAmount } from '../format.js';
+import { counted, parseAmount } from '../format.js';
 import { Modal, PageSkeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 import { stars } from '../components/RatingPicker.jsx';
 import { GAME_STATUS as STATUS, ago, hours, hoursNum, scoreTone } from '../games.js';
@@ -405,7 +405,7 @@ function SteamImport({ onClose, onDone }) {
             <div className="gm-import-head">
               <span className="faint mv-small">
                 {lib.running ? 'Steam wird gerade abgeglichen …' : lib.syncedAt ? `Abgeglichen ${ago(lib.syncedAt)}, ${new Date(lib.syncedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'Noch nicht abgeglichen'}
-                {' · '}{lib.count} Spiele bei Steam, {lib.items.length} noch nicht in deiner Liste
+                {' · '}{counted(lib.count, 'Spiel', 'Spiele')} bei Steam, {lib.items.length} noch nicht in deiner Liste
               </span>
               <div className="spacer" />
               <button className="btn sm ghost" onClick={sync} disabled={syncing || lib.running}><RefreshCw size={14} /> {syncing ? 'Gleiche ab…' : 'Jetzt abgleichen'}</button>
@@ -514,7 +514,7 @@ function GameStats({ onClose, onOpen }) {
               <BarList title="Meistgespielt" empty="Noch keine Spielzeit." className="gm-top"
                 rows={d.top.map((g) => ({ key: `${g.id}:${g.title}`, label: g.title, value: g.minutes, text: hours(g.minutes), tip: `${g.title}: ${hours(g.minutes)}` }))} />
               <BarList title="Lieblingsgenres" empty="Noch keine gespielten Spiele."
-                rows={d.genres.map((g) => ({ key: g.name, label: g.name, value: g.n, tip: `${g.name}: ${g.n} Spiele` }))} />
+                rows={d.genres.map((g) => ({ key: g.name, label: g.name, value: g.n, tip: `${g.name}: ${counted(g.n, 'Spiel', 'Spiele')}` }))} />
             </div>
 
             <div className="mv-stat-cols">

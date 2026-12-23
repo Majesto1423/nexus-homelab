@@ -1,4 +1,5 @@
 import html2pdf from 'html2pdf.js';
+import { counted } from './format.js';
 
 const OPTIONS = {
   margin: [14, 12, 14, 12],
@@ -46,7 +47,7 @@ function tocElement(docs) {
   el.className = 'pdf-doc pdf-toc';
   el.innerHTML = `
     <h1>Nexus-Dokumentation</h1>
-    <div style="color:#666;margin-bottom:18px">Exportiert am ${new Date().toLocaleString('de-DE', { dateStyle: 'long', timeStyle: 'short' })} · ${docs.length} Dokumente</div>
+    <div style="color:#666;margin-bottom:18px">Exportiert am ${new Date().toLocaleString('de-DE', { dateStyle: 'long', timeStyle: 'short' })} · ${counted(docs.length, 'Dokument', 'Dokumente')}</div>
     <ol>${docs.map((d) => `<li>${d.folder ? `<span style="color:#888">${escape(d.folder)} / </span>` : ''}${escape(d.title)}</li>`).join('')}</ol>`;
   return el;
 }

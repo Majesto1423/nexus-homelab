@@ -6,6 +6,7 @@ import {
   Gamepad2, Library, LayoutGrid, Server, BookOpen, ChevronDown, CircleAlert, Undo2, Users, Router, Plus, Trash2,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { counted } from '../format.js';
 import { isAdmin } from '../access.js';
 import UserSettings from '../components/UserSettings.jsx';
 import { SOURCE_URL } from '../source.js';
@@ -325,7 +326,7 @@ function PlannerSettings() {
             </span>
           </SetRow>
           {p.waste.area_id && (
-            <SetRow title="Stand" description={ws.error ? `Fehler: ${ws.error}` : ws.at ? `${ws.count} Termine${ws.last ? ` bis ${new Date(`${ws.last}T00:00:00`).toLocaleDateString('de-DE')}` : ''} · aktualisiert ${new Date(ws.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}` : 'Noch nicht geladen'}>
+            <SetRow title="Stand" description={ws.error ? `Fehler: ${ws.error}` : ws.at ? `${counted(ws.count, 'Termin', 'Termine')}${ws.last ? ` bis ${new Date(`${ws.last}T00:00:00`).toLocaleDateString('de-DE')}` : ''} · aktualisiert ${new Date(ws.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}` : 'Noch nicht geladen'}>
               <button className="btn sm" disabled={!!busy} onClick={async () => {
                 setBusy('refresh');
                 try { const r = await api.post('/api/planner/waste/refresh'); setP((x) => ({ ...x, wasteState: r.state })); setRes({ ok: true, text: `${r.count} Abholtermine geladen.` }); } catch (e) { setRes({ ok: false, text: e.message }); } finally { setBusy(''); }
@@ -1301,17 +1302,17 @@ function JellyfinSyncCard({ enabled }) {
       )}>
       {!st ? <Skeleton error={error} onRetry={() => { setError(null); load(); }} /> : (
         <div className="set-rows">
-          <SetRow title="In der Bibliothek"><span className="badge">{st.movies.toLocaleString('de-DE')} Filme · {st.series.toLocaleString('de-DE')} Serien</span></SetRow>
+          <SetRow title="In der Bibliothek"><span className="badge">{counted(st.movies, 'Film', 'Filme')} · {counted(st.series, 'Serie', 'Serien')}</span></SetRow>
           <SetRow title="Davon in deiner Liste"><span className="badge">{st.listed.toLocaleString('de-DE')}</span></SetRow>
-          <SetRow title="Zuletzt abgeglichen" description={imp && (imp.movies || imp.episodes || imp.added) ? `Übernommen: ${imp.movies} Filme, ${imp.episodes} Folgen${imp.added ? `, ${imp.added} neu in der Liste` : ''}` : undefined}>
+          <SetRow title="Zuletzt abgeglichen" description={imp && (imp.movies || imp.episodes || imp.added) ? `Übernommen: ${counted(imp.movies, 'Film', 'Filme')}, ${counted(imp.episodes, 'Folge', 'Folgen')}${imp.added ? `, ${imp.added} neu in der Liste` : ''}` : undefined}>
             <span className="faint">{when(st.syncedAt)}</span>
           </SetRow>
           {st.autoPushed && (
-            <SetRow title="Neu auf dem Server, nachgetragen" description={st.autoPushed.movies || st.autoPushed.episodes ? `${st.autoPushed.movies} Filme, ${st.autoPushed.episodes} Folgen` : 'Nichts Neues'}>
+            <SetRow title="Neu auf dem Server, nachgetragen" description={st.autoPushed.movies || st.autoPushed.episodes ? `${counted(st.autoPushed.movies, 'Film', 'Filme')}, ${counted(st.autoPushed.episodes, 'Folge', 'Folgen')}` : 'Nichts Neues'}>
               <span className="faint">{when(st.autoPushed.at)}</span>
             </SetRow>
           )}
-          {st.pushed && <SetRow title="Zuletzt übertragen" description={`${st.pushed.movies} Filme, ${st.pushed.episodes} Folgen`}><span className="faint">{when(st.pushed.at)}</span></SetRow>}
+          {st.pushed && <SetRow title="Zuletzt übertragen" description={`${counted(st.pushed.movies, 'Film', 'Filme')}, ${counted(st.pushed.episodes, 'Folge', 'Folgen')}`}><span className="faint">{when(st.pushed.at)}</span></SetRow>}
           {st.error && <div className="error-box">{st.error}</div>}
         </div>
       )}
@@ -1770,7 +1771,7 @@ export default function Settings() {
               testOk: (r) => {
                 setJfUsers(r.users);
                 if (!s.jellyfin.userId && r.userId) set('jellyfin')('userId', r.userId);
-                const lib = r.movies != null ? `, ${r.movies} Filme und ${r.series} Serien` : '';
+                const lib = r.movies != null ? `, ${counted(r.movies, 'Film', 'Filme')} und ${counted(r.series, 'Serie', 'Serien')}` : '';
                 return `Verbunden mit „${r.server}“ (Version ${r.version})${lib}. ${r.users.length > 1 && !s.jellyfin.userId ? 'Wähle unten deinen Benutzer, dann speichern.' : 'Vergiss nicht zu speichern.'}`;
               },
               saveOk: 'Gespeichert. Der erste Abgleich läuft jetzt.',
@@ -1835,7 +1836,7 @@ export default function Settings() {
             actions={actions('steam', '/api/settings/steam', {
               testOk: (r) => (r.private
                 ? `Profil „${r.name}“ gefunden, aber Steam zeigt keine Spiele. Stell in den Privatsphäre-Einstellungen „Spieldetails“ auf „Öffentlich“.`
-                : `Verbindung erfolgreich: ${r.name}, ${r.games} Spiele. Vergiss nicht zu speichern.`),
+                : `Verbindung erfolgreich: ${r.name}, ${counted(r.games, 'Spiel', 'Spiele')}. Vergiss nicht zu speichern.`),
               saveOk: 'Gespeichert. Die Bibliothek wird jetzt abgeglichen, danach findest du sie unter Spiele → Steam-Bibliothek.',
               testDisabled: !s.steam.steamId || (!s.steam.apiKey && !s.steam.hasKey),
             })}>

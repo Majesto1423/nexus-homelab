@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { Field, Modal, PageSkeleton, opens, toast, useBusy, usePolled } from '../components/ui.jsx';
-import { relative, daysUntil } from '../format.js';
+import { counted, relative, daysUntil } from '../format.js';
 import { Count } from '../motion.jsx';
 
 const pref = {
@@ -141,7 +141,7 @@ export const uptimeTone = (v) => (v === null || v === undefined || v >= 99 ? '' 
 export function certState(s) {
   if (!s.cert_expires) return null;
   const days = daysUntil(new Date(s.cert_expires).toISOString().slice(0, 10));
-  return { days, tone: days < 0 ? 'err' : days < 14 ? 'warn' : 'ok', text: days < 0 ? 'abgelaufen' : `${days} Tage` };
+  return { days, tone: days < 0 ? 'err' : days < 14 ? 'warn' : 'ok', text: days < 0 ? 'abgelaufen' : counted(days, 'Tag', 'Tage') };
 }
 
 export function UptimeStrip({ buckets }) {

@@ -11,7 +11,7 @@ import { onTicked, sendTicks, tick, useTicks } from '../ticks.js';
 import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, opens, toast, useBusy, useLoad, usePoll } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import RatingPicker from '../components/RatingPicker.jsx';
-import { amountInput, parseAmount } from '../format.js';
+import { amountInput, counted, parseAmount } from '../format.js';
 import { moduleOn } from '../modules.js';
 import { WD_SHORT, WD_LONG, addDays, fmtDay, isDay, isoWeek, relDay, todayIso, weekStart, weekdayOf } from '../planner.js';
 import { MotionList } from '../motion.jsx';
@@ -1049,7 +1049,7 @@ export default function Food() {
           <h1>Essen</h1>
           <div className="sub">
             {tab === 'plan' ? `KW ${isoWeek(s)} · ${s.slice(5, 7) === addDays(s, 6).slice(5, 7) ? `${Number(s.slice(8))}.` : fmtDay(s, { day: 'numeric', month: 'long' })}–${fmtDay(addDays(s, 6), { day: 'numeric', month: 'long', year: 'numeric' })}`
-              : tab === 'recipes' ? `${recipes.length} Rezepte` : `${openItems} offene Artikel`}
+              : tab === 'recipes' ? counted(recipes.length, 'Rezept', 'Rezepte') : counted(openItems, 'offener Artikel', 'offene Artikel')}
           </div>
         </div>
         <div className="spacer" />

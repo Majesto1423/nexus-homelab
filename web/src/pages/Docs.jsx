@@ -9,7 +9,7 @@ import { useAutosave } from '../autosave.js';
 import { canEdit } from '../access.js';
 import Editor from '../components/Editor.jsx';
 import { Conflict, LoadError, Skeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
-import { relative, dateTime } from '../format.js';
+import { counted, relative, dateTime } from '../format.js';
 import { todayIso } from '../planner.js';
 import Related from '../components/Related.jsx';
 import DocsTabs from '../components/DocsTabs.jsx';
@@ -166,7 +166,7 @@ function DocsHome({ docs, onCreate }) {
         <div className="card kpi">
           <div className="kpi-head"><span className="chip-icon blue"><FileText size={16} /></span><span className="kpi-label">Dokumente</span></div>
           <div className="kpi-value"><Count>{docs.length}</Count></div>
-          <div className="kpi-sub">{docs.reduce((a, d) => a + (d.images || 0), 0)} Bilder eingebettet</div>
+          <div className="kpi-sub">{counted(docs.reduce((a, d) => a + (d.images || 0), 0), 'Bild', 'Bilder')} eingebettet</div>
         </div>
         <div className="card kpi">
           <div className="kpi-head"><span className="chip-icon amber"><Folder size={16} /></span><span className="kpi-label">Ordner</span></div>

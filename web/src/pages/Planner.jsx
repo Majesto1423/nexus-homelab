@@ -5,6 +5,7 @@ import {
   Settings, Trash2, X, Clock, Eraser, Pencil,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { counted } from '../format.js';
 import { useAutosave } from '../autosave.js';
 import { stepBack, useFocusInside, useLayer } from '../leave.js';
 import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, opens, toast, useBusy, useLoad } from '../components/ui.jsx';
@@ -417,7 +418,7 @@ function ListModal({ list, onClose, onChanged }) {
     } catch (e) { toast(e.message, true); }
   });
   const remove = async () => {
-    if (!window.confirm(`Liste „${list.name}“ mit ${list.open} offenen Aufgaben löschen?`)) return;
+    if (!window.confirm(`Liste „${list.name}“ mit ${counted(list.open, 'offenen Aufgabe', 'offenen Aufgaben')} löschen?`)) return;
     try { await api.del(`/api/planner/lists/${list.id}`); onChanged(); onClose(); } catch (e) { toast(e.message, true); }
   };
   return (

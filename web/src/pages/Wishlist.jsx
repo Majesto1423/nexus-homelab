@@ -6,7 +6,7 @@ import {
 import { api } from '../api.js';
 import { copyText, Modal, PageSkeleton, opens, toast, useBusy, useLoad } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
-import { amountInput, parseAmount } from '../format.js';
+import { amountInput, counted, parseAmount } from '../format.js';
 import { moduleOn } from '../modules.js';
 import { addDays, fmtDay, todayIso } from '../planner.js';
 import { Count, MotionList } from '../motion.jsx';
@@ -440,7 +440,7 @@ export default function Wishlist() {
 
       {s.open > 0 && status === 'open' && (
         <div className="wl-stats">
-          <div className="card stat"><span className="stat-label">Alles zusammen</span><span className="stat-value"><Count>{money(s.total)}</Count></span><span className="stat-sub">{s.open} offene Wünsche</span></div>
+          <div className="card stat"><span className="stat-label">Alles zusammen</span><span className="stat-value"><Count>{money(s.total)}</Count></span><span className="stat-sub">{counted(s.open, 'offener Wunsch', 'offene Wünsche')}</span></div>
           <div className="card stat"><span className="stat-label">Muss her</span><span className="stat-value"><Count>{money(s.must)}</Count></span><span className="stat-sub">höchste Priorität</span></div>
           <div className="card stat"><span className="stat-label">{new Date().getFullYear()} gekauft</span><span className="stat-value"><Count>{money(s.bought_year)}</Count></span><span className="stat-sub">von der Wunschliste</span></div>
         </div>
