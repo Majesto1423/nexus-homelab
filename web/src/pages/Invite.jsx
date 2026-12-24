@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { api } from '../api.js';
-import NexusLogo from '../components/NexusLogo.jsx';
+import { BrandLogo } from '../components/NexusLogo.jsx';
+import { useBrand } from '../brand.js';
 import { useBusy, useLoad } from '../components/ui.jsx';
 
 // /invite#<token>: the token is behind the #, so the browser never sends it as part of an address.
 export default function Invite({ signedIn, onDone, onLogin }) {
+  const brand = useBrand();
   const [token] = useState(() => window.location.hash.slice(1));
   const { data: account, error: refused, reload } = useLoad(token, () => api.post('/api/auth/invite', { token }));
   const [password, setPassword] = useState('');
@@ -23,7 +25,7 @@ export default function Invite({ signedIn, onDone, onLogin }) {
   });
   const head = (title, text) => (
     <div>
-      <div className="brand-logo" style={{ width: 42, height: 42, borderRadius: 'calc(11px * var(--round))' }}><NexusLogo size={26} /></div>
+      <BrandLogo size={42} />
       <h1>{title}</h1>
       <div className="muted">{text}</div>
     </div>
@@ -36,7 +38,7 @@ export default function Invite({ signedIn, onDone, onLogin }) {
         <div className="card login-card stack">
           {head(refused.status === 410 ? 'Einladung ungültig' : 'Einladung', refused.message)}
           {refused.status !== 410 && <button type="button" className="btn primary" style={{ height: 40 }} onClick={reload}>Erneut versuchen</button>}
-          <button type="button" className="btn" style={{ height: 40 }} onClick={onLogin}>{signedIn ? 'Zu Nexus' : 'Zur Anmeldung'}</button>
+          <button type="button" className="btn" style={{ height: 40 }} onClick={onLogin}>{signedIn ? `Zu ${brand.name || 'Nexus'}` : 'Zur Anmeldung'}</button>
         </div>
       </div>
     );
@@ -44,7 +46,7 @@ export default function Invite({ signedIn, onDone, onLogin }) {
   return (
     <div className="center-screen">
       <form className="card login-card stack" onSubmit={submit}>
-        {head('Willkommen bei Nexus', <>Dein Benutzername ist <strong>{account.username}</strong>. Leg jetzt dein Passwort fest, danach bist du angemeldet.</>)}
+        {head(`Willkommen bei ${brand.name || 'Nexus'}`, <>Dein Benutzername ist <strong>{account.username}</strong>. Leg jetzt dein Passwort fest, danach bist du angemeldet.</>)}
         {signedIn && signedIn !== account.username && <div className="info-box">In diesem Browser ist gerade {signedIn} angemeldet und wird dabei abgelöst.</div>}
         <input type="text" name="username" autoComplete="username" value={account.username} readOnly hidden />
         <label className="field">Passwort

@@ -403,6 +403,23 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
   );
 }
 
+function ForeignModal({ it, onClose }) {
+  const last = it.end_date && it.end_date !== it.date ? it.end_date : null;
+  const when = [fmtDay(it.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), it.time && `${it.time} Uhr`].filter(Boolean).join(', ');
+  const until = [last && fmtDay(last, { weekday: 'long', day: 'numeric', month: 'long' }), it.end_time && `${it.end_time} Uhr`].filter(Boolean).join(', ');
+  return (
+    <Modal title={it.title} onClose={onClose} asks={false} footer={<><span className="hint">Ändern kannst du ihn nur im Kalender „{it.calendar}“.</span><div className="spacer" /><button className="btn" onClick={onClose}>Schließen</button></>}>
+      <dl className="pl-facts">
+        <dt>Wann</dt><dd>{when}{until && ` bis ${until}`}</dd>
+        {it.repeat && <><dt>Wiederholt</dt><dd>ja</dd></>}
+        {it.sub && it.sub !== it.calendar && <><dt>Ort</dt><dd>{it.sub}</dd></>}
+        <dt>Kalender</dt><dd><i className="pl-dot" style={{ background: it.color }} /> {it.calendar}</dd>
+        {it.notes && <><dt>Notizen</dt><dd className="pl-notes">{it.notes}</dd></>}
+      </dl>
+    </Modal>
+  );
+}
+
 function ListModal({ list, onClose, onChanged }) {
   const [l, setL] = useState(list || { name: '', color: LIST_COLORS[1], kind: 'tasks' });
   const [busy, once] = useBusy();
@@ -436,7 +453,7 @@ function ListModal({ list, onClose, onChanged }) {
   );
 }
 
-function Item({ it, onTask, onEvent, onToggle, onCheck, dragging, setDragging, compact }) {
+function Item({ it, onTask, onEvent, onForeign, onToggle, onCheck, dragging, setDragging, compact }) {
   const navigate = useNavigate();
   if (it.source === 'waste') {
     return (
@@ -481,7 +498,7 @@ function Item({ it, onTask, onEvent, onToggle, onCheck, dragging, setDragging, c
     );
   }
   return (
-    <button type="button" className={`pl-item layer ${it.source} ${it.end_date ? 'span' : ''}`} style={{ '--c': it.color }} onClick={() => it.url && navigate(it.url)} title={[it.title, it.sub].filter(Boolean).join(' · ')}>
+    <button type="button" className={`pl-item layer ${it.source} ${it.end_date ? 'span' : ''}`} style={{ '--c': it.color }} onClick={() => (it.source === 'calendar' ? onForeign(it) : it.url && navigate(it.url))} title={[it.title, it.sub].filter(Boolean).join(' · ')}>
       <span className="pl-item-text">
         <span className="pl-item-title">{it.time && <><b>{it.time}</b> </>}{it.title}</span>
         {!compact && it.sub && <span className="pl-item-meta">{it.sub}</span>}
@@ -593,6 +610,7 @@ function MonthGrid({ anchor, items, onPick, actions }) {
                   if (it.kind === 'task') actions.onTask(it.id);
                   else if (it.kind === 'event') actions.onEvent(it.id, it.date);
                   else if (it.source === 'waste') actions.onCheck(it);
+                  else if (it.source === 'calendar') actions.onForeign(it);
                   else onPick(d);
                 }}>
                 {it.source === 'waste' ? <i className="pl-bin sm" style={{ background: it.color }} /> : it.kind === 'task' ? <span className={`pl-mcheck ${it.done ? 'done' : ''}`} /> : <i className="pl-dot" />}
@@ -741,6 +759,7 @@ export default function Planner() {
   const [sel, setSel] = useState(() => { try { const v = localStorage.getItem('pl-list'); return v && /^\d+$/.test(v) ? Number(v) : v || 'open'; } catch { return 'open'; } });
   const [listEdit, setListEdit] = useState(null);
   const [newEvent, setNewEvent] = useState(null);
+  const [foreign, setForeign] = useState(null);
   const quickRef = useRef();
   const taskId = Number(params.get('task')) || null;
   const eventId = Number(params.get('event')) || null;
@@ -793,6 +812,7 @@ export default function Planner() {
   const actions = useMemo(() => ({
     onTask: (id) => open({ task: id }),
     onEvent: (id, date) => open({ event: id, edate: date }),
+    onForeign: setForeign,
     onToggle: async (it) => {
       try {
         const res = await api.post(`/api/planner/tasks/${it.id}/done`, { done: !it.done, due: it.date || it.due_date });
@@ -851,6 +871,7 @@ export default function Planner() {
       {taskId && <TaskDrawer key={taskId} id={taskId} lists={lists} onClose={close} onChanged={reload} />}
       {eventId && <EventModal id={eventId} date={params.get('edate') || params.get('date')} onClose={close} onChanged={reload} />}
       {newEvent && <EventModal date={newEvent.date} onClose={() => setNewEvent(null)} onChanged={reload} />}
+      {foreign && <ForeignModal it={foreign} onClose={() => setForeign(null)} />}
       {listEdit && <ListModal list={listEdit.id ? listEdit : null} onClose={() => setListEdit(null)} onChanged={reload} />}
     </div>
   );

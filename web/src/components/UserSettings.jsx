@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, Copy, KeyRound, Mail, Trash2, UserPlus } from 'lucide-react';
+import { ChevronRight, Copy, KeyRound, Mail, Trash2, UserPlus, UsersRound } from 'lucide-react';
 import { api } from '../api.js';
 import { currentUser, setUser } from '../access.js';
 import { EXTRA_AREAS, MODULES, isDisabled } from '../modules.js';
-import { dateTime, relative } from '../format.js';
+import { counted, dateTime, relative } from '../format.js';
+import PickList from './PickList.jsx';
+import { SetCard, SetRow } from './settingsUi.jsx';
 import { Modal, Skeleton, copyText, toast, useBusy, useLoad } from './ui.jsx';
 
 const AREAS = [...MODULES, ...EXTRA_AREAS];
@@ -14,14 +16,28 @@ const START = Object.fromEntries(AREAS.filter((m) => !m.shared || m.id === 'plan
 
 const waiting = (u) => (!u.invited ? 'noch nie angemeldet' : u.invited > Date.now() ? `eingeladen, der Link gilt bis ${dateTime(u.invited)}` : 'Einladung abgelaufen');
 
-function summary(u) {
-  const list = AREAS.filter((m) => u.perms[m.id]);
-  const edit = list.filter((m) => u.perms[m.id] === 'edit').length;
-  const rights = u.admin ? 'Admin, darf alles' : !list.length ? 'Noch kein Zugriff' : `${edit} bearbeiten${list.length - edit ? `, ${list.length - edit} ansehen` : ''}`;
-  return [u.email || 'keine E-Mail-Adresse', rights, !u.joined ? waiting(u) : u.last_seen ? `zuletzt aktiv ${relative(u.last_seen)}` : 'zurzeit nicht angemeldet'].join(' · ');
+const LEVEL_NAME = Object.fromEntries(LEVELS);
+const TWOFACTOR = [['off', 'Freiwillig'], ['admins', 'Pflicht für Admins'], ['all', 'Pflicht für alle']];
+
+function rightsText(perms) {
+  const list = AREAS.filter((m) => perms[m.id]);
+  const edit = list.filter((m) => perms[m.id] === 'edit').length;
+  return !list.length ? 'Noch kein Zugriff' : [edit && `${edit} bearbeiten`, list.length - edit && `${list.length - edit} ansehen`].filter(Boolean).join(', ');
+}
+/** what somebody gets from these groups, the higher level wins */
+function fromGroups(groups, ids) {
+  const out = {};
+  for (const g of groups) if (ids.includes(g.id)) for (const [area, level] of Object.entries(g.perms)) if (out[area] !== 'edit') out[area] = level;
+  return out;
 }
 
-function Rights({ perms, onChange }) {
+function summary(u, groups) {
+  const names = groups.filter((g) => u.groups.includes(g.id)).map((g) => g.name);
+  return [u.email || 'keine E-Mail-Adresse', u.admin ? 'Admin, darf alles' : rightsText(u.effective), names.length && counted(names.length, 'Gruppe', 'Gruppen').replace(/^1 Gruppe$/, `Gruppe ${names[0]}`),
+    u.twofactor && '2FA', u.sso && 'Firmenkonto', !u.joined ? waiting(u) : u.last_seen ? `zuletzt aktiv ${relative(u.last_seen)}` : 'zurzeit nicht angemeldet'].filter(Boolean).join(' · ');
+}
+
+function Rights({ perms, onChange, inherited = {} }) {
   const all = (level) => onChange(level ? Object.fromEntries(AREAS.map((m) => [m.id, level])) : {});
   return (
     <div className="us-rights">
@@ -39,7 +55,7 @@ function Rights({ perms, onChange }) {
               <m.icon size={15} className="faint" />
               <span className="us-right-name">
                 {m.label}
-                <small>{isDisabled(m.id) ? 'Modul ist ausgeschaltet' : m.id === 'photos' ? 'Fotos des verbundenen Immich-Kontos' : m.id === 'files' ? 'Eigene Dateien und der Ordner „Gemeinsam“' : m.shared ? 'Für alle gleich' : 'Eigene Daten'}</small>
+                <small>{inherited[m.id] && (perms[m.id] !== 'edit') && inherited[m.id] !== perms[m.id] ? `Durch eine Gruppe: ${LEVEL_NAME[inherited[m.id]]}` : isDisabled(m.id) ? 'Modul ist ausgeschaltet' : m.id === 'photos' ? 'Fotos des verbundenen Immich-Kontos' : m.id === 'files' ? 'Eigene Dateien und der Ordner „Gemeinsam“' : m.shared ? 'Für alle gleich' : 'Eigene Daten'}</small>
               </span>
               <span className="seg" role="group" aria-label={m.label}>
                 {LEVELS.map(([v, label]) => (
@@ -55,9 +71,9 @@ function Rights({ perms, onChange }) {
   );
 }
 
-function UserDialog({ user, onDone, onClose }) {
-  const [v, setV] = useState(() => (user ? { username: user.username, email: user.email, admin: user.admin, perms: user.perms }
-    : { username: '', email: '', invite: true, password: '', admin: false, perms: START }));
+function UserDialog({ user, groups, onDone, onClose }) {
+  const [v, setV] = useState(() => (user ? { username: user.username, email: user.email, admin: user.admin, perms: user.perms, groups: user.groups }
+    : { username: '', email: '', invite: true, password: '', admin: false, perms: START, groups: [] }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (patch) => setV((x) => ({ ...x, ...patch }));
@@ -94,7 +110,41 @@ function UserDialog({ user, onDone, onClose }) {
         <label className="check"><input type="checkbox" checked={v.admin} onChange={(e) => set({ admin: e.target.checked })} /> Admin: darf alles, auch Einstellungen, Zugangsdaten und Benutzer verwalten</label>
         {v.admin
           ? <p className="hint">Private Daten anderer Benutzer wie Tagebuch oder Finanzen sieht auch ein Admin in Nexus nicht. Im Backup und auf dem Server selbst sind sie aber enthalten.</p>
-          : <Rights perms={v.perms} onChange={(perms) => set({ perms })} />}
+          : (
+            <>
+              {groups.length > 0 && (
+                <>
+                  <PickList label="Gruppen" items={groups.map((g) => ({ id: g.id, label: g.name, sub: user?.ssoGroups?.includes(g.id) ? 'kommt vom Firmenkonto' : rightsText(g.perms) }))} chosen={v.groups} onChange={(ids) => set({ groups: ids })} />
+                  <p className="hint">Die Rechte der Gruppen kommen zu den eigenen dazu. Es gilt jeweils die höhere Stufe.</p>
+                </>
+              )}
+              <Rights perms={v.perms} onChange={(perms) => set({ perms })} inherited={fromGroups(groups, v.groups)} />
+            </>
+          )}
+      </div>
+    </Modal>
+  );
+}
+
+function GroupDialog({ group, users, onDone, onClose }) {
+  const [v, setV] = useState(() => (group ? { name: group.name, perms: group.perms, users: group.users } : { name: '', perms: {}, users: [] }));
+  const [error, setError] = useState('');
+  const [busy, once] = useBusy();
+  const set = (patch) => setV((x) => ({ ...x, ...patch }));
+  const send = (job, text) => once(async () => { setError(''); try { onDone(await job()); toast(text); } catch (e) { setError(e.message); } });
+  const save = send(() => (group ? api.put(`/api/users/groups/${group.id}`, v) : api.post('/api/users/groups', v)), group ? 'Gespeichert' : `Gruppe „${v.name.trim()}“ angelegt`);
+  const drop = send(() => api.del(`/api/users/groups/${group.id}`), 'Gruppe gelöscht');
+  const remove = () => { if (window.confirm(`Gruppe „${group.name}“ löschen? Die Konten bleiben, verlieren aber die Rechte aus dieser Gruppe.`)) drop(); };
+  return (
+    <Modal wide title={group ? group.name : 'Neue Gruppe'} onClose={onClose}
+      footer={<>{group && <button type="button" className="btn danger" onClick={remove} disabled={busy}>Löschen</button>}<div className="spacer" /><button type="button" className="btn" onClick={onClose}>Abbrechen</button>
+        <button type="button" className="btn primary" onClick={save} disabled={busy || !v.name.trim()}>{group ? 'Speichern' : 'Anlegen'}</button></>}>
+      <div className="stack">
+        {error && <div className="error-box">{error}</div>}
+        <label className="field"><span>Name</span><input value={v.name} onChange={(e) => set({ name: e.target.value })} autoComplete="off" autoFocus={!group} placeholder="z. B. Büro" /></label>
+        <PickList label="Mitglieder" items={users.map((u) => ({ id: u.id, label: u.username, sub: u.admin ? 'Admin, darf ohnehin alles' : group && u.ssoGroups.includes(group.id) ? 'kommt vom Firmenkonto' : u.email }))} chosen={v.users} onChange={(ids) => set({ users: ids })} empty="Es gibt noch keine Konten." />
+        <Rights perms={v.perms} onChange={(perms) => set({ perms })} />
+        <p className="hint">Admin wird man nie über eine Gruppe, nur im Konto selbst.</p>
       </div>
     </Modal>
   );
@@ -149,27 +199,29 @@ function DeleteDialog({ user, onDone, onClose }) {
       footer={<><div className="spacer" /><button type="button" className="btn" onClick={onClose}>Abbrechen</button><button type="button" className="btn danger" onClick={remove} disabled={busy || name !== user.username}>Endgültig löschen</button></>}>
       <div className="stack">
         {error && <div className="error-box">{error}</div>}
-        <p>Mit dem Konto werden alle privaten Daten gelöscht: Tagebuch, Finanzen, Reisen, Dateien, Briefe und alles Weitere. Das lässt sich nicht rückgängig machen. Gemeinsame Aufgaben, Termine und Homelab-Einträge bleiben, private Termine nicht.</p>
+        <p>Mit dem Konto werden alle privaten Daten gelöscht: Tagebuch, Finanzen, Reisen, Dateien, Briefe und alles Weitere. Das lässt sich nicht rückgängig machen. Gemeinsame Aufgaben, Termine und Homelab-Einträge bleiben, private Termine nicht. Reisen und Einkaufslisten, die das Konto geteilt hat, verschwinden auch bei den anderen.</p>
         <label className="field"><span>Zum Bestätigen „{user.username}“ eintippen</span><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" autoFocus /></label>
       </div>
     </Modal>
   );
 }
 
-export default function UserSettings({ SetCard, onOwnMail }) {
-  const { data: users, error, reload, setData: setUsers } = useLoad('users', (signal) => api.get('/api/users', signal).then((r) => r.users));
+export default function UserSettings({ onOwnMail }) {
+  const { data, error, reload, setData } = useLoad('users', (signal) => api.get('/api/users', signal));
+  const { users, groups, twofactor } = data || {};
   const [dialog, setDialog] = useState(null);
   const [busy, once] = useBusy();
   const close = () => setDialog(null);
   const done = (r) => {
-    setUsers(r.users);
+    setData(r);
     if (r.invitation?.error) setDialog({ kind: 'link', invitation: r.invitation });
     else close();
     if (r.invitation && !r.invitation.error) toast(`Einladung an ${r.invitation.email} verschickt`);
     const me = r.users.find((u) => u.me);
-    if (me) setUser({ ...currentUser(), username: me.username, admin: me.admin, perms: me.perms });
+    if (me) setUser({ ...currentUser(), username: me.username, admin: me.admin, perms: me.effective });
     if (me && me.email !== users.find((u) => u.me)?.email) onOwnMail(me.email);
   };
+  const setTwofactor = once(async (who) => { try { done(await api.put('/api/users/twofactor', { who })); toast('Gespeichert'); } catch (e) { toast(e.message, true); } });
   const invite = once(async (u) => {
     if (!u.email) { setDialog({ kind: 'edit', user: u }); toast('Trage zuerst eine E-Mail-Adresse ein', true); return; }
     try { done(await api.post(`/api/users/${u.id}/invite`, { url: window.location.origin })); } catch (e) { toast(e.message, true); }
@@ -185,7 +237,7 @@ export default function UserSettings({ SetCard, onOwnMail }) {
             {users.map((u) => (
               <div key={u.id} className="set-row us-row">
                 <button type="button" className="us-main" onClick={() => setDialog({ kind: 'edit', user: u })}>
-                  <span className="set-row-text"><strong>{u.username}{u.me && <span className="faint"> (du)</span>}</strong><small>{summary(u)}</small></span>
+                  <span className="set-row-text"><strong>{u.username}{u.me && <span className="faint"> (du)</span>}</strong><small>{summary(u, groups)}</small></span>
                   <ChevronRight size={16} className="faint" />
                 </button>
                 {!u.me && (
@@ -200,17 +252,42 @@ export default function UserSettings({ SetCard, onOwnMail }) {
           </div>
         )}
       </SetCard>
+      {data && (
+        <>
+          <SetCard title="Gruppen" description="Eine Gruppe gibt allen Mitgliedern dieselben Rechte, etwa „Büro“ oder „Kinder“. Wer in mehreren ist, bekommt jeweils die höhere Stufe."
+            actions={<><div className="spacer" /><button type="button" className="btn" onClick={() => setDialog({ kind: 'group' })}><UsersRound size={15} /> Gruppe anlegen</button></>}>
+            {!groups.length ? <p className="muted">Noch keine Gruppe. Für zwei oder drei Konten reichen die Rechte im Konto selbst.</p> : (
+              <div className="set-rows">
+                {groups.map((g) => (
+                  <div key={g.id} className="set-row us-row">
+                    <button type="button" className="us-main" onClick={() => setDialog({ kind: 'group', group: g })}>
+                      <span className="set-row-text"><strong>{g.name}</strong><small>{counted(g.users.length, 'Mitglied', 'Mitglieder')} · {rightsText(g.perms)}</small></span>
+                      <ChevronRight size={16} className="faint" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SetCard>
+          <SetCard title="Zwei-Faktor-Pflicht" nav="Zwei-Faktor" description="Wer sie noch nicht hat, richtet sie bei der nächsten Anmeldung ein und kommt vorher nicht weiter. Bei der Anmeldung mit dem Firmenkonto gilt sie nicht, dort entscheidet der Anmeldedienst.">
+            <SetRow title="Zwei-Faktor-Anmeldung" description={`${users.filter((u) => u.twofactor).length} von ${counted(users.length, 'Konto hat', 'Konten haben')} sie eingerichtet`}>
+              <select value={twofactor} disabled={busy} onChange={(e) => setTwofactor(e.target.value)} aria-label="Zwei-Faktor-Pflicht">{TWOFACTOR.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+            </SetRow>
+          </SetCard>
+        </>
+      )}
       <SetCard title="Was ist getrennt?" nav="Getrennt">
         <div className="set-rows">
-          <div className="set-row"><span className="set-row-text"><strong>Für alle gleich</strong><small>{shared}. Aufgaben und Termine im Planer kann man auf „Nur für mich sichtbar“ stellen.</small></span></div>
-          <div className="set-row"><span className="set-row-text"><strong>Für jeden eigen</strong><small>{AREAS.filter((m) => !m.shared && m.id !== 'files').map((m) => m.label).join(', ')}, dazu Dashboard, Design, Notizen und Meldungen</small></span></div>
+          <div className="set-row"><span className="set-row-text"><strong>Für alle gleich</strong><small>{shared}. Aufgaben und Termine im Planer kann man auf „Nur für mich sichtbar“ stellen, Termine auch bestimmten Benutzern zuweisen.</small></span></div>
+          <div className="set-row"><span className="set-row-text"><strong>Für jeden eigen</strong><small>{AREAS.filter((m) => !m.shared && m.id !== 'files').map((m) => m.label).join(', ')}, dazu Dashboard, Design, Notizen, Meldungen und eingebundene Kalender. Einzelne Reisen und Einkaufslisten lassen sich mit anderen teilen.</small></span></div>
           <div className="set-row"><span className="set-row-text"><strong>Dateien</strong><small>Jeder hat eigene Dateien. Der Ordner „Gemeinsam“ ist für alle da, die Dateien nutzen dürfen.</small></span></div>
         </div>
       </SetCard>
       {/* the settings column is a size container: older browsers would lay a dialog inside it over the column only */}
       {createPortal(
         <>
-          {dialog?.kind === 'edit' && <UserDialog user={dialog.user} onDone={done} onClose={close} />}
+          {dialog?.kind === 'edit' && <UserDialog user={dialog.user} groups={groups} onDone={done} onClose={close} />}
+          {dialog?.kind === 'group' && <GroupDialog group={dialog.group} users={users} onDone={done} onClose={close} />}
           {dialog?.kind === 'link' && <LinkDialog invitation={dialog.invitation} onClose={close} />}
           {dialog?.kind === 'reset' && <ResetDialog user={dialog.user} onDone={done} onClose={close} />}
           {dialog?.kind === 'delete' && <DeleteDialog user={dialog.user} onDone={done} onClose={close} />}

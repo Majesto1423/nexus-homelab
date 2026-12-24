@@ -58,6 +58,7 @@ export async function encrypt(password) {
 export const WRONG_PASSWORD = 'Das Passwort stimmt nicht, oder die Datei ist beschädigt';
 const broken = (message) => Object.assign(new Error(message), { status: 400 });
 
+const wrongPassword = () => Object.assign(broken(WRONG_PASSWORD), { code: 'password' });
 function decrypt(password) {
   let key = null;
   let n = 0;
@@ -73,12 +74,12 @@ function decrypt(password) {
       if (first.length < 4) self.parts = [Buffer.concat(self.parts, self.held)];
       const head = self.parts[0].readUInt32BE(0);
       const size = (head & ~LAST) >>> 0;
-      if (size > CHUNK) throw broken(WRONG_PASSWORD);
+      if (size > CHUNK) throw wrongPassword();
       if (self.held < 4 + size + TAG) return;
       const box = self.take(4 + size + TAG);
       const d = crypto.createDecipheriv('aes-256-gcm', key, nonceOf(n++), { authTagLength: TAG }).setAAD(box.subarray(0, 4)).setAuthTag(box.subarray(4 + size));
       let plain;
-      try { plain = Buffer.concat([d.update(box.subarray(4, 4 + size)), d.final()]); } catch { throw broken(n === 1 ? WRONG_PASSWORD : 'Die Datei ist beschädigt'); }
+      try { plain = Buffer.concat([d.update(box.subarray(4, 4 + size)), d.final()]); } catch { throw n === 1 ? wrongPassword() : broken('Die Datei ist beschädigt'); }
       ended = (head & LAST) !== 0;
       self.push(plain);
     }

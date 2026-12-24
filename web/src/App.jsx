@@ -3,10 +3,12 @@ import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { MapPinOff } from 'lucide-react';
 import { api } from './api.js';
 import { setUser } from './access.js';
+import { setBrand } from './brand.js';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
 import Invite from './pages/Invite.jsx';
 import Welcome from './pages/Welcome.jsx';
+import NeedTwoFactor from './pages/NeedTwoFactor.jsx';
 
 const RELOADED = 'hl-chunk-reload';
 const page = (load) => lazy(() => load().then((m) => {
@@ -51,7 +53,7 @@ export default function App() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
 
-  const refresh = useCallback(() => api.get('/api/auth/status').then((a) => { setUser(a.user); setAuth(a); })
+  const refresh = useCallback(() => api.get('/api/auth/status').then((a) => { setUser(a.user); setBrand(a.brand); setAuth(a); })
     .catch(() => setAuth((a) => (a?.expired ? { ...a, offline: true } : { user: null, setupRequired: false, offline: true }))), []);
 
   useEffect(() => {
@@ -66,13 +68,13 @@ export default function App() {
     const home = () => navigate('/', { replace: true });
     return <Invite signedIn={auth.user?.username} onDone={() => refresh().then(home)} onLogin={home} />;
   }
-  if (!auth.user) return <Login setup={auth.setupRequired} offline={auth.offline} onDone={refresh} />;
+  if (!auth.user) return <Login setup={auth.setupRequired} offline={auth.offline} sso={auth.sso} onDone={refresh} />;
 
   // the page stays underneath, so nothing typed is lost
   return (
     <>
       {auth.expired && <Login again={auth.user.username} offline={auth.offline} onDone={refresh} />}
-      {auth.chooseModules ? <Welcome onDone={refresh} /> : <Pages user={auth.user} onLogout={refresh} />}
+      {auth.user.needsTwofactor ? <NeedTwoFactor user={auth.user} onDone={refresh} /> : auth.chooseModules ? <Welcome onDone={refresh} /> : <Pages user={auth.user} onLogout={refresh} />}
     </>
   );
 }

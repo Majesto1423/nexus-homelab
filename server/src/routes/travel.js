@@ -223,6 +223,7 @@ travelRouter.get('/travel/trips/:id', (req, res) => {
     currency: currencyOf(trip.country_code),
     shared: isGuest(req) ? 0 : shareCounts('trip').get(trip.id) || 0,
     owner: isGuest(req) ? { id: currentUser().id, name: currentUser().username } : null,
+    edit: isGuest(req) ? req.mayEdit : true,
   });
 });
 
@@ -691,8 +692,8 @@ function bookingEvents(b) {
 }
 
 const allTrips = () => [
-  ...db.prepare('SELECT * FROM trips').all().map((trip) => ({ trip, owner: null })),
-  ...fromOthers('trip', (trip, { owner }) => ({ trip, owner })),
+  ...db.prepare('SELECT * FROM trips').all().map((trip) => ({ trip, owner: null, edit: true })),
+  ...fromOthers('trip', (trip, more) => ({ trip, ...more })),
 ].sort((x, y) => x.trip.start_date.localeCompare(y.trip.start_date));
 const inTrip = (owner, fn) => (owner ? runAs(owner.id, fn) : fn());
 
@@ -701,10 +702,10 @@ travelRouter.get('/travel/today', ah(async (req, res) => {
   const trips = allTrips();
   const next = trips.findLast(({ trip: t }) => t.start_date <= addDaysIso(home, 1) && t.end_date >= addDaysIso(home, -1))
     || trips.find(({ trip: t }) => t.start_date > home && t.start_date <= addDaysIso(home, 2));
-  res.json(next ? await inTrip(next.owner, () => todayIn(next.trip, next.owner)) : { trip: null });
+  res.json(next ? await inTrip(next.owner, () => todayIn(next)) : { trip: null });
 }));
 
-async function todayIn(trip, owner) {
+async function todayIn({ trip, owner, edit }) {
   let lat = trip.lat;
   let lng = trip.lng;
   let cc = trip.country_code;
@@ -730,8 +731,8 @@ async function todayIn(trip, owner) {
   const spent = db.prepare('SELECT COALESCE(SUM(eur), 0) AS s, COUNT(*) AS n FROM trip_expenses WHERE trip_id = ? AND date = ?').get(trip.id, today);
   const packOpen = db.prepare('SELECT COUNT(*) AS n FROM trip_packing WHERE trip_id = ? AND checked = 0').get(trip.id).n;
   return {
-    owner,
-    trip: { id: trip.id, title: trip.title, destination: trip.destination, start_date: trip.start_date, end_date: trip.end_date, color: trip.color, cover: trip.cover, cover_file: trip.cover_file },
+    edit,
+    trip: { owner, id: trip.id, title: trip.title, destination: trip.destination, start_date: trip.start_date, end_date: trip.end_date, color: trip.color, cover: trip.cover, cover_file: trip.cover_file },
     mode: running ? 'running' : 'soon',
     today,
     now: nowAt,

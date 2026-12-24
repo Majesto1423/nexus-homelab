@@ -2,18 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Plus, Search, FileDown, Trash2, Folder, FolderOpen, FileText, Files, ChevronRight, Clock, Type, Server, BookOpen, Network,
-  AlertOctagon, ListTree, Home, X,
+  AlertOctagon, ListTree, Home, X, History, RotateCcw,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
 import { canEdit } from '../access.js';
 import Editor from '../components/Editor.jsx';
-import { Conflict, LoadError, Skeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
+import { Conflict, LoadError, Modal, Skeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 import { counted, relative, dateTime } from '../format.js';
 import { todayIso } from '../planner.js';
 import Related from '../components/Related.jsx';
 import DocsTabs from '../components/DocsTabs.jsx';
 import { Count, Unfold } from '../motion.jsx';
+import TrashButton from '../components/Trash.jsx';
 
 const pref = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(`docs.${k}`)) ?? d; } catch { return d; } },
@@ -58,9 +59,42 @@ const countWords = (html) => {
   return t ? t.split(/\s+/).length : 0;
 };
 
+function DocVersions({ id, onRestore, onClose }) {
+  const { data, error, reload } = useLoad(id, (signal) => api.get(`/api/docs/${id}/versions`, signal));
+  const [picked, setPicked] = useState(null);
+  const chosen = picked ?? data?.versions[0]?.id ?? null;
+  const { data: version, stale, error: unread, reload: again } = useLoad(chosen, (signal) => (chosen ? api.get(`/api/docs/${id}/versions/${chosen}`, signal) : null));
+  const [busy, once] = useBusy();
+  const restore = once(async () => {
+    try { await api.post(`/api/docs/${id}/versions/${chosen}/restore`); await onRestore(); toast('Fassung wiederhergestellt'); onClose(); } catch (e) { toast(e.message, true); }
+  });
+  const none = data && !data.versions.length;
+  return (
+    <Modal wide title="Frühere Fassungen" onClose={onClose} asks={false}
+      footer={<><span className="hint">{none ? '' : 'Die jetzige Fassung bleibt beim Wiederherstellen in dieser Liste.'}</span><div className="spacer" /><button type="button" className="btn" onClick={onClose}>Schließen</button>
+        {!none && <button type="button" className="btn primary" onClick={restore} disabled={busy || !version || stale}><RotateCcw size={15} /> Diese Fassung wiederherstellen</button>}</>}>
+      {!data ? <Skeleton error={error} onRetry={reload} /> : none ? <p className="muted">Noch keine. Beim Schreiben hebt Nexus etwa alle zehn Minuten eine Fassung auf, höchstens 50.</p> : (
+        <div className="vs">
+          <div className="vs-list" role="group" aria-label="Fassungen">
+            {data.versions.map((v) => (
+              <button key={v.id} type="button" data-view className={chosen === v.id ? 'on' : ''} aria-pressed={chosen === v.id} onClick={() => setPicked(v.id)}>
+                <strong>{dateTime(v.at)}</strong><small>{[v.by, wordsText(v.words)].filter(Boolean).join(' · ')}</small>
+              </button>
+            ))}
+          </div>
+          <div className={`vs-text ${stale ? 'stale' : ''}`}>
+            {!version ? <Skeleton error={unread} onRetry={again} /> : <><h2>{version.title}</h2><Editor key={version.id} readOnly content={version.content} /></>}
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 function DocEditor({ id, folders, onSaved, onDeleted }) {
   const [doc, setDoc] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const [versions, setVersions] = useState(false);
   const [start, setStart] = useState(0);
   const saving = useAutosave(`/api/docs/${id}`, {
     name: `„${doc?.title || 'Dokument'}“`, version: 'updated_at',
@@ -92,7 +126,7 @@ function DocEditor({ id, folders, onSaved, onDeleted }) {
   };
 
   const remove = async () => {
-    if (!window.confirm(`Dokument "${doc.title}" löschen?`)) return;
+    if (!window.confirm(`Dokument „${doc.title}“ in den Papierkorb verschieben?`)) return;
     try {
       await del();
       onDeleted();
@@ -121,6 +155,7 @@ function DocEditor({ id, folders, onSaved, onDeleted }) {
           <input aria-label="Titel" className="doc-title-input" readOnly={!canEdit('docs')} value={doc.title} onChange={(e) => change({ title: e.target.value })} placeholder="Titel" />
           <div className="btn-group" style={{ flexWrap: 'nowrap' }}>
             <button className="btn" onClick={exportPdf} disabled={exporting}><FileDown size={15} /> {exporting ? 'Erstelle PDF…' : 'PDF'}</button>
+            <button className="btn icon" onClick={async () => { await flush(); setVersions(true); }} title="Frühere Fassungen" aria-label="Frühere Fassungen"><History size={15} /></button>
             <button className="btn danger icon" onClick={remove} title="Löschen"><Trash2 size={15} /></button>
           </div>
         </div>
@@ -139,6 +174,7 @@ function DocEditor({ id, folders, onSaved, onDeleted }) {
           <Editor key={start} content={doc.content} readOnly={!canEdit('docs')} onChange={(html) => change({ content: html })} />
         </div>
         <Conflict saving={saving} what="Dieses Dokument">{(other) => <><h2>{other.title}</h2><Editor readOnly content={other.content} /></>}</Conflict>
+        {versions && <DocVersions id={id} onRestore={saving.takeOther} onClose={() => setVersions(false)} />}
         <Related type="doc" id={id} title="Erwähnt in diesem Dokument" refresh={state === 'saved' ? doc.content : null} />
       </div>
       {toc.length > 1 && (
@@ -294,6 +330,7 @@ export default function Docs() {
         </div>
         <div className="spacer" />
         <DocsTabs />
+        <TrashButton base="/api/docs" onChanged={load} />
         <button className="btn" onClick={exportAll} disabled={exportingAll || !all.length}><Files size={15} /> {exportingAll ? 'Erstelle PDF…' : 'Alle als PDF'}</button>
         <button className="btn primary" onClick={create} disabled={busy}><Plus size={16} /> Dokument</button>
       </div>

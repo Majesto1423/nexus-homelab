@@ -113,6 +113,7 @@ export function asOwner(req, res, next) {
     const share = db.prepare('SELECT edit FROM shared.shares WHERE kind = ? AND owner_id = ? AND item_id = ? AND user_id = ?').get(kind, owner.id, itemOf(re.exec(path)[1]) ?? 0, req.user.id);
     if (!share) return gone();
     if (req.method !== 'GET' && !share.edit) return res.status(403).json({ error: 'Du darfst das nur ansehen', code: 'forbidden' });
+    req.mayEdit = Boolean(share.edit) && can(KINDS[kind].area, 'edit', req.user);
     // the finances behind it stay with the owner
     delete req.query.finance;
     return next();

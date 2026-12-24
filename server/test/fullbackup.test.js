@@ -153,7 +153,9 @@ test('restoring in the browser brings back the old state', async () => {
   assert.equal((await send(admin, '/api/backup/restore/upload', 'x.zip', 'kein Backup')).status, 400);
   assert.deepEqual((await send(admin, '/api/backup/restore/upload', name, kept)).data, { encrypted: true, size: kept.length });
   assert.match((await admin.post('/api/backup/restore/check')).data.error, /verschlüsselt/);
-  assert.match((await admin.post('/api/backup/restore/check', { password: 'falsch' })).data.error, /Passwort/);
+  const wrong = await admin.post('/api/backup/restore/check', { password: 'falsch' });
+  assert.match(wrong.data.error, /Passwort/);
+  assert.equal(wrong.data.code, 'password', 'the page asks for it again');
   const { data, status } = await admin.post('/api/backup/restore/check', { password: KEY });
   assert.equal(status, 200, JSON.stringify(data));
   assert.deepEqual(data.users, ['admin', 'lea']);

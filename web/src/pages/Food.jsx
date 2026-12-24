@@ -13,6 +13,9 @@ import ImagePicker from '../components/ImagePicker.jsx';
 import RatingPicker from '../components/RatingPicker.jsx';
 import { amountInput, counted, parseAmount } from '../format.js';
 import { moduleOn } from '../modules.js';
+import { canEdit } from '../access.js';
+import { entryKey, listApi, mayEditEntry } from '../shared.js';
+import ShareDialog from '../components/ShareDialog.jsx';
 import { WD_SHORT, WD_LONG, addDays, fmtDay, isDay, isoWeek, relDay, todayIso, weekStart, weekdayOf } from '../planner.js';
 import { MotionList } from '../motion.jsx';
 
@@ -158,21 +161,28 @@ function PlanEntryModal({ entry, onClose, onDone }) {
   );
 }
 
-function ShoppingPreview({ from, to, lists, onClose, onDone }) {
+// the list used last, so that a family puts everything on the shared one
+const usualList = (lists) => { const own = lists.filter(mayEditEntry); return own.find((l) => entryKey(l) === pref.get('list', '')) || own[0]; };
+
+function ShoppingPreview({ from, to, lists: all, onClose, onDone }) {
+  const lists = all.filter(mayEditEntry);
   const [rows, setRows] = useState(null);
   const [sel, setSel] = useState({});
-  const [listId, setListId] = useState(lists[0]?.id);
+  const [picked, setPicked] = useState(() => { const l = usualList(all); return l && entryKey(l); });
+  const list = lists.find((l) => entryKey(l) === picked);
   const [busy, once] = useBusy();
   useEffect(() => {
-    api.get(`/api/food/plan/ingredients?from=${from}&to=${to}&list=${listId || ''}`).then((r) => {
+    const there = list?.owner ? api.get(`${listApi(list)}/lists/${list.id}/items`).then((r) => new Set(r.items.filter((i) => !i.checked_at).map((i) => i.name.toLowerCase()))) : null;
+    Promise.all([api.get(`/api/food/plan/ingredients?from=${from}&to=${to}&list=${list && !list.owner ? list.id : ''}`), there]).then(([planned, names]) => {
+      const r = names ? planned.map((i) => ({ ...i, on_list: names.has(i.name.toLowerCase()) })) : planned;
       setRows(r);
       setSel(Object.fromEntries(r.map((i) => [i.key + i.unit, !i.staple && !i.on_list])));
     }).catch((e) => toast(e.message, true));
-  }, [from, to, listId]);
+  }, [from, to, picked]);
   const chosen = (rows || []).filter((i) => sel[i.key + i.unit]);
   const add = once(async () => {
     try {
-      await api.post(`/api/food/lists/${listId}/items`, { items: chosen.map((i) => ({ name: i.name, amount: i.amount, unit: i.unit, section: i.section, recipe_id: i.recipe_id })) });
+      await api.post(`${listApi(list)}/lists/${list.id}/items`, { items: chosen.map((i) => ({ name: i.name, amount: i.amount, unit: i.unit, section: i.section, recipe_id: i.recipe_id })) });
       toast(`${zutaten(chosen.length)} auf der Einkaufsliste`);
       onDone(); onClose();
     } catch (e) { toast(e.message, true); }
@@ -180,11 +190,11 @@ function ShoppingPreview({ from, to, lists, onClose, onDone }) {
   return (
     <Modal title="Zutaten auf die Einkaufsliste" onClose={onClose} wide asks={false} footer={(
       <>
-        {lists.length > 1 && <select aria-label="Liste" value={listId} onChange={(e) => setListId(Number(e.target.value))} style={{ width: 'auto' }}>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
+        {lists.length > 1 && <select aria-label="Liste" value={picked} onChange={(e) => setPicked(e.target.value)} style={{ width: 'auto' }}>{lists.map((l) => <option key={entryKey(l)} value={entryKey(l)}>{l.owner ? `${l.name} (${l.owner.name})` : l.name}</option>)}</select>}
         <span className="hint">{fmtDay(from)} – {fmtDay(to)} · nur noch nicht gekochte Mahlzeiten</span>
         <div className="spacer" />
         <button className="btn" onClick={onClose}>Abbrechen</button>
-        <button className="btn primary" onClick={add} disabled={busy || !chosen.length}><ShoppingCart size={15} /> {chosen.length} hinzufügen</button>
+        <button className="btn primary" onClick={add} disabled={busy || !chosen.length || !list}><ShoppingCart size={15} /> {chosen.length} hinzufügen</button>
       </>
     )}>
       {!rows ? <Skeleton /> : !rows.length ? <p className="faint">In diesem Zeitraum ist kein Rezept geplant (freie Einträge haben keine Zutaten).</p> : (
@@ -474,11 +484,11 @@ function RecipeDetail({ id, reload, lists }) {
   for (const i of r.ingredients) { const g = groups.find((x) => x.name === (i.grp || '')); if (g) g.items.push(i); else groups.push({ name: i.grp || '', items: [i] }); }
   const patch = async (body) => { try { setR(await api.patch(`/api/food/recipes/${id}`, body)); reload(); } catch (e) { toast(e.message, true); } };
   const toList = once(async () => {
-    const listId = lists[0]?.id;
-    if (!listId) return;
+    const list = usualList(lists);
+    if (!list) return;
     try {
-      await api.post(`/api/food/lists/${listId}/items`, { items: r.ingredients.map((i) => ({ name: i.name, amount: scaled(i), unit: i.unit, recipe_id: r.id })) });
-      toast(`${zutaten(r.ingredients.length)} auf der Einkaufsliste`);
+      await api.post(`${listApi(list)}/lists/${list.id}/items`, { items: r.ingredients.map((i) => ({ name: i.name, amount: scaled(i), unit: i.unit, recipe_id: r.id })) });
+      toast(`${zutaten(r.ingredients.length)} auf der ${lists.length > 1 ? `Liste „${list.name}“` : 'Einkaufsliste'}`);
       reload();
     } catch (e) { toast(e.message, true); }
   });
@@ -749,17 +759,17 @@ function RecipeEditor({ id, reload }) {
   );
 }
 
-function ItemModal({ item, sections, onClose, onSaved }) {
+function ItemModal({ item, base, sections, onClose, onSaved }) {
   const [v, setV] = useState({ name: item.name, amount: item.amount ?? '', unit: item.unit || '', section: item.section || 'Sonstiges', note: item.note || '', price: amountInput(item.price) });
   const save = async () => {
     try {
-      const r = await api.put(`/api/food/items/${item.id}`, v);
+      const r = await api.put(`${base}/items/${item.id}`, v);
       onSaved(r.items); onClose();
     } catch (e) { toast(e.message, true); }
   };
   const remove = async () => {
     try {
-      const r = await api.del(`/api/food/items/${item.id}`);
+      const r = await api.del(`${base}/items/${item.id}`);
       onSaved(r.items); onClose();
     } catch (e) { toast(e.message, true); }
   };
@@ -806,7 +816,7 @@ function Checkout({ list, items, onClose, onDone }) {
   const go = once(async () => {
     try {
       if (!await sendTicks()) throw new Error(NOT_SENT);
-      const r = await api.post(`/api/food/lists/${list.id}/checkout`, { store: v.store, amount: v.book ? amount : null, book: v.book, date: v.date, count });
+      const r = await api.post(`${listApi(list)}/lists/${list.id}/checkout`, { store: v.store, amount: v.book ? amount : null, book: v.book, date: v.date, count });
       if (v.store) pref.set('store', v.store);
       if (moduleOn('finance')) pref.set('book', v.book ? '1' : '0');
       toast(r.booked ? `${money(amount)} bei ${v.store || list.name} in Finanzen gebucht` : 'Einkauf abgeschlossen');
@@ -874,8 +884,12 @@ function TripsModal({ onClose }) {
 
 function ShoppingView({ meta, reloadMeta, mobile }) {
   const lists = meta.lists;
-  const [listId, setListId] = useState(() => Number(pref.get('list', '')) || lists[0]?.id);
-  const list = lists.find((l) => l.id === listId) || lists[0];
+  const [picked, setPicked] = useState(() => pref.get('list', ''));
+  const list = lists.find((l) => entryKey(l) === picked) || lists[0];
+  const key = list && entryKey(list);
+  const base = listApi(list);
+  const mayEdit = Boolean(list) && mayEditEntry(list);
+  const [share, setShare] = useState(false);
   const [items, setItems] = useState(null);
   const [text, setText] = useState('');
   const [frequent, setFrequent] = useState([]);
@@ -886,7 +900,7 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
   const [trips, setTrips] = useState(false);
   const { ticks, waiting } = useTicks();
 
-  const loadFrequent = useCallback(() => { if (list) api.get(`/api/food/lists/${list.id}/frequent`).then(setFrequent).catch(() => {}); }, [list?.id]);
+  const loadFrequent = useCallback(() => { if (list) api.get(`${base}/lists/${list.id}/frequent`).then(setFrequent).catch(() => {}); }, [key]);
   useEffect(() => { setItems(null); loadFrequent(); }, [loadFrequent]);
   const [error, setError] = useState(null);
   const changes = useRef(0);
@@ -894,75 +908,77 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
   const load = (signal) => {
     if (!list) return;
     const before = changes.current;
-    api.get(`/api/food/lists/${list.id}/items`, signal).then((r) => {
+    api.get(`${base}/lists/${list.id}/items`, signal).then((r) => {
       setError(null);
       if (before === changes.current) setItems(r.items); // otherwise this answer is older than what is on screen
     }).catch(setError);
   };
-  usePoll(load, 5000, [list?.id]);
-  useEffect(() => onTicked((xs, done) => {
-    if (xs[0]?.list_id === list?.id) changed(xs);
+  usePoll(load, 5000, [key]);
+  useEffect(() => onTicked((xs, done, id) => {
+    if (list && xs[0]?.list_id === list.id && (list.owner ? id === `${list.owner.id}-${id.split('-').at(-1)}` : !id.includes('-'))) changed(xs);
     if (done) reloadMeta();
-  }), [list?.id, reloadMeta]);
-  useEffect(() => { if (list) pref.set('list', String(list.id)); }, [list]);
+  }), [key, reloadMeta]);
+  useEffect(() => { if (key) pref.set('list', key); }, [key]);
 
   if (!list) return <div className="empty">Keine Einkaufsliste vorhanden.</div>;
   const add = async (t = text) => {
     if (!t.trim()) return;
     if (t === text) setText(''); // at once: a second Enter finds nothing to add again
-    try { const r = await api.post(`/api/food/lists/${list.id}/items`, { text: t }); changed(r.items); reloadMeta(); loadFrequent(); } catch (e) { setText((now) => now || t); toast(e.message, true); }
+    try { const r = await api.post(`${base}/lists/${list.id}/items`, { text: t }); changed(r.items); reloadMeta(); loadFrequent(); } catch (e) { setText((now) => now || t); toast(e.message, true); }
   };
-  const toggle = (it) => tick(it.id, !it.checked_at);
+  const itemKey = (it) => (list.owner ? `${list.owner.id}-${it.id}` : String(it.id));
+  const toggle = (it) => mayEdit && tick(itemKey(it), !it.checked_at);
   const clear = async (everything) => {
     try {
       if (!everything && !await sendTicks()) throw new Error(NOT_SENT);
-      const r = await api.post(`/api/food/lists/${list.id}/clear`, everything ? { all: true } : {});
+      const r = await api.post(`${base}/lists/${list.id}/clear`, everything ? { all: true } : {});
       changed(r.items);
       reloadMeta();
     } catch (e) { toast(e.message, true); }
   };
-  const all = (items || []).map((i) => (ticks[i.id] ? { ...i, checked_at: ticks[i.id].on ? i.checked_at || Date.now() : null, unsent: waiting } : i));
+  const all = (items || []).map((i) => (ticks[itemKey(i)] ? { ...i, checked_at: ticks[itemKey(i)].on ? i.checked_at || Date.now() : null, unsent: waiting } : i));
   const unsent = waiting && Object.keys(ticks).length > 0;
   const open = all.filter((i) => !i.checked_at);
   const checked = all.filter((i) => i.checked_at);
   const bySection = meta.sections.map((s) => [s, all.filter((i) => (i.section || 'Sonstiges') === s).sort((a, b) => (a.checked_at ? 1 : 0) - (b.checked_at ? 1 : 0) || a.sort - b.sort)]).filter(([, xs]) => xs.length);
 
   return (
-    <div className={`fd-shop ${checked.length ? 'has-bar' : ''}`}>
+    <div className={`fd-shop ${checked.length && mayEdit ? 'has-bar' : ''} ${mayEdit ? '' : 'readonly'}`}>
       <div className="fd-shop-head">
         {lists.length > 1 && (
-          <div className="seg">{lists.map((l) => <button key={l.id} className={l.id === list.id ? 'on' : ''} onClick={() => setListId(l.id)}>{l.name} {l.open ? <span className="faint">{l.open}</span> : null}</button>)}</div>
+          <div className="seg">{lists.map((l) => <button key={entryKey(l)} className={l === list ? 'on' : ''} onClick={() => setPicked(entryKey(l))} title={l.owner ? `von ${l.owner.name}` : undefined}>{(l.owner || l.shared > 0) && <Users size={13} />} {l.name} {l.open ? <span className="faint">{l.open}</span> : null}</button>)}</div>
         )}
-        <div className="fd-shop-input">
+        <div className="fd-shop-input edit-only">
           <Plus size={18} className="faint" />
           <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Artikel, z. B. „2 kg Kartoffeln“ oder „Milch x2“" aria-label="Artikel hinzufügen" />
           {text && <button className="btn sm primary" onClick={() => add()}>Hinzufügen</button>}
         </div>
+        {(list.owner || canEdit('food')) && <button className="btn" onClick={() => setShare(true)} title={list.owner ? `Geteilt von ${list.owner.name}` : 'Liste teilen'}><Users size={15} /> {list.owner ? list.owner.name : list.shared ? counted(list.shared, 'Person', 'Personen') : 'Teilen'}</button>}
         <div className="fd-menu-wrap">
           <button className="btn icon" onClick={() => setMenu((m) => !m)} aria-label="Mehr"><MoreHorizontal size={18} /></button>
           {menu && (
             <div className="fd-menu" onClick={() => setMenu(false)}>
               <button onClick={() => setTrips(true)}><Receipt size={15} /> Letzte Einkäufe</button>
               <button onClick={() => setStaples(true)}><Package size={15} /> „Haben wir immer“ bearbeiten</button>
-              <button disabled={!checked.length} onClick={() => clear()}><Eraser size={15} /> Abgehakte entfernen (ohne Buchung)</button>
+              <button className="edit-only" disabled={!checked.length} onClick={() => clear()}><Eraser size={15} /> Abgehakte entfernen (ohne Buchung)</button>
               <button disabled={!all.length} onClick={() => window.confirm('Die ganze Liste leeren?') && clear(true)}><Trash2 size={15} /> Liste leeren</button>
               <button onClick={async () => {
                 const name = window.prompt('Name der neuen Liste (z. B. Drogerie, Baumarkt)');
                 if (!name?.trim()) return;
-                try { const l = await api.post('/api/food/lists', { name: name.trim() }); setListId(l.id); reloadMeta(); } catch (e) { toast(e.message, true); }
+                try { const l = await api.post('/api/food/lists', { name: name.trim() }); setPicked(String(l.id)); reloadMeta(); } catch (e) { toast(e.message, true); }
               }}><Plus size={15} /> Weitere Liste</button>
             </div>
           )}
         </div>
       </div>
-      {frequent.length > 0 && (
+      {frequent.length > 0 && mayEdit && (
         <div className="fd-freq">{frequent.map((f) => <button key={f} onClick={() => add(f)}><Plus size={12} /> {f}</button>)}</div>
       )}
       {unsent && (
         <div className="info-box fd-unsent" role="status"><CloudOff size={17} /> Nexus ist gerade nicht erreichbar. Was du abhakst, bleibt auf diesem Gerät gemerkt und wird nachgesendet.</div>
       )}
       {!items ? <Skeleton error={error} onRetry={() => { setError(null); load(); }} /> : !all.length ? (
-        <div className="empty"><ShoppingCart size={30} /><div>Die Liste ist leer.</div><p className="hint" style={{ marginTop: 6 }}>Schreib oben etwas hinein oder übernimm die Zutaten aus dem Wochenplan.</p></div>
+        <div className="empty"><ShoppingCart size={30} /><div>Die Liste ist leer.</div><p className="hint" style={{ marginTop: 6 }}>{mayEdit ? 'Schreib oben etwas hinein oder übernimm die Zutaten aus dem Wochenplan.' : ''}</p></div>
       ) : (
         <div className="fd-sections">
           {bySection.map(([s, xs]) => (
@@ -983,13 +999,18 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
           ))}
         </div>
       )}
-      {checked.length > 0 && (
+      {checked.length > 0 && mayEdit && (
         <div className="fd-bar">
           <ShoppingCart size={18} /> {checked.length} im Wagen{open.length ? <span className="faint"> · {open.length} offen</span> : ' · alles da'}
           <button className="btn" onClick={() => setCheckout(true)}>Abschließen</button>
         </div>
       )}
-      {edit && <ItemModal item={edit} sections={meta.sections} onClose={() => setEdit(null)} onSaved={(xs) => { changed(xs); reloadMeta(); }} />}
+      {share && (
+        <ShareDialog onClose={() => setShare(false)} onSaved={reloadMeta} onLeft={() => { setShare(false); setPicked(''); reloadMeta(); toast('Die Liste wird dir nicht mehr angezeigt'); }}
+          what={{ base: '/api/food/lists', leave: '/api/food/shared', id: list.id, title: list.name, owner: list.owner, edit: list.edit, noun: 'Liste', guest: 'Schließt du einen Einkauf ab, wird er in deinen Finanzen gebucht.',
+            note: 'Alle sehen dieselbe Liste, Haken erscheinen nach ein paar Sekunden auch bei den anderen. Wer den Einkauf abschließt, bucht ihn in den eigenen Finanzen.' }} />
+      )}
+      {edit && <ItemModal base={base} item={edit} sections={meta.sections} onClose={() => setEdit(null)} onSaved={(xs) => { changed(xs); reloadMeta(); }} />}
       {checkout && <Checkout list={list} items={all} onClose={() => setCheckout(false)} onDone={(xs) => { changed(xs); reloadMeta(); loadFrequent(); }} />}
       {staples && <StaplesModal staples={meta.staples} onClose={() => setStaples(false)} onSaved={reloadMeta} />}
       {trips && <TripsModal onClose={() => setTrips(false)} />}

@@ -8,7 +8,7 @@ import { addDays, fmtDay, relDay, todayIso } from '../planner.js';
 
 function Row({ it, onToggle, onCheck }) {
   const navigate = useNavigate();
-  const open = () => navigate(it.kind === 'task' ? `/planner/tasks?task=${it.id}` : it.kind === 'event' ? `/planner?event=${it.id}&edate=${it.date}` : it.url || '/planner');
+  const open = () => navigate(it.kind === 'task' ? `/planner/tasks?task=${it.id}` : it.kind === 'event' ? `/planner?event=${it.id}&edate=${it.date}` : it.url || `/planner?date=${it.date}`);
   if (it.source === 'waste') {
     return (
       <button type="button" className={`plw-row waste ${it.done ? 'done' : ''}`} disabled={!canEdit('planner')} onClick={() => onCheck(it)} title="Als rausgestellt abhaken">

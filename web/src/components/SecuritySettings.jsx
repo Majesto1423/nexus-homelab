@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { ShieldCheck, MonitorSmartphone, Copy, Download, LogOut, CheckCircle2, XCircle } from 'lucide-react';
+import { ShieldCheck, MonitorSmartphone, Copy, Download, LogOut, CheckCircle2, XCircle, Link2, Unplug } from 'lucide-react';
 import { api, downloadBlob } from '../api.js';
-import { copyText, Field, Modal, Skeleton, toast, useLoad } from './ui.jsx';
+import { copyText, Field, Modal, Skeleton, toast, useBusy, useLoad } from './ui.jsx';
 import { dateTime, relative } from '../format.js';
 
 const REASON = { password: 'falsches Passwort', '2fa': 'falscher Code', setup: 'Konto angelegt' };
@@ -34,14 +35,14 @@ function RecoveryCodes({ codes }) {
   );
 }
 
-export function TwoFactorSection({ Section }) {
+export function TwoFactorSection({ Section, onDone }) {
   const { data: info, error: noInfo, reload: load } = useLoad('security', (signal) => api.get('/api/auth/security', signal));
   const [step, setStep] = useState(null);
   const [form, setForm] = useState({ password: '', code: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const f = (k, v) => setForm((x) => ({ ...x, [k]: v }));
-  const close = () => { setStep(null); setForm({ password: '', code: '' }); setError(''); load(); };
+  const close = () => { setStep(null); setForm({ password: '', code: '' }); setError(''); load(); if (step?.kind === 'codes') onDone?.(); };
 
   const call = async (fn) => {
     if (busy) return;
@@ -56,14 +57,15 @@ export function TwoFactorSection({ Section }) {
 
   return (
     <Section icon={ShieldCheck} title="Zwei-Faktor-Anmeldung"
-      description="Zusätzlich zum Passwort fragt das Portal nach einem Code aus einer Authenticator-App (z. B. Aegis, Google Authenticator, 1Password, Bitwarden).">
+      description="Zusätzlich zum Passwort fragt Nexus nach einem Code aus einer Authenticator-App (z. B. Aegis, Google Authenticator, 1Password, Bitwarden).">
       {!info ? <Skeleton error={noInfo} onRetry={load} /> : info.twofactor ? (
         <>
           <div className="ok-box row" style={{ gap: 8 }}><CheckCircle2 size={16} /> Eingeschaltet · noch {info.recoveryLeft} Wiederherstellungscodes</div>
           <div className="row wrap">
             <button className="btn" onClick={() => setStep({ kind: 'regenerate' })}>Neue Wiederherstellungscodes</button>
-            <button className="btn danger" onClick={() => setStep({ kind: 'disable' })}>Ausschalten</button>
+            {!info.twofactorRequired && <button className="btn danger" onClick={() => setStep({ kind: 'disable' })}>Ausschalten</button>}
           </div>
+          {info.twofactorRequired && <p className="hint">Ein Admin hat sie zur Pflicht gemacht, deshalb lässt sie sich nicht ausschalten.</p>}
         </>
       ) : (
         <>
@@ -128,6 +130,50 @@ export function TwoFactorSection({ Section }) {
         </Modal>,
         document.body,
       )}
+    </Section>
+  );
+}
+
+export const SSO_TEXT = {
+  off: 'Die Anmeldung mit dem Firmenkonto ist nicht eingerichtet.',
+  down: 'Der Anmeldedienst antwortet gerade nicht. Versuch es später noch einmal oder frag deinen Admin.',
+  expired: 'Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Versuch es noch einmal.',
+  denied: 'Die Anmeldung wurde abgebrochen.',
+  failed: 'Die Anmeldung mit dem Firmenkonto hat nicht geklappt. Den Grund findet dein Admin im Protokoll.',
+  unknown: 'Dein Firmenkonto ist noch mit keinem Nexus-Konto verbunden. Melde dich mit deinem Passwort an und verbinde es unter Einstellungen → Sicherheit, oder frag deinen Admin.',
+  exists: 'Ein Nexus-Konto mit deinem Namen gibt es schon. Melde dich dort mit deinem Passwort an und verbinde das Firmenkonto unter Einstellungen → Sicherheit.',
+  name: 'Dein Firmenkonto liefert keinen brauchbaren Benutzernamen. Frag deinen Admin.',
+  nogroup: 'Dein Firmenkonto ist in keiner Gruppe, die Nexus nutzen darf.',
+  taken: 'Dieses Firmenkonto ist schon mit einem anderen Nexus-Konto verbunden.',
+  linked: 'Dein Firmenkonto ist jetzt verbunden.',
+};
+
+export function SsoSection({ Section }) {
+  const { data, error, reload } = useLoad('linked', (signal) => api.get('/api/auth/sso/linked', signal));
+  const [params, setParams] = useSearchParams();
+  const [result, setResult] = useState(null);
+  const [busy, once] = useBusy();
+  useEffect(() => {
+    const code = params.get('sso');
+    if (!code) return;
+    setResult({ ok: code === 'linked', text: Object.hasOwn(SSO_TEXT, code) ? SSO_TEXT[code] : SSO_TEXT.failed });
+    setParams((p) => { p.delete('sso'); return p; }, { replace: true });
+  }, []);
+  const link = once(async () => { try { window.location.assign((await api.post('/api/auth/sso/link')).url); } catch (e) { setResult({ ok: false, text: e.message }); } });
+  const unlink = once(async () => {
+    if (!window.confirm('Verbindung trennen? Danach meldest du dich wieder mit deinem Passwort an.')) return;
+    try { await api.del('/api/auth/sso/link'); setResult(null); reload(); } catch (e) { setResult({ ok: false, text: e.message }); }
+  });
+  if (data && !data.sso && !data.linked && !result) return null;
+  return (
+    <Section title="Firmenkonto" description="Ist es verbunden, meldest du dich damit statt mit dem Passwort an.">
+      {!data ? <Skeleton error={error} onRetry={reload} /> : data.linked ? (
+        <>
+          <div className="ok-box row" style={{ gap: 8 }}><CheckCircle2 size={16} /> Verbunden{data.linked.name ? ` mit ${data.linked.name}` : ''} seit {dateTime(data.linked.linked_at)}</div>
+          <div><button className="btn" onClick={unlink} disabled={busy}><Unplug size={15} /> Trennen</button></div>
+        </>
+      ) : data.sso && <div><button className="btn primary" onClick={link} disabled={busy}><Link2 size={15} /> {data.sso.name} verbinden</button></div>}
+      {result && <div className={result.ok ? 'ok-box' : 'error-box'}>{result.text}</div>}
     </Section>
   );
 }

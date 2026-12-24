@@ -9,6 +9,7 @@ import { adminOnly, isAdmin } from '../access.js';
 import { record } from '../audit.js';
 import { ah, HttpError, isoDay, trimSlashes } from '../util.js';
 import { backupState } from '../backup.js';
+import { ssoInfo } from '../sso.js';
 import { isCompany } from '../brand.js';
 import { VERSION } from '../updates.js';
 import { overview, rrd, guestConfig, guestAction, testConnection, guestInterfaces, nodeHardware, diskSmart, nodeNetwork, resolveNode, nodeName } from '../proxmox.js';
@@ -263,6 +264,7 @@ function masked() {
     notifyGroups: myGroups(),
     updates: updateInfo(),
     backup: backupState(),
+    sso: ssoInfo(),
     homeassistant: (() => {
       const c = getSetting('homeassistant', HA_DEFAULTS);
       return { url: c.url, verifyTls: c.verifyTls, token: '', hasToken: Boolean(c.token) };

@@ -108,7 +108,7 @@ ssoRouter.get('/callback', ah(async (req, res) => {
   flows.delete(key);
   res.clearCookie(COOKIE, { path: '/api/auth/sso' });
   const c = config();
-  const page = flow?.link ? '/settings/sicherheit' : '/';
+  const page = flow?.link ? '/settings/security' : '/';
   if (!ready(c)) return back(res, 'off');
   if (!flow || flow.expires < Date.now() || typeof req.query.state !== 'string' || req.query.state !== flow.state) return back(res, 'expired', page);
   if (typeof req.query.code !== 'string') return back(res, req.query.error === 'access_denied' ? 'denied' : 'failed', page);

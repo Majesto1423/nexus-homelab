@@ -10,6 +10,7 @@ import { copyText, PageSkeleton, Skeleton, toast, useLoad } from '../components/
 import { relative, daysUntil } from '../format.js';
 import LetterScanner, { REMIND } from '../components/LetterScanner.jsx';
 import DocsTabs from '../components/DocsTabs.jsx';
+import TrashButton from '../components/Trash.jsx';
 import { moduleOn } from '../modules.js';
 
 const dmy = (iso, opts = { day: '2-digit', month: '2-digit', year: 'numeric' }) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('de-DE', opts) : '');
@@ -82,7 +83,7 @@ function LetterDetail({ id, letters, categories, onChanged, onDeleted }) {
   };
 
   const remove = async () => {
-    if (!window.confirm(`Brief „${l.title}“ löschen? Das PDF unter Dateien wird ebenfalls gelöscht${l.task_id ? ', eine offene Planer-Aufgabe dazu auch' : ''}.`)) return;
+    if (!window.confirm(`Brief „${l.title}“ in den Papierkorb verschieben? Das PDF unter Dateien kommt mit${l.task_id ? ', eine offene Planer-Aufgabe dazu wird gelöscht' : ''}.`)) return;
     try {
       await del();
       onDeleted();
@@ -277,6 +278,7 @@ export default function Letters() {
         </div>
         <div className="spacer" />
         <DocsTabs />
+        <TrashButton base="/api/letters" onChanged={load} />
         <button className="btn primary" onClick={() => setScanning(true)}><Camera size={16} /> Brief scannen</button>
       </div>
 

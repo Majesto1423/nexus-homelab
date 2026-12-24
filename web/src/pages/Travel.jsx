@@ -6,7 +6,7 @@ import {
   ArrowLeft, BedDouble, Bus, CalendarDays, Car, Check, ChevronDown, ChevronUp, Copy, Download, ExternalLink, Landmark, Lightbulb,
   Luggage, MapPin, Navigation, Paperclip, Pencil, Plane, Plus, RotateCcw, Search, Ship, ShoppingBag, Ticket, TrainFront, Trash2, Trees, Utensils,
   Wallet, X, AlertTriangle, Image as ImageIcon, Images, LayoutList, ArrowUpDown, Play, Undo2, Landmark as Bank, EyeOff, Eye,
-  Plug, Banknote, Zap, Star, Compass, Clock, CloudRain, Sun, Snowflake, Thermometer, FileText, ShieldAlert, Sparkles, Frown, Annoyed, Meh, Smile, Laugh, BookOpen,
+  Plug, Banknote, Zap, Star, Compass, Clock, CloudRain, Sun, Snowflake, Thermometer, FileText, ShieldAlert, Sparkles, Frown, Annoyed, Meh, Smile, Laugh, BookOpen, Users,
 } from 'lucide-react';
 import { api, uploadWithProgress } from '../api.js';
 import { useAutosave } from '../autosave.js';
@@ -16,7 +16,10 @@ import { useTheme } from '../components/Layout.jsx';
 import { Viewer } from './Photos.jsx';
 import { TodayPanel, TodayPage } from '../components/TravelToday.jsx';
 import { todayIso } from '../planner.js';
+import { canEdit } from '../access.js';
 import { moduleOn } from '../modules.js';
+import { mayEditEntry, tripApi, tripFile, tripPage } from '../shared.js';
+import ShareDialog from '../components/ShareDialog.jsx';
 import { MotionList, Unfold } from '../motion.jsx';
 
 const TRIP_COLORS = ['#2563eb', '#0891b2', '#16a34a', '#d97706', '#dc2626', '#db2777', '#9333ea', '#64748b'];
@@ -59,7 +62,6 @@ const nightsLabel = (n) => (n === 1 ? '1 Nacht' : `${n} Nächte`);
 const mapsLink = (p) => (p.lat != null && p.lng != null
   ? `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`
   : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address || p.title)}`);
-const fileUrl = (rel, download) => `/api/files/${download ? 'download' : 'raw'}?path=${encodeURIComponent(rel)}`;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -238,10 +240,10 @@ function DeleteBooked({ title, children, rows, onDelete, onClose }) {
   );
 }
 
-const bookedRows = (trip, type, id) => (moduleOn('finance') ? costRows(trip).filter((r) => r.fin && (!type || r.type === type) && (!id || r.id === id)) : []);
+const bookedRows = (trip, type, id) => (moduleOn('finance') && !trip.owner ? costRows(trip).filter((r) => r.fin && (!type || r.type === type) && (!id || r.id === id)) : []);
 
-function BookedHint({ value }) {
-  if (!value.fin_tx_id || !moduleOn('finance')) return null;
+function BookedHint({ value, trip }) {
+  if (trip.owner || !value.fin_tx_id || !moduleOn('finance')) return null;
   return <div className="hint" style={{ marginTop: 10 }}>In Finanzen gebucht – {parseAmount(value.cost) ? 'Änderungen werden dort übernommen.' : 'ohne Preis wird die Ausgabe dort gelöscht.'}</div>;
 }
 
@@ -267,7 +269,7 @@ function TripModal({ trip, onClose, onSaved }) {
     setSaving(true);
     setError('');
     try {
-      const r = v.id ? await api.put(`/api/travel/trips/${v.id}`, v) : await api.post('/api/travel/trips', v);
+      const r = v.id ? await api.put(`${tripApi(trip)}/trips/${v.id}`, v) : await api.post('/api/travel/trips', v);
       if (r.moved) toast(r.moved === 1 ? '1 Eintrag lag außerhalb der neuen Daten und ist jetzt unter „Ideen“' : `${r.moved} Einträge lagen außerhalb der neuen Daten und sind jetzt unter „Ideen“`);
       onSaved(r);
     } catch (err) { setError(err.message); setSaving(false); }
@@ -295,7 +297,7 @@ function TripModal({ trip, onClose, onSaved }) {
   }
   return (
     <Modal wide title={v.id ? 'Reise bearbeiten' : 'Neue Reise'} onClose={onClose}
-      footer={<ModalFoot onDelete={v.id && remove} onClose={onClose} onSave={save} saving={saving} />}>
+      footer={<ModalFoot onDelete={v.id && !trip.owner && remove} onClose={onClose} onSave={save} saving={saving} />}>
       <form className="form-grid" onSubmit={save}>
         <Field field={{ key: 'title', label: 'Name der Reise', required: true, placeholder: 'z. B. Sommerurlaub Italien', full: true }} value={v.title} onChange={set} />
         <div className="field full">
@@ -343,13 +345,13 @@ function ItemModal({ trip, item, onClose, onSaved }) {
     setError('');
     try {
       const { files: _f, ...body } = { ...v, day: v.day || null };
-      const saved = v.id ? await api.put(`/api/travel/items/${v.id}`, body) : await api.post(`/api/travel/trips/${trip.id}/items`, body);
+      const saved = v.id ? await api.put(`${tripApi(trip)}/items/${v.id}`, body) : await api.post(`${tripApi(trip)}/trips/${trip.id}/items`, body);
       setV((s) => ({ ...s, id: saved.id })); // a failed upload must not create the item twice
       if (pending.length) {
         const fd = new FormData();
         for (const f of pending) fd.append('files', f);
         setProgress(0);
-        await uploadWithProgress(`/api/travel/items/${saved.id}/files`, fd, setProgress);
+        await uploadWithProgress(`${tripApi(trip)}/items/${saved.id}/files`, fd, setProgress);
       }
       onSaved();
     } catch (err) { setError(err.message); setSaving(false); setProgress(null); }
@@ -357,7 +359,7 @@ function ItemModal({ trip, item, onClose, onSaved }) {
   const detach = async (f) => {
     if (!window.confirm(`„${f.file.split('/').pop()}“ von diesem Eintrag lösen? Die Datei bleibt unter Dateien gespeichert.`)) return;
     try {
-      await api.del(`/api/travel/item-files/${f.id}`);
+      await api.del(`${tripApi(trip)}/item-files/${f.id}`);
       setV((s) => ({ ...s, files: s.files.filter((x) => x.id !== f.id) }));
     } catch (err) { toast(err.message, true); }
   };
@@ -365,7 +367,7 @@ function ItemModal({ trip, item, onClose, onSaved }) {
   const booked = v.id ? bookedRows(trip, 'item', v.id) : [];
   const del = async (query = '') => {
     try {
-      await api.del(`/api/travel/items/${v.id}${query}`);
+      await api.del(`${tripApi(trip)}/items/${v.id}${query}`);
       onSaved('Gelöscht');
     } catch (err) { toast(err.message, true); }
   };
@@ -408,8 +410,8 @@ function ItemModal({ trip, item, onClose, onSaved }) {
             <div className="tr-files">
               {v.files.map((f) => (
                 <div key={f.id} className="tr-picked">
-                  <Paperclip size={14} /> <a href={fileUrl(f.file)} target="_blank" rel="noreferrer">{f.file.split('/').pop()}</a>
-                  <a className="btn sm icon ghost" href={fileUrl(f.file, true)} download title="Herunterladen" aria-label="Herunterladen"><Download size={14} /></a>
+                  <Paperclip size={14} /> <a href={tripFile(trip, 'item', f)} target="_blank" rel="noreferrer">{f.file.split('/').pop()}</a>
+                  <a className="btn sm icon ghost" href={tripFile(trip, 'item', f, true)} download title="Herunterladen" aria-label="Herunterladen"><Download size={14} /></a>
                   <button type="button" className="btn sm ghost" onClick={() => detach(f)}><X size={14} /> Lösen</button>
                 </div>
               ))}
@@ -422,12 +424,12 @@ function ItemModal({ trip, item, onClose, onSaved }) {
             </div>
           )}
           <input type="file" multiple onChange={(e) => { const add = [...e.target.files]; e.target.value = ''; setPending((p) => [...p, ...add]); }} />
-          <span className="hint">{pending.length ? `${pending.length} neue ${pending.length === 1 ? 'Datei wird' : 'Dateien werden'} beim Speichern hochgeladen. ` : ''}Abgelegt unter Dateien › Reisen › {trip.title}.</span>
+          <span className="hint">{pending.length ? `${pending.length} neue ${pending.length === 1 ? 'Datei wird' : 'Dateien werden'} beim Speichern hochgeladen. ` : ''}Abgelegt {trip.owner ? `bei ${trip.owner.name}` : `unter Dateien › Reisen › ${trip.title}`}.</span>
           {progress != null && <Bar value={progress * 100} />}
         </div>
         <button type="submit" hidden />
       </form>
-      <BookedHint value={v} />
+      <BookedHint value={v} trip={trip} />
       {error && <div className="error-box" style={{ marginTop: 14 }}>{error}</div>}
     </Modal>
   );
@@ -453,13 +455,13 @@ function BookingModal({ trip, booking, onClose, onSaved }) {
     setSaving(true);
     setError('');
     try {
-      const saved = v.id ? await api.put(`/api/travel/bookings/${v.id}`, v) : await api.post(`/api/travel/trips/${trip.id}/bookings`, v);
+      const saved = v.id ? await api.put(`${tripApi(trip)}/bookings/${v.id}`, v) : await api.post(`${tripApi(trip)}/trips/${trip.id}/bookings`, v);
       setV((s) => ({ ...s, id: saved.id })); // a failed upload must not create the booking twice
       if (file) {
         const fd = new FormData();
         fd.append('file', file);
         setProgress(0);
-        await uploadWithProgress(`/api/travel/bookings/${saved.id}/file`, fd, setProgress);
+        await uploadWithProgress(`${tripApi(trip)}/bookings/${saved.id}/file`, fd, setProgress);
       }
       onSaved();
     } catch (err) { setError(err.message); setSaving(false); setProgress(null); }
@@ -468,7 +470,7 @@ function BookingModal({ trip, booking, onClose, onSaved }) {
   const booked = v.id ? bookedRows(trip, 'booking', v.id) : [];
   const del = async (query = '') => {
     try {
-      await api.del(`/api/travel/bookings/${v.id}${query}`);
+      await api.del(`${tripApi(trip)}/bookings/${v.id}${query}`);
       onSaved('Gelöscht');
     } catch (err) { toast(err.message, true); }
   };
@@ -477,7 +479,7 @@ function BookingModal({ trip, booking, onClose, onSaved }) {
     else if (window.confirm(`„${booking.title}“ löschen?`)) del();
   };
   const detach = async () => {
-    try { await api.del(`/api/travel/bookings/${v.id}/file`); } catch (err) { setError(err.message); return; }
+    try { await api.del(`${tripApi(trip)}/bookings/${v.id}/file`); } catch (err) { setError(err.message); return; }
     set('file', null);
   };
   const unlink = async () => {
@@ -529,17 +531,17 @@ function BookingModal({ trip, booking, onClose, onSaved }) {
           <span>Dokument (Ticket, Bestätigung)</span>
           {v.file && !file ? (
             <div className="tr-picked">
-              <Paperclip size={14} /> <a href={fileUrl(v.file)} target="_blank" rel="noreferrer">{v.file.split('/').pop()}</a>
+              <Paperclip size={14} /> <a href={tripFile(trip, 'booking', v)} target="_blank" rel="noreferrer">{v.file.split('/').pop()}</a>
               <button type="button" className="btn sm ghost" onClick={detach}><X size={14} /> Lösen</button>
             </div>
           ) : (
             <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
           )}
-          <span className="hint">Wird unter Dateien › Reisen › {trip.title} abgelegt.</span>
+          <span className="hint">Wird {trip.owner ? `bei ${trip.owner.name}` : `unter Dateien › Reisen › ${trip.title}`} abgelegt.</span>
           {progress != null && <Bar value={progress * 100} />}
         </div>
         <Field field={{ key: 'notes', label: 'Notizen', type: 'textarea', full: true, placeholder: 'Gepäck, Sitzplatz, Anfahrt, Schlüsselübergabe …' }} value={v.notes} onChange={set} />
-        {v.kind === 'flight' && v.airtrail_id && (
+        {v.kind === 'flight' && v.airtrail_id && !trip.owner && (
           <div className="field full">
             <span>AirTrail</span>
             <div className="tr-picked">
@@ -550,7 +552,7 @@ function BookingModal({ trip, booking, onClose, onSaved }) {
         )}
         <button type="submit" hidden />
       </form>
-      <BookedHint value={v} />
+      <BookedHint value={v} trip={trip} />
       {error && <div className="error-box" style={{ marginTop: 14 }}>{error}</div>}
     </Modal>
   );
@@ -569,7 +571,7 @@ function km(a, b) {
 }
 const distLabel = (d) => (d < 1 ? `${Math.round(d * 100) * 10} m` : `${d.toLocaleString('de-DE', { maximumFractionDigits: d < 10 ? 1 : 0 })} km`);
 
-const coverSrc = (trip) => (trip.cover_file ? `/api/travel/trips/${trip.id}/cover-image?v=${encodeURIComponent(trip.cover_file)}` : trip.cover ? coverUrl(trip.cover) : null);
+const coverSrc = (trip) => (trip.cover_file ? `${tripApi(trip)}/trips/${trip.id}/cover-image?v=${encodeURIComponent(trip.cover_file)}` : trip.cover ? coverUrl(trip.cover) : null);
 const coverCredit = (trip) => { try { return trip.cover_credit ? JSON.parse(trip.cover_credit) : null; } catch { return null; } };
 
 function Cover({ trip, className = '', children }) {
@@ -654,13 +656,13 @@ function CoverModal({ trip, onClose, onSaved }) {
     setSaving(p.id);
     setWebError('');
     try {
-      await api.post(`/api/travel/trips/${trip.id}/cover/web`, { id: p.id });
+      await api.post(`${tripApi(trip)}/trips/${trip.id}/cover/web`, { id: p.id });
       onSaved('Titelbild gesetzt');
     } catch (e) { setWebError(e.message); setSaving(null); }
   };
 
   useEffect(() => {
-    api.get(`/api/travel/trips/${trip.id}/photos`).then((r) => setOwn((r.items || []).filter((x) => x.type === 'IMAGE').slice(0, 24))).catch(() => {});
+    if (!trip.owner) api.get(`/api/travel/trips/${trip.id}/photos`).then((r) => setOwn((r.items || []).filter((x) => x.type === 'IMAGE').slice(0, 24))).catch(() => {});
     const dest = (trip.destination || '').trim();
     if (!dest) return;
     // "Dublin" alone finds the lions of Dublin zoo; "Dublin Ireland" finds Dublin. The country comes from the place search, in English.
@@ -673,7 +675,7 @@ function CoverModal({ trip, onClose, onSaved }) {
   }, []);
 
   const pick = async (asset) => {
-    try { await api.put(`/api/travel/trips/${trip.id}/cover`, { asset }); } catch (err) { toast(err.message, true); return; }
+    try { await api.put(`${tripApi(trip)}/trips/${trip.id}/cover`, { asset }); } catch (err) { toast(err.message, true); return; }
     onSaved(asset ? 'Titelbild gesetzt' : 'Titelbild entfernt');
   };
 
@@ -742,17 +744,23 @@ function CoverModal({ trip, onClose, onSaved }) {
   );
 }
 
+function SharedMark({ trip }) {
+  if (!trip.owner && !trip.shared) return null;
+  return <span className="tr-shared"><Users size={13} /> {trip.owner ? `von ${trip.owner.name}` : `geteilt mit ${counted(trip.shared, 'Person', 'Personen')}`}</span>;
+}
+
 function TripTile({ trip }) {
   const nights = diffDays(trip.start_date, trip.end_date);
   const s = tripStatus(trip);
   return (
-    <Link to={`/travel/${trip.id}`} className="tr-tile">
+    <Link to={tripPage(trip)} className="tr-tile">
       <Cover trip={trip} className="tr-tile-cover">
         {s.kind !== 'past' && <span className={`tr-pill ${s.kind}`}>{s.kind === 'running' ? `Tag ${s.day}/${s.total}` : s.days === 0 ? 'heute' : s.days === 1 ? 'morgen' : `in ${s.days} Tagen`}</span>}
       </Cover>
       <div className="tr-tile-body">
         <strong>{trip.title}</strong>
         <span>{[trip.destination, rangeLabel(trip.start_date, trip.end_date)].filter(Boolean).join(' · ')}</span>
+        <SharedMark trip={trip} />
         <span className="tr-tile-facts">
           {counted(nights + 1, 'Tag', 'Tage')} · {counted(trip.item_count, 'Ort', 'Orte')}{trip.cost ? ` · ${money(trip.cost)}` : ''}
         </span>
@@ -764,7 +772,7 @@ function TripTile({ trip }) {
 function NextTrip({ trip }) {
   const packPct = trip.pack_total ? trip.pack_done / trip.pack_total : 0;
   return (
-    <Link to={`/travel/${trip.id}`} className="tr-next">
+    <Link to={tripPage(trip)} className="tr-next">
       <Cover trip={trip} className="tr-next-cover">
         <div className="tr-next-text">
           <span className="tr-next-label">{tripStatus(trip).kind === 'running' ? 'Gerade unterwegs' : 'Nächste Reise'}</span>
@@ -839,13 +847,13 @@ function TripList() {
           {later.length > 0 && (
             <>
               <h2 className="tr-section">Geplant</h2>
-              <div className="tr-tiles">{later.map((x) => <TripTile key={x.id} trip={x} />)}</div>
+              <div className="tr-tiles">{later.map((x) => <TripTile key={tripPage(x)} trip={x} />)}</div>
             </>
           )}
           {past.length > 0 && (
             <>
               <h2 className="tr-section">Vergangen <span>{past.length} {past.length === 1 ? 'Reise' : 'Reisen'} · {totalDays} Tage unterwegs</span></h2>
-              <div className="tr-tiles">{past.map((x) => <TripTile key={x.id} trip={x} />)}</div>
+              <div className="tr-tiles">{past.map((x) => <TripTile key={tripPage(x)} trip={x} />)}</div>
             </>
           )}
         </>
@@ -921,7 +929,7 @@ function DayStrip({ days, sel, setSel, groups, today, drag, onDropDay }) {
   );
 }
 
-function TimelineRow({ item, num, color, first, last, selected, dragging, overPos, sorting, canUp, canDown, onOpen, onToggle, onMove, dragProps }) {
+function TimelineRow({ trip, item, num, color, first, last, selected, dragging, overPos, sorting, canUp, canDown, onOpen, onToggle, onMove, dragProps }) {
   const [label, Icon] = ITEM_KINDS[item.kind] || ITEM_KINDS.other;
   return (
     <div id={`tr-item-${item.id}`} className={`tl-row ${first ? 'first' : ''} ${last ? 'last' : ''} ${selected ? 'on' : ''} ${item.done ? 'done' : ''} ${dragging ? 'dragging' : ''} ${overPos ? `over-${overPos}` : ''}`}
@@ -942,7 +950,7 @@ function TimelineRow({ item, num, color, first, last, selected, dragging, overPo
         ) : (
           <>
             {item.files?.length === 1 && (
-              <a className="tl-file" href={fileUrl(item.files[0].file)} target="_blank" rel="noreferrer" title={item.files[0].file.split('/').pop()} aria-label="Datei öffnen"
+              <a className="tl-file" href={tripFile(trip, 'item', item.files[0])} target="_blank" rel="noreferrer" title={item.files[0].file.split('/').pop()} aria-label="Datei öffnen"
                 onClick={(e) => e.stopPropagation()} draggable={false}><Paperclip size={14} /></a>
             )}
             {item.files?.length > 1 && (
@@ -991,7 +999,7 @@ function useNearby(trip) {
     setSel(null);
     gen.current += 1;
     setData({});
-    const q = `s=${view.s}&w=${view.w}&n=${view.n}&e=${view.e}&trip=${trip.id}`;
+    const q = `s=${view.s}&w=${view.w}&n=${view.n}&e=${view.e}${trip.owner ? '' : `&trip=${trip.id}`}`;
     const g = gen.current;
     for (const c of cats) {
       setData((d) => ({ ...d, [c]: { busy: true, items: [] } }));
@@ -1011,7 +1019,7 @@ function useNearby(trip) {
       const b = box || view;
       const g = gen.current;
       setData((d) => ({ ...d, [c]: { busy: true, items: [] } }));
-      api.get(`/api/travel/nearby?cat=${c}&s=${b.s}&w=${b.w}&n=${b.n}&e=${b.e}&trip=${trip.id}`)
+      api.get(`/api/travel/nearby?cat=${c}&s=${b.s}&w=${b.w}&n=${b.n}&e=${b.e}${trip.owner ? '' : `&trip=${trip.id}`}`)
         .then((r) => { if (g === gen.current) setData((d) => ({ ...d, [c]: { items: r.items } })); })
         .catch((e) => { if (g === gen.current) setData((d) => ({ ...d, [c]: { items: [], error: e.message } })); });
     }
@@ -1168,7 +1176,7 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
       return { ...it, sort };
     });
     setTrip((t) => ({ ...t, items: next }));
-    api.post(`/api/travel/trips/${trip.id}/items/order`, { items: next.map(({ id, day }) => ({ id, day })) })
+    api.post(`${tripApi(trip)}/trips/${trip.id}/items/order`, { items: next.map(({ id, day }) => ({ id, day })) })
       .catch((e) => { toast(e.message, true); reload(); });
   };
   const insertAt = (rest, day, atStart) => {
@@ -1222,7 +1230,7 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
   };
   const toggle = async (it) => {
     setTrip((t) => ({ ...t, items: t.items.map((x) => (x.id === it.id ? { ...x, done: it.done ? 0 : 1 } : x)) }));
-    try { await api.put(`/api/travel/items/${it.id}`, { done: !it.done }); } catch (e) { toast(e.message, true); reload(); }
+    try { await api.put(`${tripApi(trip)}/items/${it.id}`, { done: !it.done }); } catch (e) { toast(e.message, true); reload(); }
   };
   const selectFromMap = useCallback((id) => {
     setSelected(id);
@@ -1256,7 +1264,7 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
   const addSuggestion = (x, info) => openItem({ ...fromSuggestion(x, info), day: dayTarget?.day || '' });
   const keepSuggestion = once(async (x, info) => {
     try {
-      await api.post(`/api/travel/trips/${trip.id}/items`, { ...fromSuggestion(x, info), day: null });
+      await api.post(`${tripApi(trip)}/trips/${trip.id}/items`, { ...fromSuggestion(x, info), day: null });
       toast(`„${x.name}“ bei den Ideen gemerkt`);
       reload();
     } catch (e) { toast(e.message, true); }
@@ -1324,7 +1332,7 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
         rows.push(<div key={`g${it.id}`} className="tl-gap" style={{ '--c': color }}><span /><span className="tl-node" /><span>{distLabel(km(prev, it))}</span></div>);
       }
       rows.push(
-        <TimelineRow key={it.id} item={it} num={day ? i + 1 : '?'} color={color} first={i === 0} last={i === list.length - 1}
+        <TimelineRow trip={trip} key={it.id} item={it} num={day ? i + 1 : '?'} color={color} first={i === 0} last={i === list.length - 1}
           selected={selected === it.id} dragging={drag === it.id} sorting={sorting}
           canUp={!(di === 0 && i === 0)} canDown={!(day === null && i === list.length - 1)}
           overPos={over?.id === it.id && drag !== it.id ? (over.after ? 'after' : 'before') : null}
@@ -1597,7 +1605,7 @@ function AirFlightCard({ f, webUrl, onImport }) {
   );
 }
 
-function FootChips({ b, air, onAir }) {
+function FootChips({ b, trip, air, onAir }) {
   const airChip = b.kind === 'flight' && air?.configured && b.id;
   if (!(airChip || b.booking_ref || b.file || b.url || (b.kind === 'stay' && (b.address || b.lat != null)))) return null;
   return (
@@ -1608,8 +1616,8 @@ function FootChips({ b, air, onAir }) {
       {b.booking_ref && <button className="tr-chip" onClick={() => copyText(b.booking_ref)} title="Buchungsnummer kopieren"><Copy size={13} /> <span className="mono">{b.booking_ref}</span></button>}
       {b.file && (
         <span className="tr-chip">
-          <Paperclip size={13} /> <a href={fileUrl(b.file)} target="_blank" rel="noreferrer">{b.file.split('/').pop()}</a>
-          <a href={fileUrl(b.file, true)} download title="Herunterladen"><Download size={13} /></a>
+          <Paperclip size={13} /> <a href={tripFile(trip, 'booking', b)} target="_blank" rel="noreferrer">{b.file.split('/').pop()}</a>
+          <a href={tripFile(trip, 'booking', b, true)} download title="Herunterladen"><Download size={13} /></a>
         </span>
       )}
       {b.url && <a className="tr-chip" href={b.url} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Link</a>}
@@ -1623,7 +1631,7 @@ function PriceTag({ b }) {
   return <span className={`bp-price ${b.paid ? 'paid' : ''}`}>{money(b.cost)}<small>{b.paid ? 'bezahlt' : 'offen'}</small></span>;
 }
 
-function TransportCard({ b, onOpen, air, onAir }) {
+function TransportCard({ b, trip, onOpen, air, onAir }) {
   const [label, Icon] = BOOKING_KINDS[b.kind] || BOOKING_KINDS.other;
   const car = b.kind === 'car';
   return (
@@ -1647,12 +1655,12 @@ function TransportCard({ b, onOpen, air, onAir }) {
         </div>
       </div>
       {b.notes && <div className="bp-note">{b.notes}</div>}
-      <FootChips b={b} air={air} onAir={onAir} />
+      <FootChips b={b} trip={trip} air={air} onAir={onAir} />
     </div>
   );
 }
 
-function StayCard({ b, onOpen }) {
+function StayCard({ b, trip, onOpen }) {
   const nights = b.start_date && b.end_date ? diffDays(b.start_date, b.end_date) : null;
   return (
     <div className="bp stay" role="button" {...opens(onOpen)}>
@@ -1679,7 +1687,7 @@ function StayCard({ b, onOpen }) {
         </div>
       </div>
       {b.notes && <div className="bp-note">{b.notes}</div>}
-      <FootChips b={b} />
+      <FootChips b={b} trip={trip} />
     </div>
   );
 }
@@ -1688,18 +1696,18 @@ function offlinePayload(trip) {
   const names = new Map();
   const files = [];
   const taken = new Set();
-  const add = (rel, prefix) => {
-    let name = rel.split('/').pop();
+  const add = (kind, entry, prefix) => {
+    let name = entry.file.split('/').pop();
     if (taken.has(name)) name = `${prefix}-${name}`;
     taken.add(name);
-    files.push({ url: `${window.location.origin}/api/files/download?path=${encodeURIComponent(rel)}`, name });
+    files.push({ url: `${window.location.origin}${tripFile(trip, kind, entry, true)}`, name });
     return name;
   };
-  for (const b of trip.bookings) if (b.file) names.set(b.id, add(b.file, b.id));
+  for (const b of trip.bookings) if (b.file) names.set(b.id, add('booking', b, b.id));
   const days = dayList(trip).map((d) => ({
     date: d,
     items: trip.items.filter((i) => i.day === d).sort((a, b) => a.sort - b.sort || a.id - b.id)
-      .map((i) => ({ time: i.time, title: i.title, address: i.address, notes: i.notes, files: (i.files || []).map((f) => add(f.file, `i${f.id}`)) })),
+      .map((i) => ({ time: i.time, title: i.title, address: i.address, notes: i.notes, files: (i.files || []).map((f) => add('item', f, `i${f.id}`)) })),
   })).filter((d) => d.items.length);
   return {
     trip: {
@@ -1792,13 +1800,13 @@ function BookingsView({ trip, openBooking, air, onAir, onImport }) {
         <section>
           <h2 className="tr-section">Unterwegs</h2>
           {moves.map((m) => (m.b
-            ? <TransportCard key={m.key} b={m.b} onOpen={() => openBooking(m.b)} air={air} onAir={onAir} />
+            ? <TransportCard key={m.key} trip={trip} b={m.b} onOpen={() => openBooking(m.b)} air={air} onAir={onAir} />
             : <AirFlightCard key={m.key} f={m.f} webUrl={air.webUrl} onImport={() => onImport(m.f)} />))}
           <button className="tl-add boxed" onClick={() => openBooking({ kind: 'flight' })}><Plus size={15} /> Flug, Zug, Bus oder Mietwagen</button>
         </section>
         <section>
           <h2 className="tr-section">Unterkünfte</h2>
-          {stays.map((b) => <StayCard key={b.id} b={b} onOpen={() => openBooking(b)} />)}
+          {stays.map((b) => <StayCard key={b.id} trip={trip} b={b} onOpen={() => openBooking(b)} />)}
           <button className="tl-add boxed" onClick={() => openBooking({ kind: 'stay' })}><Plus size={15} /> Unterkunft</button>
         </section>
       </div>
@@ -1807,9 +1815,9 @@ function BookingsView({ trip, openBooking, air, onAir, onImport }) {
 }
 
 // Never saves half-typed: a booking in Finanzen follows the price.
-function PackPrice({ item, onSaved }) {
+function PackPrice({ item, trip, onSaved }) {
   const [v, setV] = useState(amountInput(item.price));
-  const { change, forget, flush } = useAutosave(`/api/travel/packing/${item.id}`, { name: `„${item.title}“`, delay: null, onSaved });
+  const { change, forget, flush } = useAutosave(`${tripApi(trip)}/packing/${item.id}`, { name: `„${item.title}“`, delay: null, onSaved });
   const invalid = Number.isNaN(parseAmount(v));
   const type = (text) => {
     setV(text);
@@ -1847,7 +1855,7 @@ function CountryTips({ trip, list, onAdded }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setTips(undefined);
-    api.get(`/api/travel/trips/${trip.id}/tips`).then(setTips).catch((e) => setTips({ country: null, error: e.message }));
+    api.get(`${tripApi(trip)}/trips/${trip.id}/tips`).then(setTips).catch((e) => setTips({ country: null, error: e.message }));
   }, [trip.id, trip.destination, trip.lat, trip.lng, trip.start_date, trip.end_date]);
   const toggle = () => setOpen((v) => { try { localStorage.setItem(tipOpenKey(trip.id), v ? '0' : '1'); } catch {} return !v; });
 
@@ -1866,11 +1874,11 @@ function CountryTips({ trip, list, onAdded }) {
       for (const x of items) {
         let target = null;
         try { target = x.replace && list.find((p) => new RegExp(x.replace, 'i').test(p.title.trim())); } catch {}
-        if (target) renames.push(api.put(`/api/travel/packing/${target.id}`, { title: x.title }));
+        if (target) renames.push(api.put(`${tripApi(trip)}/packing/${target.id}`, { title: x.title }));
         else fresh.push({ title: x.title, category: x.category });
       }
       await Promise.all(renames);
-      const r = fresh.length ? await api.post(`/api/travel/trips/${trip.id}/packing/import`, { items: fresh }) : { added: 0 };
+      const r = fresh.length ? await api.post(`${tripApi(trip)}/trips/${trip.id}/packing/import`, { items: fresh }) : { added: 0 };
       const n = r.added + renames.length;
       toast(items.length === 1 ? (renames.length ? `Umbenannt in „${items[0].title}“` : `„${items[0].title}“ hinzugefügt`) : `${counted(n, 'Sache', 'Sachen')} übernommen`);
       onAdded();
@@ -1950,11 +1958,11 @@ function PackingView({ trip, setTrip, reload }) {
   const show = (p) => setTrip((t) => ({ ...t, packing: t.packing.map((x) => (x.id === p.id ? { ...x, ...p } : x)) }));
   const update = (p, patch) => {
     show({ id: p.id, ...patch });
-    api.put(`/api/travel/packing/${p.id}`, patch).catch((e) => { toast(e.message, true); reload(); });
+    api.put(`${tripApi(trip)}/packing/${p.id}`, patch).catch((e) => { toast(e.message, true); reload(); });
   };
 
   useEffect(() => {
-    api.get('/api/travel/trips').then((all) => setOthers(all.filter((t) => t.id !== trip.id && t.pack_total > 0))).catch(() => {});
+    api.get('/api/travel/trips').then((all) => setOthers(trip.owner ? [] : all.filter((t) => !t.owner && t.id !== trip.id && t.pack_total > 0))).catch(() => {});
   }, [trip.id]);
 
   const add = async (e) => {
@@ -1964,14 +1972,14 @@ function PackingView({ trip, setTrip, reload }) {
     setTitle(''); // at once: a second Enter finds nothing to add again
     input.current?.focus();
     try {
-      const row = await api.post(`/api/travel/trips/${trip.id}/packing`, { title: name, category: category || null });
+      const row = await api.post(`${tripApi(trip)}/trips/${trip.id}/packing`, { title: name, category: category || null });
       setTrip((t) => ({ ...t, packing: [...t.packing, row] }));
     } catch (err) { setTitle((now) => now || name); toast(err.message, true); }
   };
   const toggle = (p) => {
     const patch = { checked: p.checked ? 0 : 1, ...(!p.checked && p.buy === 1 ? { buy: 2 } : {}) };
     setTrip((t) => ({ ...t, packing: t.packing.map((x) => (x.id === p.id ? { ...x, ...patch } : x)) }));
-    api.put(`/api/travel/packing/${p.id}`, { checked: !p.checked }).catch((e) => { toast(e.message, true); reload(); });
+    api.put(`${tripApi(trip)}/packing/${p.id}`, { checked: !p.checked }).catch((e) => { toast(e.message, true); reload(); });
   };
   const [asking, setAsking] = useState(null);
   const askingFor = asking === 'all' ? bookedRows(trip, 'packing') : asking ? bookedRows(trip, 'packing', asking.id) : [];
@@ -1979,12 +1987,12 @@ function PackingView({ trip, setTrip, reload }) {
     if (query == null && bookedRows(trip, 'packing', p.id).length) { setAsking(p); return; }
     setAsking(null);
     setTrip((t) => ({ ...t, packing: t.packing.filter((x) => x.id !== p.id) }));
-    api.del(`/api/travel/packing/${p.id}${query || ''}`).catch((e) => { toast(e.message, true); reload(); });
+    api.del(`${tripApi(trip)}/packing/${p.id}${query || ''}`).catch((e) => { toast(e.message, true); reload(); });
   };
   const importFrom = once(async (from) => {
     if (!from) return;
     try {
-      const r = await api.post(`/api/travel/trips/${trip.id}/packing/import`, { from });
+      const r = await api.post(`${tripApi(trip)}/trips/${trip.id}/packing/import`, { from });
       toast(r.added ? `${counted(r.added, 'Eintrag', 'Einträge')} hinzugefügt` : 'Alles schon auf der Liste');
       reload();
     } catch (e) { toast(e.message, true); }
@@ -1996,7 +2004,7 @@ function PackingView({ trip, setTrip, reload }) {
     }
     setAsking(null);
     try {
-      await api.post(`/api/travel/trips/${trip.id}/packing/reset${query || ''}`, { clear });
+      await api.post(`${tripApi(trip)}/trips/${trip.id}/packing/reset${query || ''}`, { clear });
       reload();
     } catch (e) { toast(e.message, true); }
   };
@@ -2078,7 +2086,7 @@ function PackingView({ trip, setTrip, reload }) {
                           <button key={k} type="button" role="radio" aria-checked={(p.buy || 0) === k} className={(p.buy || 0) === k ? 'on' : ''} onClick={() => update(p, { buy: k })}>{label}</button>
                         ))}
                       </div>
-                      {p.buy > 0 && <PackPrice key={p.id} item={p} onSaved={show} />}
+                      {p.buy > 0 && <PackPrice key={p.id} trip={trip} item={p} onSaved={show} />}
                     </div>
                   )}
                 </div>
@@ -2127,7 +2135,7 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
 
   useEffect(() => {
     if (trip.currency || expense.id) return;
-    api.get(`/api/travel/trips/${trip.id}/tips`).then((t) => {
+    api.get(`${tripApi(trip)}/trips/${trip.id}/tips`).then((t) => {
       const c = t?.country?.currency;
       if (!c) return;
       setLocalCur(c);
@@ -2159,15 +2167,15 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
     setError('');
     try {
       const body = { ...v, currency: cur, amount: v.amount, rate: cur === 'EUR' ? 1 : rate };
-      if (v.id) await api.put(`/api/travel/expenses/${v.id}`, body);
-      else await api.post(`/api/travel/trips/${trip.id}/expenses`, body);
+      if (v.id) await api.put(`${tripApi(trip)}/expenses/${v.id}`, body);
+      else await api.post(`${tripApi(trip)}/trips/${trip.id}/expenses`, body);
       try { localStorage.setItem(`tr-exp-cur-${trip.id}`, cur); } catch {}
       onSaved(v.id ? 'Gespeichert' : `${eur != null ? money(eur) : 'Ausgabe'} erfasst`);
     } catch (err) { setError(err.message); setSaving(false); }
   };
   const remove = async () => {
-    if (!window.confirm(`„${v.title}“ löschen?${v.fin_tx_id ? ' Die Buchung in Finanzen wird ebenfalls gelöscht.' : ''}`)) return;
-    try { await api.del(`/api/travel/expenses/${v.id}`); } catch (err) { setError(err.message); return; }
+    if (!window.confirm(`„${v.title}“ löschen?${v.fin_tx_id && !trip.owner ? ' Die Buchung in Finanzen wird ebenfalls gelöscht.' : ''}`)) return;
+    try { await api.del(`${tripApi(trip)}/expenses/${v.id}`); } catch (err) { setError(err.message); return; }
     onSaved('Gelöscht');
   };
   const curOptions = [...new Set(['EUR', localCur, ...COMMON_CURRENCIES].filter(Boolean))];
@@ -2207,7 +2215,7 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
         </div>
         <button type="submit" hidden />
       </form>
-      {v.fin_tx_id && <div className="hint" style={{ marginTop: 10 }}>In Finanzen gebucht – Änderungen werden dort übernommen.</div>}
+      {v.fin_tx_id && !trip.owner && <div className="hint" style={{ marginTop: 10 }}>In Finanzen gebucht – Änderungen werden dort übernommen.</div>}
       {error && <div className="error-box" style={{ marginTop: 14 }}>{error}</div>}
     </Modal>
   );
@@ -2345,7 +2353,7 @@ function CostsView({ trip, onEdit, reload, openExpense }) {
             ))}
           </div>
 
-          {moduleOn('finance') && <div className="tr-fin-bar">
+          {moduleOn('finance') && !trip.owner && <div className="tr-fin-bar">
             <Bank size={17} />
             <span><strong>Finanzen</strong><small>{inFinance ? `${money(inFinance)} schon gebucht` : 'Noch nichts gebucht'}{openCount ? ` · ${openCount} Posten offen` : ''}</small></span>
             <span className="spacer" />
@@ -2357,7 +2365,7 @@ function CostsView({ trip, onEdit, reload, openExpense }) {
               <div key={r.key} className={`tr-cost-row ${r.expense ? 'click' : ''}`} {...(r.expense && { role: 'button', ...opens(() => openExpense(r.expense)) })}>
                 <span className="tr-cost-icon"><r.Icon size={15} /></span>
                 <span className="tr-cost-text"><strong>{r.title}</strong><small>{[r.foreign, r.group, r.date && shortDate(r.date)].filter(Boolean).join(' · ')}</small></span>
-                {r.fin ? (
+                {r.fin && !trip.owner ? (
                   <button className="tr-tag ok" onClick={(e) => { e.stopPropagation(); unlink(r); }} title="Wieder aus Finanzen entfernen"><Check size={12} /> Finanzen <Undo2 size={12} /></button>
                 ) : r.booking ? <span className={`tr-tag ${r.paid ? 'ok' : 'warn'}`}>{r.paid ? 'bezahlt' : 'offen'}</span> : null}
                 <strong className="fin-amount">{money(r.cost)}</strong>
@@ -2434,7 +2442,7 @@ function PhotosView({ trip, reload }) {
     byDay.get(d).push({ p, i });
   });
   const setCover = async (p) => {
-    try { await api.put(`/api/travel/trips/${trip.id}/cover`, { asset: p.id }); } catch (err) { toast(err.message, true); return; }
+    try { await api.put(`${tripApi(trip)}/trips/${trip.id}/cover`, { asset: p.id }); } catch (err) { toast(err.message, true); return; }
     toast('Titelbild gesetzt');
     setPicking(false);
     reload();
@@ -2586,10 +2594,11 @@ function ReviewView({ trip }) {
 
 const TABS = [['plan', 'Plan', CalendarDays], ['bookings', 'Buchungen', Ticket], ['packing', 'Packliste', Luggage], ['costs', 'Kosten', Wallet], ['photos', 'Fotos', Images], ['review', 'Rückblick', Sparkles]];
 
-function TripDetail({ id, tab }) {
+function TripDetail({ id, of, tab }) {
   const navigate = useNavigate();
-  const { data: trip, error, reload: loadTrip, setData: setTrip } = useLoad(id, (signal) => api.get(`/api/travel/trips/${id}`, signal));
-  const { data: air, reload: loadAir } = useLoad(id, (signal) => api.get(`/api/travel/trips/${id}/flights`, signal).catch(() => null));
+  const address = `${tripApi({ owner: of && { id: of } })}/trips/${id}`;
+  const { data: trip, error, reload: loadTrip, setData: setTrip } = useLoad(id, (signal) => api.get(address, signal));
+  const { data: air, reload: loadAir } = useLoad(id, (signal) => (of ? null : api.get(`/api/travel/trips/${id}/flights`, signal).catch(() => null)));
   const reload = useCallback(() => { loadTrip(); loadAir(); }, [loadTrip, loadAir]);
   const [modal, setModal] = useState(null);
   const [, once] = useBusy();
@@ -2603,9 +2612,19 @@ function TripDetail({ id, tab }) {
     setParams(params, { replace: true });
   }, [trip?.id]);
 
+  // others may be changing the same trip right now
+  const together = Boolean(trip && (trip.owner || trip.shared) && !modal);
+  useEffect(() => {
+    if (!together) return undefined;
+    const timer = setInterval(() => document.visibilityState === 'visible' && api.get(address).then(setTrip).catch(() => {}), 30000);
+    return () => clearInterval(timer);
+  }, [together, address]);
+
   if (!trip) return <PageSkeleton error={error} onRetry={reload}><Link className="btn sm" to="/travel">Zu den Reisen</Link></PageSkeleton>;
 
-  const current = TABS.some(([k]) => k === tab) ? tab : 'plan';
+  const tabs = trip.owner ? TABS.filter(([k]) => k !== 'photos' && k !== 'review') : TABS;
+  const mayEdit = mayEditEntry(trip);
+  const current = tabs.some(([k]) => k === tab) ? tab : 'plan';
   const close = () => setModal(null);
   const saved = (msg = 'Gespeichert') => { setModal(null); reload(); toast(msg); };
   const openItem = (item) => setModal({ type: 'item', value: item || {} });
@@ -2621,7 +2640,7 @@ function TripDetail({ id, tab }) {
   });
   const nights = diffDays(trip.start_date, trip.end_date);
   const packDone = trip.packing.filter((p) => p.checked).length;
-  const primary = { plan: ['Ort / Aktivität', () => openItem()], bookings: ['Buchung', () => openBooking()], costs: ['Ausgabe', () => openExpense()] }[current];
+  const primary = mayEdit && { plan: ['Ort / Aktivität', () => openItem()], bookings: ['Buchung', () => openBooking()], costs: ['Ausgabe', () => openExpense()] }[current];
   const counts = {
     bookings: trip.bookings.length || null,
     packing: trip.packing.length ? `${packDone}/${trip.packing.length}` : null,
@@ -2629,27 +2648,29 @@ function TripDetail({ id, tab }) {
   };
 
   return (
-    <div className="tr-page">
+    <div className={`tr-page ${mayEdit ? '' : 'readonly'}`}>
       <Cover trip={trip} className="tr-hero">
         <div className="tr-hero-top">
           <Link to="/travel" className="tr-round" aria-label="Zurück zu den Reisen"><ArrowLeft size={18} /></Link>
           <span className="spacer" />
-          <button className="tr-round" onClick={() => setModal({ type: 'cover' })} title="Titelbild"><ImageIcon size={17} /></button>
+          {(trip.owner || canEdit('travel')) && <button className={`tr-round ${trip.shared ? 'on' : ''}`} onClick={() => setModal({ type: 'share' })} title={trip.owner ? `Geteilt von ${trip.owner.name}` : 'Teilen'} aria-label={trip.owner ? `Geteilt von ${trip.owner.name}` : 'Teilen'}><Users size={17} /></button>}
+          {mayEdit && <button className="tr-round edit-only" onClick={() => setModal({ type: 'cover' })} title="Titelbild"><ImageIcon size={17} /></button>}
           <button className="tr-round" onClick={() => setModal({ type: 'trip' })} title="Reise bearbeiten"><Pencil size={16} /></button>
         </div>
         <div className="tr-hero-bottom">
           <div className="tr-hero-text">
             <h1>{trip.title}</h1>
             <span>{[trip.destination, `${rangeLabel(trip.start_date, trip.end_date)} · ${counted(nights + 1, 'Tag', 'Tage')}`].filter(Boolean).join(' · ')}</span>
+            <SharedMark trip={trip} />
           </div>
           <Countdown trip={trip} />
         </div>
       </Cover>
 
       <TabRow className="tr-tabs" role="tablist" open={current}>
-        {TABS.map(([k, label, Icon]) => (
+        {tabs.map(([k, label, Icon]) => (
           <button key={k} role="tab" aria-selected={current === k} className={current === k ? 'on' : ''}
-            onClick={() => navigate(k === 'plan' ? `/travel/${trip.id}` : `/travel/${trip.id}/${k}`, { replace: true })}>
+            onClick={() => navigate(tripPage(trip, k === 'plan' ? '' : k), { replace: true })}>
             <Icon size={16} /> <span>{label}</span>{counts[k] && <small>{counts[k]}</small>}
           </button>
         ))}
@@ -2666,6 +2687,11 @@ function TripDetail({ id, tab }) {
 
       {primary && !modal && <button className="fin-fab" onClick={primary[1]} aria-label={`${primary[0]} hinzufügen`}><Plus size={24} /></button>}
       {modal?.type === 'trip' && <TripModal trip={trip} onClose={close} onSaved={() => saved()} />}
+      {modal?.type === 'share' && (
+        <ShareDialog onClose={close} onSaved={(shared) => setTrip((t) => ({ ...t, shared }))} onLeft={() => { toast('Die Reise wird dir nicht mehr angezeigt'); navigate('/travel', { replace: true }); }}
+          what={{ base: '/api/travel/trips', leave: '/api/travel/shared', id: trip.id, title: trip.title, owner: trip.owner, edit: trip.edit, noun: 'Reise', guest: 'Fotos und Rückblick sieht nur, wem die Reise gehört.',
+            note: 'Die anderen sehen Plan, Buchungen mit angehängten Dateien, Packliste und Kosten. Fotos, Rückblick und deine Finanzen bleiben bei dir. Löschen kannst die Reise nur du.' }} />
+      )}
       {modal?.type === 'cover' && <CoverModal trip={trip} onClose={close} onSaved={saved} />}
       {modal?.type === 'item' && <ItemModal trip={trip} item={modal.value} onClose={close} onSaved={saved} />}
       {modal?.type === 'booking' && <BookingModal trip={trip} booking={modal.value} onClose={close} onSaved={saved} />}
@@ -2677,7 +2703,9 @@ function TripDetail({ id, tab }) {
 
 export default function Travel() {
   const { id, tab } = useParams();
+  const [params] = useSearchParams();
+  const of = Number(params.get('of')) || null;
   if (id === 'today') return <TodayPage />;
   // key: another trip starts empty, late answers for the one before are dropped with it
-  return id ? <TripDetail key={id} id={id} tab={tab} /> : <TripList />;
+  return id ? <TripDetail key={`${of}-${id}`} id={id} of={of} tab={tab} /> : <TripList />;
 }

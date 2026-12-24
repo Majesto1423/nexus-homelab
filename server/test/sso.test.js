@@ -104,7 +104,7 @@ test('an unknown person gets in only after connecting the account', async () => 
   assert.equal((await signIn()).to, '/?sso=unknown');
   const lea = server.client();
   await lea.login('lea', PASSWORD);
-  assert.equal((await signIn({ from: lea })).to, '/settings/sicherheit?sso=linked');
+  assert.equal((await signIn({ from: lea })).to, '/settings/security?sso=linked');
   const r = await signIn({ next: '/docs/3?x=1' });
   assert.equal(r.to, '/docs/3?x=1');
   const { user } = (await r.client.get('/api/auth/status')).data;
@@ -112,8 +112,8 @@ test('an unknown person gets in only after connecting the account', async () => 
   for (const evil of ['//evil.test', '/\\evil.test', 'https://evil.test', '/api/auth/logout']) assert.equal((await signIn({ next: evil })).to, '/', evil);
   person = { ...person, sub: 'fremd' };
   const admins = await signIn({ from: admin });
-  assert.equal(admins.to, '/settings/sicherheit?sso=linked');
-  assert.equal((await signIn({ from: lea })).to, '/settings/sicherheit?sso=taken');
+  assert.equal(admins.to, '/settings/security?sso=linked');
+  assert.equal((await signIn({ from: lea })).to, '/settings/security?sso=taken');
 });
 
 test('groups follow the company account, those given by hand stay', async () => {

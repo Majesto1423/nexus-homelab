@@ -368,7 +368,7 @@ const receive = (get) => only('restore', async () => {
     // a missing or wrong password can be typed again without uploading the file once more
     if (e.code !== 'password' && !(fs.existsSync(inbox) && kindSafe(inbox) === 'encrypted')) clearStage();
     else fs.rmSync(sandbox, { recursive: true, force: true });
-    throw new HttpError(e.status || 500, e.status ? e.message : niceError(e));
+    throw Object.assign(new HttpError(e.status || 500, e.status ? e.message : niceError(e)), e.code === 'password' && { code: 'password' });
   }
 });
 const kindSafe = (file) => { try { return kindOf(file); } catch { return null; } };

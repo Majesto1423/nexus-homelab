@@ -10,13 +10,14 @@ const AGAIN_AFTER = 5000;
 const NO_ANSWER = 3000;
 
 let owner = null;
-let state = { ticks: {}, waiting: false }; // article → { on } that Nexus has not confirmed; waiting: it does not answer
+let state = { ticks: {}, waiting: false }; // article (5, or 2-5 on a list of account 2) → { on } that Nexus has not confirmed; waiting: it does not answer
 let sending = null;
 let again = 0;
 const listeners = new Set();
 const answers = new Set();
 
 const set = (next) => { state = { ...state, ...next }; listeners.forEach((fn) => fn(state)); };
+const address = (id) => { const [item, from] = String(id).split('-').reverse(); return `/api/${from ? `of/${from}/` : ''}food/items/${item}`; };
 const key = () => `fd-ticks-${owner}`;
 const stored = () => { try { return JSON.parse(localStorage.getItem(key())) || {}; } catch { return {}; } };
 
@@ -35,7 +36,7 @@ async function send() {
   for (let id; (id = Object.keys(state.ticks)[0]) !== undefined;) {
     const tick = state.ticks[id];
     const slow = setTimeout(() => owner === mine && set({ waiting: true }), NO_ANSWER);
-    const { items, error } = await api.put(`/api/food/items/${id}`, { checked: tick.on }).catch((e) => ({ error: e }));
+    const { items, error } = await api.put(address(id), { checked: tick.on }).catch((e) => ({ error: e }));
     clearTimeout(slow);
     if (owner !== mine) return send();
     if (error && !isRefused(error)) {
@@ -45,7 +46,7 @@ async function send() {
     }
     set({ waiting: false });
     if (state.ticks[id] === tick) keep(id);
-    if (!error) answers.forEach((fn) => fn(items, !Object.keys(state.ticks).length));
+    if (!error) answers.forEach((fn) => fn(items, !Object.keys(state.ticks).length, id));
     else if (error.status !== 404) toast(`Der Haken wurde nicht gespeichert: ${error.message}`, true);
   }
   return undefined;

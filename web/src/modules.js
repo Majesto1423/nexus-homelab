@@ -33,6 +33,13 @@ export const EXTRA_AREAS = [
   { id: 'homeassistant', shared: true, section: 'Homelab', label: 'Home Assistant', icon: House, text: 'Werte und Schalter auf dem Dashboard' },
   { id: 'letters', section: 'Ablage', label: 'Briefe', icon: Mail, text: 'Gescannte Briefe unter Dokumente' },
 ];
+const inSections = (...names) => MODULES.filter((m) => names.includes(m.section)).map((m) => m.id);
+export const PRESETS = [
+  { id: 'all', label: 'Alles', ids: MODULES.map((m) => m.id) },
+  { id: 'homelab', label: 'Nur Homelab', ids: inSections('Homelab', 'Ablage') },
+  { id: 'daily', label: 'Nur Alltag', ids: inSections('Übersicht', 'Alltag', 'Ablage') },
+  { id: 'company', label: 'Unternehmen', ids: inSections('Übersicht', 'Homelab', 'Ablage') },
+];
 export const MODULE = Object.fromEntries(MODULES.map((m) => [m.id, m]));
 
 // kept on the device, so switched-off tabs don't flash up while the page loads

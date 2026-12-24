@@ -11,7 +11,7 @@ export function can(area, level = 'view') {
 }
 export const canEdit = (area) => can(area, 'edit');
 
-const DEVICE_KEYS = new Set(['hl-theme', 'hl-sidebar', 'hl-appearance-local']);
+const DEVICE_KEYS = new Set(['hl-theme', 'hl-sidebar', 'hl-appearance-local', 'hl-brand']);
 const LAST = 'hl-user';
 
 /** somebody else on the same browser must not find the previous person's state */

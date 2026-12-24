@@ -4,8 +4,10 @@ import {
   BedDouble, Bus, Car, Check, Copy, Luggage, MapPin, Navigation, Paperclip, Plane, Plus, Ship, Ticket, TrainFront, Wallet,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { brandName } from '../brand.js';
 import { money } from '../format.js';
 import { diffDays, todayIso } from '../planner.js';
+import { tripApi, tripFile, tripPage } from '../shared.js';
 import { PageSkeleton, Skeleton, toast, usePolled } from './ui.jsx';
 import { CardHead, weatherInfo } from './DashWidgets.jsx';
 
@@ -15,9 +17,8 @@ const addDays = (iso, n) => new Date(utc(iso).getTime() + n * 86400000).toISOStr
 const inDays = (n) => (n === 1 ? 'morgen' : `in ${n} Tagen`);
 const weekday = (iso) => utc(iso).toLocaleDateString('de-DE', { timeZone: 'UTC', weekday: 'long' });
 const MOVE_ICON = { flight: Plane, train: TrainFront, bus: Bus, ferry: Ship, other: Ticket };
-const fileUrl = (rel) => `/api/files/raw?path=${encodeURIComponent(rel)}`;
 const mapsTo = (p) => (p.lat != null ? `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}` : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(p.address || p.title)}`);
-export const coverOf = (t) => (t.cover_file ? `/api/travel/trips/${t.id}/cover-image?v=${encodeURIComponent(t.cover_file)}` : t.cover ? `/api/immich/thumb/${t.cover}?size=preview` : null);
+export const coverOf = (t) => (t.cover_file ? `${tripApi(t)}/trips/${t.id}/cover-image?v=${encodeURIComponent(t.cover_file)}` : t.cover ? `/api/immich/thumb/${t.cover}?size=preview` : null);
 
 function copy(value) {
   const done = () => toast('Kopiert');
@@ -84,7 +85,7 @@ function Events({ d, max }) {
             </span>
             <span className="tt-event-acts">
               {e.ref && <button className="tr-chip" onClick={() => copy(e.ref)} title="Buchungsnummer kopieren"><Copy size={12} /> <span className="mono">{e.ref}</span></button>}
-              {e.file && <a className="tr-chip" href={fileUrl(e.file)} target="_blank" rel="noreferrer" title="Ticket / Bestätigung"><Paperclip size={12} /> Ticket</a>}
+              {e.file && <a className="tr-chip" href={tripFile(d.trip, 'booking', e)} target="_blank" rel="noreferrer" title="Ticket / Bestätigung"><Paperclip size={12} /> Ticket</a>}
               {(e.what === 'checkin' || e.what === 'pickup') && (e.address || e.lat != null) && <a className="tr-chip" href={mapsTo(e)} target="_blank" rel="noreferrer"><Navigation size={12} /> Route</a>}
             </span>
           </div>
@@ -99,9 +100,9 @@ function Items({ d, setD, max }) {
     const show = (done) => setD((x) => ({ ...x, items: x.items.map((y) => (y.id === it.id ? { ...y, done } : y)) }));
     show(it.done ? 0 : 1);
     // only the tick: the entry may have been changed on another device since it was loaded
-    try { await api.put(`/api/travel/items/${it.id}`, { done: !it.done }); } catch (e) { toast(e.message, true); show(it.done); }
+    try { await api.put(`${tripApi(d.trip)}/items/${it.id}`, { done: !it.done }); } catch (e) { toast(e.message, true); show(it.done); }
   };
-  if (!d.items.length) return <Link to={`/travel/${d.trip.id}`} className="tt-empty">Für heute ist nichts geplant – zum Tagesplan</Link>;
+  if (!d.items.length) return <Link to={tripPage(d.trip)} className="tt-empty">Für heute ist nichts geplant – zum Tagesplan</Link>;
   const list = max ? d.items.slice(0, max) : d.items;
   return (
     <div className="tt-items">
@@ -111,12 +112,12 @@ function Items({ d, setD, max }) {
           <span className="tt-item-time">{it.time || ''}</span>
           <span className="tt-item-title"><span className="strike">{it.title}</span></span>
           {(it.files || []).map((f) => (
-            <a key={f.id} className="btn sm icon ghost" href={`/api/files/raw?path=${encodeURIComponent(f.file)}`} target="_blank" rel="noreferrer" title={f.file.split('/').pop()} aria-label="Datei öffnen"><Paperclip size={14} /></a>
+            <a key={f.id} className="btn sm icon ghost" href={tripFile(d.trip, 'item', f)} target="_blank" rel="noreferrer" title={f.file.split('/').pop()} aria-label="Datei öffnen"><Paperclip size={14} /></a>
           ))}
           {(it.lat != null || it.address) && <a className="btn sm icon ghost" href={mapsTo(it)} target="_blank" rel="noreferrer" title="Route dorthin" aria-label="Route"><Navigation size={14} /></a>}
         </div>
       ))}
-      {max > 0 && d.items.length > max && <Link to={`/travel/${d.trip.id}`} className="tt-empty">+ {d.items.length - max} weitere</Link>}
+      {max > 0 && d.items.length > max && <Link to={tripPage(d.trip)} className="tt-empty">+ {d.items.length - max} weitere</Link>}
     </div>
   );
 }
@@ -131,8 +132,8 @@ const useToday = () => usePolled((signal) => api.get('/api/travel/today', signal
 function Panel({ d, setD, full = false }) {
   const cover = coverOf(d.trip);
   return (
-    <section className={`tt ${full ? 'full' : ''}`} style={{ '--acc': d.trip.color || 'var(--accent)' }}>
-      <Link to={`/travel/${d.trip.id}`} className={`tt-head ${cover ? 'photo' : ''}`}>
+    <section className={`tt ${full ? 'full' : ''} ${d.edit === false ? 'readonly' : ''}`} style={{ '--acc': d.trip.color || 'var(--accent)' }}>
+      <Link to={tripPage(d.trip)} className={`tt-head ${cover ? 'photo' : ''}`}>
         {cover && <img src={cover} alt="" />}
         <span className="tt-head-shade" />
         <span className="tt-head-text">
@@ -146,13 +147,13 @@ function Panel({ d, setD, full = false }) {
         {d.events.length > 0 && <><h3>Als Nächstes</h3><Events d={d} max={full ? 6 : 3} /></>}
         {d.mode === 'running' && <><h3>Heute geplant</h3><Items d={d} setD={setD} max={full ? 0 : 4} /></>}
         {d.mode === 'soon' && d.packOpen > 0 && (
-          <Link to={`/travel/${d.trip.id}/packing`} className="tt-empty"><Luggage size={14} /> Packliste: noch {d.packOpen} {d.packOpen === 1 ? 'Sache' : 'Sachen'} offen</Link>
+          <Link to={tripPage(d.trip, 'packing')} className="tt-empty"><Luggage size={14} /> Packliste: noch {d.packOpen} {d.packOpen === 1 ? 'Sache' : 'Sachen'} offen</Link>
         )}
         {d.mode === 'running' && (
           <div className="tt-money">
             <Wallet size={15} />
             <span>Heute ausgegeben: <b>{money(d.spent.eur)}</b>{d.spent.count ? ` (${d.spent.count})` : ''}</span>
-            <Link className="btn sm primary" to={`/travel/${d.trip.id}/costs?expense=1`}><Plus size={14} /> Ausgabe</Link>
+            {d.edit !== false && <Link className="btn sm primary" to={tripPage(d.trip, 'costs', { expense: 1 })}><Plus size={14} /> Ausgabe</Link>}
           </div>
         )}
       </div>
@@ -168,7 +169,7 @@ export function TodayPanel({ fallback = null }) {
 
 export function TodayPage() {
   const { data: d, setData: setD, error, reload } = useToday();
-  useEffect(() => { document.title = 'Reise heute · Nexus'; }, []);
+  useEffect(() => { document.title = `Reise heute · ${brandName()}`; }, []);
   if (!d) return <PageSkeleton error={error} onRetry={reload}><Link className="btn sm" to="/travel">Zu den Reisen</Link></PageSkeleton>;
   if (!d.trip) {
     return (
@@ -194,12 +195,12 @@ export default function TravelTodayWidget() {
   }, [d]);
   return (
     <div className="card">
-      <CardHead icon={Plane} title="Reise" to={d?.trip ? `/travel/${d.trip.id}` : '/travel'} linkLabel="Öffnen" />
+      <CardHead icon={Plane} title="Reise" to={d?.trip ? tripPage(d.trip) : '/travel'} linkLabel="Öffnen" />
       {!d ? <Skeleton className="pad" error={error} onRetry={reload} /> : d.trip ? (
         <div className="card-body"><Panel d={d} setD={setD} /></div>
       ) : (
         <div className="empty">
-          {next ? <>Nächste Reise: <Link to={`/travel/${next.id}`}>{next.title}</Link> {inDays(diffDays(todayIso(), next.start_date))}</> : next === false ? <>Keine Reise geplant. <Link to="/travel">Reise planen</Link></> : null}
+          {next ? <>Nächste Reise: <Link to={tripPage(next)}>{next.title}</Link> {inDays(diffDays(todayIso(), next.start_date))}</> : next === false ? <>Keine Reise geplant. <Link to="/travel">Reise planen</Link></> : null}
         </div>
       )}
     </div>

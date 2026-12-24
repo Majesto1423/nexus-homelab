@@ -1,10 +1,25 @@
 import { useEffect, useState } from 'react';
-import { ShieldCheck, ArrowLeft } from 'lucide-react';
+import { ShieldCheck, ArrowLeft, Fingerprint } from 'lucide-react';
 import { SOURCE_URL } from '../source.js';
-import NexusLogo from '../components/NexusLogo.jsx';
+import { BrandLogo } from '../components/NexusLogo.jsx';
+import { SSO_TEXT } from '../components/SecuritySettings.jsx';
 import { api } from '../api.js';
+import { useBrand } from '../brand.js';
 
-export default function Login({ setup, offline, again, onDone }) {
+// where the company sign-in left off; read once, before the address is cleaned up
+function takeCode() {
+  const url = new URL(window.location.href);
+  const code = url.searchParams.get('sso');
+  if (!code) return '';
+  url.searchParams.delete('sso');
+  window.history.replaceState(window.history.state, '', url);
+  return Object.hasOwn(SSO_TEXT, code) ? SSO_TEXT[code] : SSO_TEXT.failed;
+}
+
+export default function Login({ setup, offline, again, sso: offered, onDone }) {
+  const brand = useBrand();
+  const [sso, setSso] = useState(offered || null);
+  const [byPassword, setByPassword] = useState(false);
   const [username, setUsername] = useState(setup ? 'admin' : again || '');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
@@ -12,6 +27,7 @@ export default function Login({ setup, offline, again, onDone }) {
   const [code, setCode] = useState('');
   const [recovery, setRecovery] = useState(false);
   const [error, setError] = useState('');
+  const [left, setLeft] = useState('');
   const [busy, setBusy] = useState(false);
 
   const submit = async (e) => {
@@ -45,6 +61,16 @@ export default function Login({ setup, offline, again, onDone }) {
 
   const back = () => { setTicket(null); setCode(''); setRecovery(false); setError(''); };
 
+  useEffect(() => { const text = takeCode(); if (text) setLeft(text); }, []);
+  // The page underneath must stay, so the company sign-in goes on in a tab of its own.
+  useEffect(() => {
+    if (!again) return undefined;
+    const look = () => document.visibilityState === 'visible' && api.get('/api/auth/status').then((a) => { if (a.user) onDone(); else setSso(a.sso || null); }).catch(() => {});
+    look();
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [again]);
+
   // the page underneath can't be seen or used meanwhile: no shortcuts either, Escape would close its windows
   useEffect(() => {
     if (!again) return undefined;
@@ -57,6 +83,8 @@ export default function Login({ setup, offline, again, onDone }) {
     };
   }, [again]);
   const screen = `center-screen ${again ? 'sign-in-again' : ''}`;
+
+  const withPassword = !sso?.only || byPassword;
 
   if (ticket) {
     return (
@@ -92,8 +120,8 @@ export default function Login({ setup, offline, again, onDone }) {
     <div className={screen}>
       <form className="card login-card stack" onSubmit={submit}>
         <div>
-          <div className="brand-logo" style={{ width: 42, height: 42, borderRadius: 'calc(11px * var(--round))' }}><NexusLogo size={26} /></div>
-          <h1>{setup ? 'Willkommen bei Nexus' : again ? 'Bitte neu anmelden' : 'Anmelden'}</h1>
+          <BrandLogo size={42} />
+          <h1>{setup ? 'Willkommen bei Nexus' : again ? 'Bitte neu anmelden' : brand.name ? `Bei ${brand.name} anmelden` : 'Anmelden'}</h1>
           <div className="muted">
             {setup ? 'Lege zuerst dein Admin-Konto an.'
               : again ? 'Deine Anmeldung ist abgelaufen oder wurde beendet. Danach geht es an derselben Stelle weiter, und was du geschrieben hast, ist noch da.'
@@ -101,6 +129,16 @@ export default function Login({ setup, offline, again, onDone }) {
           </div>
         </div>
         {offline && <div className="error-box">Server nicht erreichbar.</div>}
+        {left && !error && <div className="error-box">{left}</div>}
+        {sso && (
+          <>
+            <a className={`btn ${withPassword ? '' : 'primary'} login-sso`} href={`/api/auth/sso/start?next=${encodeURIComponent(again ? '/' : `${window.location.pathname}${window.location.search}`)}`} target={again ? '_blank' : undefined} rel={again ? 'noopener' : undefined}><Fingerprint size={17} /> Mit {sso.name} anmelden</a>
+            {again && <span className="hint">Das öffnet einen neuen Tab. Komm danach hierher zurück.</span>}
+            {withPassword ? <div className="login-or"><span>oder mit Passwort</span></div>
+              : <button type="button" className="link-btn" onClick={() => setByPassword(true)}>Als Admin mit Passwort anmelden</button>}
+          </>
+        )}
+        {withPassword && <>
         <label className="field">Benutzername
           <input autoFocus={!again} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
         </label>
@@ -115,6 +153,7 @@ export default function Login({ setup, offline, again, onDone }) {
         )}
         {error && <div className="error-box">{error}</div>}
         <button className="btn primary" disabled={busy} style={{ height: 40 }}>{setup ? 'Konto anlegen' : 'Anmelden'}</button>
+        </>}
         <a className="hint" href={SOURCE_URL} target="_blank" rel="noopener noreferrer" style={{ textAlign: 'center' }}>Quellcode (AGPL-3.0)</a>
       </form>
     </div>

@@ -7,7 +7,8 @@ import { api } from '../api.js';
 import { PageSkeleton, toast, ToastHost } from './ui.jsx';
 import { usePageEnter } from '../motion.jsx';
 import CommandPalette from './CommandPalette.jsx';
-import NexusLogo from './NexusLogo.jsx';
+import { BrandLogo } from './NexusLogo.jsx';
+import { useBrand } from '../brand.js';
 import { saveNow } from '../autosave.js';
 import { mayLeave, notePlace } from '../leave.js';
 import { sendTicks } from '../ticks.js';
@@ -88,6 +89,7 @@ export default function Layout({ user, onLogout }) {
   const [theme, toggleTheme] = useTheme();
   useEffect(() => { syncAppearance(); loadModules(); }, []);
   const off = useModulesOff();
+  const brand = useBrand();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('hl-sidebar') === 'collapsed'; } catch { return false; } });
   const location = useLocation();
@@ -142,8 +144,8 @@ export default function Layout({ user, onLogout }) {
     <div className="app">
       <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'collapsed' : ''}`}>
         <div className="brand">
-          <div className="brand-logo"><NexusLogo size={19} /></div>
-          <span className="brand-name">Nexus</span>
+          <BrandLogo />
+          <span className="brand-name" title={brand.name || undefined}>{brand.name || 'Nexus'}</span>
           <button className="collapse-btn" onClick={toggleCollapsed} title={collapsed ? 'Seitenleiste ausklappen' : 'Seitenleiste einklappen'}>
             {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
           </button>
@@ -187,7 +189,7 @@ export default function Layout({ user, onLogout }) {
       <div className="main">
         <div className="topbar">
           <button className="btn icon ghost" onClick={() => setOpen(true)} aria-label="Menü"><Menu size={20} /></button>
-          <strong>Nexus</strong>
+          <strong>{brand.name || 'Nexus'}</strong>
           <span className="spacer" />
           <button className="btn icon ghost" onClick={() => setSearching(true)} aria-label="Suchen"><Search size={19} /></button>
         </div>

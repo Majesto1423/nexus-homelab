@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Brush, Camera, Copy, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import TrashButton from '../components/Trash.jsx';
 import { api } from '../api.js';
 import { Modal, PageSkeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 
@@ -146,7 +147,7 @@ function Card({ d, onChanged }) {
   };
   const duplicate = once(() => api.post(`/api/drawings/${d.id}/duplicate`).then(onChanged, (e) => toast(e.message, true)));
   const remove = async () => {
-    if (!window.confirm(`„${d.title}“ mit allen Ebenen löschen?`)) return;
+    if (!window.confirm(`„${d.title}“ in den Papierkorb verschieben?`)) return;
     await api.del(`/api/drawings/${d.id}`).then(onChanged, (e) => toast(e.message, true));
   };
   return (
@@ -188,6 +189,7 @@ function Gallery() {
           <div className="sub">{list.length ? `${list.length} ${list.length === 1 ? 'Zeichnung' : 'Zeichnungen'}` : 'Skizzen, Entwürfe und Tattoo-Vorlagen'}</div>
         </div>
         <div className="spacer" />
+        <TrashButton base="/api/drawings" onChanged={load} />
         <button className="btn primary" onClick={() => setCreating(true)}><Plus size={16} /> Neue Zeichnung</button>
       </div>
       {list.length ? (

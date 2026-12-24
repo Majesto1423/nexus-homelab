@@ -107,7 +107,7 @@ export function TodayWidget({ size, hide }) {
       sub={`${inDays(d.days)}${t.deadlines.length > 1 ? ` · ${t.deadlines.length - 1} weitere` : ''}`} />);
   }
   if (t.trip && (t.trip.active || t.trip.days <= 60) && shown('travel')) {
-    facts.push(<Fact key="tr" to={`/travel/${t.trip.id}`} label="Reise"
+    facts.push(<Fact key="tr" to={`/travel/${t.trip.id}${t.trip.of ? `?of=${t.trip.of}` : ''}`} label="Reise"
       value={t.trip.active ? `Tag ${t.trip.day} · ${t.trip.destination || t.trip.title}` : t.trip.destination || t.trip.title}
       sub={t.trip.active ? (t.trip.days ? `noch ${t.trip.days} ${t.trip.days === 1 ? 'Tag' : 'Tage'}` : 'letzter Tag') : `${inDays(t.trip.days)} · ${date(t.trip.start)}`} />);
   }

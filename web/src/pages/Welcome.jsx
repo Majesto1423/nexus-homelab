@@ -1,19 +1,15 @@
 import { useState } from 'react';
-import NexusLogo from '../components/NexusLogo.jsx';
-import { MODULES, saveModules } from '../modules.js';
+import { api } from '../api.js';
+import { BrandLogo } from '../components/NexusLogo.jsx';
+import { MODULES, PRESETS, saveModules } from '../modules.js';
 
 const GROUPS = [['Alltag', ['Übersicht', 'Alltag']], ['Homelab', ['Homelab']], ['Medien', ['Medien']], ['Ablage', ['Ablage']]]
   .map(([title, sections]) => ({ title, items: MODULES.filter((m) => sections.includes(m.section)) }));
-const idsOf = (...titles) => GROUPS.filter((g) => titles.includes(g.title)).flatMap((g) => g.items.map((m) => m.id));
-const PRESETS = [
-  ['Alles', MODULES.map((m) => m.id)],
-  ['Nur Homelab', idsOf('Homelab', 'Ablage')],
-  ['Nur Alltag', idsOf('Alltag', 'Ablage')],
-  ['Nichts', []],
-];
+const CHOICES = [...PRESETS, { id: 'none', label: 'Nichts', ids: [] }];
 
 export default function Welcome({ onDone }) {
-  const [on, setOn] = useState(() => new Set(PRESETS[0][1]));
+  const [on, setOn] = useState(() => new Set(PRESETS[0].ids));
+  const [company, setCompany] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -27,6 +23,7 @@ export default function Welcome({ onDone }) {
     e.preventDefault();
     setBusy(true); setError('');
     try {
+      if (company) await api.put('/api/settings/branding', { company });
       await saveModules(MODULES.filter((m) => !on.has(m.id)).map((m) => m.id));
       onDone();
     } catch (err) { setError(err.message); setBusy(false); }
@@ -35,14 +32,16 @@ export default function Welcome({ onDone }) {
   return (
     <form className="wel" onSubmit={submit}>
       <header className="wel-head">
-        <div className="brand-logo" style={{ width: 42, height: 42, borderRadius: 'calc(11px * var(--round))' }}><NexusLogo size={26} /></div>
+        <BrandLogo size={42} />
         <h1>Was möchtest du nutzen?</h1>
         <p>Was du nicht auswählst, bleibt unsichtbar und läuft auch nicht im Hintergrund. Unter Einstellungen → Module schaltest du es jederzeit mit einem Klick dazu.</p>
         <div className="seg" role="group" aria-label="Schnellauswahl">
-          {PRESETS.map(([label, ids]) => (
-            <button key={label} type="button" className={same(ids) ? 'on' : ''} aria-pressed={same(ids)} onClick={() => setOn(new Set(ids))}>{label}</button>
+          {CHOICES.map(({ id, label, ids }) => (
+            <button key={id} type="button" className={same(ids) ? 'on' : ''} aria-pressed={same(ids)} onClick={() => { setOn(new Set(ids)); setCompany(id === 'company'); }}>{label}</button>
           ))}
         </div>
+        <label className="check wel-company"><input type="checkbox" checked={company} onChange={(e) => setCompany(e.target.checked)} />
+          <span>Nexus läuft in einer Firma<small>Einige Quellen sind nur privat kostenlos. Das Wetter braucht dann einen eigenen Schlüssel, IMDb-Bewertungen bleiben aus. Änderbar unter Einstellungen → Name & Firma.</small></span></label>
       </header>
       {GROUPS.map((g) => (
         <fieldset key={g.title} className="wel-group">

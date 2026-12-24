@@ -1,19 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft, Bell, BellRing, Check, ChevronRight, Clapperboard, Cpu, DatabaseBackup, Download, House, RefreshCw, Images, KeyRound, Mail,
+  ArrowLeft, Bell, BellRing, Check, ChevronRight, Clapperboard, Cpu, DatabaseBackup, House, RefreshCw, Images, KeyRound, Mail,
   Monitor, Moon, Music, Palette, Search, ShieldCheck, Shuffle, Star, Sun, Copy, ExternalLink, LogIn, Unplug, CalendarCheck, Plane, Smartphone,
-  Gamepad2, Library, LayoutGrid, Server, BookOpen, ChevronDown, CircleAlert, Undo2, Users, Router, Plus, Trash2,
+  Gamepad2, Library, LayoutGrid, Server, CircleAlert, Undo2, Users, Router, Plus, Trash2, ScrollText, Fingerprint, Building2,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { counted } from '../format.js';
+import { counted, relative } from '../format.js';
 import { isAdmin } from '../access.js';
 import UserSettings from '../components/UserSettings.jsx';
 import NotifyGroups from '../components/NotifyGroups.jsx';
+import BackupSettings from '../components/BackupSettings.jsx';
+import AuditLog from '../components/AuditLog.jsx';
+import SsoSettings from '../components/SsoSettings.jsx';
+import BrandSettings from '../components/BrandSettings.jsx';
+import CalendarFeeds from '../components/CalendarFeeds.jsx';
 import { SOURCE_URL } from '../source.js';
-import { MODULES, isDisabled, moduleOn, saveModules, useModulesOff } from '../modules.js';
+import { MODULES, PRESETS, isDisabled, moduleOn, saveModules, useModulesOff } from '../modules.js';
 import { copyText, Field, LoadError, PageSkeleton, Skeleton, toast, useLoad } from '../components/ui.jsx';
-import { TwoFactorSection, SessionsSection } from '../components/SecuritySettings.jsx';
+import { Guide, NumberRow, Pill, Result, RowsHead, Section, SetCard, SetRow, ToggleRow, hourOptions, secretPh, slug } from '../components/settingsUi.jsx';
+import { TwoFactorSection, SessionsSection, SsoSection } from '../components/SecuritySettings.jsx';
 import { DESIGNS, getDesign, getMode, setMode, effectiveTheme, getCustom, setCustom, chooseDesign, isCustomized, isLocalOnly, setLocalOnly, SWATCHES, validHex, contrast, onColor, fitContrast, autoDark } from '../theme.js';
 
 // long random topic: on the public ntfy.sh server the topic name is the only protection
@@ -21,98 +27,6 @@ function randomTopic() {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   return 'nexus-' + Array.from(bytes, (b) => chars[b % chars.length]).join('');
-}
-
-function slug(text) {
-  return String(text).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-}
-
-function SetCard({ title, nav, status, description, children, actions }) {
-  const label = typeof (nav || title) === 'string' ? (nav || title) : null;
-  return (
-    <section className="set-sec" id={label ? slug(label) : undefined} data-nav={label || undefined}>
-      {(title || description) && (
-        <header className="set-sec-head">
-          {title && <h2>{title}</h2>}
-          {status && <div className="set-sec-status">{status}</div>}
-          {description && <p>{description}</p>}
-        </header>
-      )}
-      {(children || actions) && (
-        <div className="set-panel">
-          {children && <div className="set-panel-body">{children}</div>}
-          {actions && <footer className="set-panel-foot">{actions}</footer>}
-        </div>
-      )}
-    </section>
-  );
-}
-
-const SECTION_NAV = { 'Zwei-Faktor-Anmeldung': 'Zwei-Faktor', 'Sitzungen und Anmeldungen': 'Sitzungen' };
-function Section({ icon, title, description, children }) {
-  return <SetCard icon={icon} title={title} nav={SECTION_NAV[title]} description={description}><div className="stack">{children}</div></SetCard>;
-}
-
-function Guide({ open, children, label = 'Anleitung' }) {
-  const count = Array.isArray(children) ? children.filter(Boolean).length : 1;
-  return (
-    <details className="set-guide" open={open}>
-      <summary><BookOpen size={15} /><span>{label}</span><small>{count} {count === 1 ? 'Schritt' : 'Schritte'}</small><ChevronDown size={16} className="set-guide-chev" /></summary>
-      <ol className="set-steps">{children}</ol>
-    </details>
-  );
-}
-
-function RowsHead({ children }) {
-  return <div className="set-rows-head">{children}</div>;
-}
-
-function Toggle({ checked, onChange, disabled, label }) {
-  return (
-    <button type="button" role="switch" aria-checked={!!checked} aria-label={label} disabled={disabled}
-      className={`set-switch ${checked ? 'on' : ''}`} onClick={() => onChange(!checked)}>
-      <i />
-    </button>
-  );
-}
-
-function SetRow({ title, description, children, onClick }) {
-  const body = (
-    <>
-      <span className="set-row-text">
-        <strong>{title}</strong>
-        {description && <small>{description}</small>}
-      </span>
-      <span className="set-row-control">{children}</span>
-    </>
-  );
-  return onClick ? <div className="set-row clickable" onClick={(e) => !e.target.closest('a') && onClick()}>{body}</div> : <div className="set-row">{body}</div>;
-}
-
-function ToggleRow({ title, description, value, onChange, disabled, label }) {
-  return (
-    <SetRow title={title} description={description} onClick={disabled ? undefined : () => onChange(!value)}>
-      <span onClick={(e) => e.stopPropagation()}><Toggle checked={value} onChange={onChange} disabled={disabled} label={label || title} /></span>
-    </SetRow>
-  );
-}
-
-function NumberRow({ title, description, value, onChange, unit, min, max }) {
-  return (
-    <SetRow title={title} description={description}>
-      <span className="set-number">
-        <input type="number" step={1} min={min} max={max} value={value ?? ''} aria-label={title}
-          onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))} />
-        {unit && <span className="faint">{unit}</span>}
-      </span>
-    </SetRow>
-  );
-}
-
-function Result({ value }) {
-  if (!value) return null;
-  return <div className={value.ok ? 'ok-box' : 'error-box'}>{value.text}</div>;
 }
 
 // Spotify only accepts it over https
@@ -209,7 +123,6 @@ function SpotifyAccount({ saved, onChanged }) {
   );
 }
 
-const hourOptions = Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>);
 
 const LAYER_TAB = { food: ['food'], trips: ['travel'], warranty: ['inventory'], maintenance: ['services', 'proxmox'] };
 const layerOn = (k) => !LAYER_TAB[k] || LAYER_TAB[k].some(moduleOn);
@@ -351,6 +264,8 @@ function PlannerSettings() {
         {preview && <pre className="pl-preview">{preview}</pre>}
       </SetCard>
 
+      <CalendarFeeds />
+
       <SetCard title="Kalender-Abo (ICS)" nav="Kalender-Abo" description="Aufgaben, Termine, Müllabfuhr, Essensplan und Reisen im Kalender deines Handys – nur lesend, aktualisiert sich stündlich. Feiertage und Wartungsfenster sind nicht enthalten.">
         {p.ics ? (
           <div className="stack" style={{ gap: 10 }}>
@@ -471,6 +386,11 @@ function ModuleSettings() {
   return (
     <>
       <p className="set-small">Ein ausgeschaltetes Modul verschwindet aus Seitenleiste, Suche, Dashboard und Einstellungen, und seine Prüfungen und Meldungen pausieren. Gelöscht wird nichts: Nach dem Einschalten ist alles wieder da.</p>
+      <SetCard title="Schnellauswahl" description="Schaltet alles andere aus. Danach kannst du einzeln nachstellen.">
+        <div className="btn-group">
+          {PRESETS.map((x) => <button key={x.id} type="button" className="btn" disabled={busy} onClick={() => save(MODULES.filter((m) => !x.ids.includes(m.id)).map((m) => m.id))}>{x.label}</button>)}
+        </div>
+      </SetCard>
       {sections.map((name) => (
         <SetCard key={name} title={name}>
           <div className="set-rows">
@@ -481,7 +401,6 @@ function ModuleSettings() {
           </div>
         </SetCard>
       ))}
-      {off.size > 0 && <div><button type="button" className="btn" disabled={busy} onClick={() => save([])}>Alle einschalten</button></div>}
     </>
   );
 }
@@ -567,8 +486,8 @@ const GROUPS = [
   {
     title: 'Alltag & Meldungen',
     items: [
-      { id: 'planner', module: 'planner', icon: CalendarCheck, color: '#0d9488', title: 'Planer & Kalender', text: 'Müllabfuhr, Feiertage, Zusammenfassung, Kalender-Abo', keywords: 'müll abfall tonne feiertage kalender ics abo aufgaben termine erinnerung zusammenfassung',
-        sections: [['Ebenen', 'feiertage bundesland garantien reisen essensplan wartung'], ['Müllabfuhr', 'müll abfall tonne straße ort mymuell'], ['Zusammenfassung', 'morgens täglich uhrzeit'], ['Kalender-Abo', 'ics icsx handy kalender']] },
+      { id: 'planner', module: 'planner', icon: CalendarCheck, color: '#0d9488', title: 'Planer & Kalender', text: 'Müllabfuhr, Feiertage, fremde Kalender, Kalender-Abo', keywords: 'müll abfall tonne feiertage kalender ics ical google apple icloud outlook exchange nextcloud einbinden abo aufgaben termine erinnerung zusammenfassung',
+        sections: [['Ebenen', 'feiertage bundesland garantien reisen essensplan wartung'], ['Müllabfuhr', 'müll abfall tonne straße ort mymuell'], ['Zusammenfassung', 'morgens täglich uhrzeit'], ['Fremde Kalender', 'google apple icloud outlook nextcloud ics einbinden abonnieren'], ['Kalender-Abo', 'ics icsx handy kalender']] },
       { id: 'alerts', icon: Bell, color: '#f59e0b', title: 'Meldungen', text: 'Wann und wohin gemeldet wird', keywords: 'warnung alarm speicher garantie zertifikat',
         sections: [['Kanäle', 'dashboard e-mail push'], ['Homelab', 'dienste vms container netzwerk proxmox anmeldung ip port neustart snmp neue geräte drucker papierstau backup sicherung festplatte smart zfs'], ['Gruppen', 'benachrichtigungsgruppen benutzer geräte empfänger verteiler e-mail'], ['Medien', 'folgen serien spiele erscheinen'], ['Erinnerungen', 'finanzen reisen wöchentlich'], ['Schwellenwerte', 'speicher garantie zertifikat netzwerk cpu ram temperatur drucker toner tinte backup alter ssd verschleiß']] },
       { id: 'email', icon: Mail, color: '#3b82f6', title: 'E-Mail (SMTP)', text: 'Versand von Meldungen per E-Mail', keywords: 'smtp mail server',
@@ -581,17 +500,23 @@ const GROUPS = [
     title: 'Konto & Gerät',
     items: [
       { id: 'modules', admin: true, icon: LayoutGrid, color: '#0891b2', title: 'Module', text: 'Nicht gebrauchte Tabs ausschalten', keywords: 'modul tab reiter menü seitenleiste ausblenden verstecken ausschalten einschalten',
-        sections: [['Übersicht', 'planer'], ['Alltag', 'finanzen essen wunschliste reisen tagebuch'], ['Medien', 'fotos filme serien spiele musik zeichnen'], ['Homelab', 'proxmox dienste netzwerk serverschrank inventar'], ['Ablage', 'dokumente dateien']] },
-      { id: 'users', admin: true, icon: Users, color: '#7c3aed', title: 'Benutzer', text: 'Konten und was jeder sehen und ändern darf', keywords: 'benutzer konto konten user rechte zugriff berechtigung admin familie passwort zurücksetzen löschen anlegen e-mail adresse einladen einladung',
-        sections: [['Konten', 'anlegen rechte admin passwort löschen e-mail einladen'], ['Getrennt', 'gemeinsam privat eigene daten dateien']] },
+        sections: [['Schnellauswahl', 'alles homelab alltag unternehmen firma'], ['Übersicht', 'planer'], ['Alltag', 'finanzen essen wunschliste reisen tagebuch'], ['Medien', 'fotos filme serien spiele musik zeichnen'], ['Homelab', 'proxmox dienste netzwerk serverschrank inventar'], ['Ablage', 'dokumente dateien']] },
+      { id: 'users', admin: true, icon: Users, color: '#7c3aed', title: 'Benutzer', text: 'Konten und was jeder sehen und ändern darf', keywords: 'benutzer konto konten user gruppe gruppen zwei-faktor 2fa pflicht rechte zugriff berechtigung admin familie passwort zurücksetzen löschen anlegen e-mail adresse einladen einladung',
+        sections: [['Konten', 'anlegen rechte admin passwort löschen e-mail einladen'], ['Gruppen', 'rechte mitglieder abteilung'], ['Zwei-Faktor', '2fa totp pflicht'], ['Getrennt', 'gemeinsam privat eigene daten dateien']] },
+      { id: 'sso', admin: true, icon: Fingerprint, color: '#4f46e5', title: 'Firmenkonto', text: 'Anmeldung mit Entra ID, Google, Keycloak und anderen', keywords: 'sso single sign-on openid connect oidc entra azure microsoft google workspace keycloak authentik authelia anmeldung firma unternehmen',
+        sections: [['Dienst', 'issuer client-id secret redirect-uri rückleitung'], ['Zugang', 'konten anlegen passwörter abschalten'], ['Gruppen', 'zuordnen claim']] },
       { id: 'security', icon: ShieldCheck, color: '#16a34a', title: 'Sicherheit', text: 'Passwort, Zwei-Faktor-Anmeldung, Sitzungen', keywords: 'passwort 2fa totp sitzungen geräte anmeldung',
-        sections: [['Passwort', 'ändern'], ['Zwei-Faktor', '2fa totp authenticator wiederherstellungscodes'], ['Sitzungen', 'geräte abmelden anmeldungen']] },
+        sections: [['Passwort', 'ändern'], ['Zwei-Faktor', '2fa totp authenticator wiederherstellungscodes'], ['Firmenkonto', 'verbinden trennen sso'], ['Sitzungen', 'geräte abmelden anmeldungen']] },
       { id: 'appearance', icon: Palette, color: '#db2777', title: 'Design', text: 'Farben, Ecken und hell/dunkel', keywords: 'design theme farbe dunkel hell modus aussehen stil rund eckig',
         sections: [['Vorlage', 'design vorlage zurücksetzen'], ['Farben', 'primärfarbe sekundärfarbe hintergrund tönung kontrast'], ['Form', 'ecken rund eckig abgerundet badges karten rahmen'], ['Schrift', 'schriftart schriftgröße dichte abstände kompakt'], ['Seitenleiste', 'seitenleiste animationen bewegung'], ['Modus', 'hell dunkel system'], ['Geräte', 'server synchron handy gerät speichern']] },
+      { id: 'branding', admin: true, icon: Building2, color: '#0f766e', title: 'Name & Firma', text: 'Eigener Name, eigenes Logo und Nutzung in Firmen', keywords: 'name logo marke branding firma unternehmen kommerziell lizenz open-meteo wetter schlüssel',
+        sections: [['Name', 'logo seitenleiste anmeldeseite'], ['Firma', 'unternehmen kommerziell'], ['Wetter', 'open-meteo api-schlüssel'], ['Lizenzen', 'tmdb imdb igdb bedingungen']] },
       { id: 'app', icon: Smartphone, color: '#2563eb', title: 'Nexus-App', text: 'App-Sperre und Server', appOnly: true, keywords: 'app handy android sperre sperrzeit zeit minuten timeout biometrie fingerabdruck gesicht pin entsperren server adresse verbindung vpn',
         sections: [['App-Sperre', 'fingerabdruck pin sperrzeit'], ['Server', 'adresse vpn'], ['Version', 'update']] },
-      { id: 'backup', admin: true, icon: DatabaseBackup, color: '#64748b', title: 'Backup', text: 'Datenbanken herunterladen', keywords: 'sicherung export datenbank',
-        sections: [['Datenbank', 'herunterladen']] },
+      { id: 'backup', admin: true, icon: DatabaseBackup, color: '#64748b', title: 'Backup', text: 'Alles sichern, nach Zeitplan und auf ein anderes Gerät', keywords: 'sicherung export datenbank wiederherstellen restore webdav nas nextcloud verschlüsselung zeitplan',
+        sections: [['Stand', 'jetzt sichern herunterladen'], ['Zeitplan', 'automatisch ziel ordner webdav nas passwort verschlüsseln'], ['Backups', 'liste herunterladen löschen'], ['Einspielen', 'wiederherstellen zurückspielen restore hochladen'], ['Datenbanken', 'herunterladen export']] },
+      { id: 'audit', admin: true, icon: ScrollText, color: '#57534e', title: 'Protokoll', text: 'Wer was geändert hat', keywords: 'änderungsprotokoll audit log verlauf nachvollziehen wer hat gelöscht csv export',
+        sections: [['Einträge', 'suchen filter csv'], ['Aufbewahren', 'tage löschen']] },
       { id: 'updates', admin: true, icon: RefreshCw, color: '#475569', title: 'Updates', text: 'Version und neue Funktionen', keywords: 'update aktualisieren version neu änderungen changelog github',
         sections: [['Version', 'installiert prüfen suchen'], ['Installieren', 'befehl skript update.sh git docker'], ['Neuerungen', 'änderungen changelog']] },
     ],
@@ -658,6 +583,12 @@ function statusInfo(id, saved, sec) {
       const n = MODULES.filter((m) => isDisabled(m.id)).length;
       return { tone: 'info', text: n ? `${n} aus` : 'Alle an' };
     }
+    case 'backup':
+      if (!saved.backup) return null;
+      if (saved.backup.error) return { tone: 'warn', text: 'Fehlgeschlagen' };
+      if (!saved.backup.enabled) return { tone: 'off', text: 'Kein Zeitplan' };
+      return saved.backup.lastOk ? { tone: 'ok', text: `Zuletzt ${relative(saved.backup.lastOk)}` } : { tone: 'info', text: 'Noch keins gelaufen' };
+    case 'sso': return setup(saved.sso, 'Eingeschaltet');
     case 'updates':
       if (!saved.updates) return null;
       return saved.updates.latest ? { tone: 'warn', text: `${saved.updates.latest} verfügbar` } : { tone: 'info', text: `Version ${saved.updates.version}` };
@@ -667,11 +598,6 @@ function statusInfo(id, saved, sec) {
       return sec.twofactor ? { tone: 'ok', text: '2FA an' } : { tone: 'warn', text: '2FA aus' };
     default: return null;
   }
-}
-
-function Pill({ info }) {
-  if (!info) return null;
-  return <span className={`set-pill ${info.tone}`}><i />{info.text}</span>;
 }
 
 function Mark({ st }) {
@@ -974,8 +900,8 @@ function Overview({ saved, sec, onSaved }) {
           <ToggleRow title="Meldungen als Push" disabled={busy || (!ntfyOk && !saved.alerts.ntfy)} value={saved.alerts.ntfy} onChange={(v) => channel('ntfy', v)}
             description={ntfyOk ? 'Über ntfy aufs Handy' : <>ntfy fehlt noch. <Link to="/settings/push">Einrichten</Link></>} />
           {isAdmin() && (
-            <SetRow title="Backup" description="Datenbanken ohne hochgeladene Dateien">
-              <a className="btn sm" href="/api/backup"><Download size={14} /> Herunterladen</a>
+            <SetRow title="Backup" description={saved.backup.enabled ? `Alles, ${saved.backup.lastOk ? `zuletzt ${relative(saved.backup.lastOk)}` : 'noch keins gelaufen'}` : 'Es läuft kein automatisches Backup'}>
+              <Link className="btn sm" to="/settings/backup">{saved.backup.enabled ? 'Öffnen' : 'Einrichten'}</Link>
             </SetRow>
           )}
         </div>
@@ -1019,11 +945,14 @@ function ImdbCard() {
     const t = setInterval(load, 2000);
     return () => clearInterval(t);
   }, [st?.running]);
+  if (st?.off) {
+    return <SetCard title="IMDb-Bewertungen" nav="IMDb" status={<Pill info={{ tone: 'off', text: 'Aus' }} />} description={<>Die Datensätze von IMDb sind nur für private Nutzung. Unter <Link to="/settings/branding">Name & Firma</Link> ist eingestellt, dass Nexus in einer Firma läuft.</>} />;
+  }
   const refresh = () => api.post('/api/settings/imdb/refresh').then(setSt).catch((e) => toast(e.message, true));
   const when = (t) => (t ? new Date(t).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'noch nie');
   return (
     <SetCard title="IMDb-Bewertungen" nav="IMDb" icon={Star}
-      description="Die Bewertungen kommen aus den offiziellen IMDb-Datensätzen (nur für private Nutzung). Das Portal lädt sie täglich automatisch, ohne Konto oder Schlüssel."
+      description="Die Bewertungen kommen aus den offiziellen IMDb-Datensätzen (nur für private Nutzung). Nexus lädt sie täglich automatisch, ohne Konto oder Schlüssel."
       actions={(
         <>
           <div className="spacer" />
@@ -1610,7 +1539,6 @@ export default function Settings() {
   });
   const setPwField = (k, v) => setPw((p) => ({ ...p, [k]: v }));
 
-  const secretPh = (has, fallback = '') => (has ? '•••••• (gespeichert)' : fallback);
   const conn = (ok) => <Pill info={ok ? { tone: 'ok', text: 'Eingerichtet' } : { tone: 'off', text: 'Nicht eingerichtet' }} />;
 
   let body;
@@ -1625,7 +1553,7 @@ export default function Settings() {
       body = <ModuleSettings />;
       break;
     case 'users':
-      body = <UserSettings SetCard={SetCard} onOwnMail={(to) => { setSaved((x) => ({ ...x, smtp: { ...x.smtp, to } })); setS((x) => ({ ...x, smtp: { ...x.smtp, to } })); }} />;
+      body = <UserSettings onOwnMail={(to) => { setSaved((x) => ({ ...x, smtp: { ...x.smtp, to } })); setS((x) => ({ ...x, smtp: { ...x.smtp, to } })); }} />;
       break;
     case 'updates':
       body = <UpdateSettings info={saved.updates} onInfo={(updates) => setSaved((x) => ({ ...x, updates }))} />;
@@ -2080,7 +2008,7 @@ export default function Settings() {
     case 'security':
       body = (
         <>
-          <SetCard icon={KeyRound} title="Passwort ändern"
+          {sec?.password !== false && <SetCard icon={KeyRound} title="Passwort ändern" nav="Passwort"
             actions={<><span className="hint">Andere angemeldete Geräte werden dabei abgemeldet.</span><div className="spacer" />
               <button className="btn primary" onClick={changePassword} disabled={!!busy || !pw.current || !pw.next}>Passwort ändern</button></>}>
             <div className="form-grid">
@@ -2089,19 +2017,25 @@ export default function Settings() {
               <Field field={{ key: 'repeat', label: 'Wiederholen', type: 'password' }} value={pw.repeat} onChange={setPwField} />
             </div>
             <Result value={result.pw} />
-          </SetCard>
-          <TwoFactorSection Section={Section} />
+          </SetCard>}
+          {sec?.password !== false && <TwoFactorSection Section={Section} />}
+          <SsoSection Section={Section} />
           <SessionsSection Section={Section} />
         </>
       );
       break;
 
     case 'backup':
-      body = (
-        <SetCard title="Datenbank"
-          description="Lädt ein Archiv mit allen Datenbanken herunter: die gemeinsame (homelab.db) und für jeden Benutzer die private (users/…/personal.db), auch mit den gespeicherten Zugangsdaten. Hochgeladene Dateien und Bilder liegen auf dem Server im Ordner data/ und sind nicht enthalten. Wie du sie zurückspielst, steht in der README."
-          actions={<><div className="spacer" /><a className="btn primary" href="/api/backup"><Download size={15} /> Datenbanken herunterladen</a></>} />
-      );
+      body = <BackupSettings onState={(backup) => setSaved((x) => ({ ...x, backup }))} />;
+      break;
+    case 'audit':
+      body = <AuditLog />;
+      break;
+    case 'sso':
+      body = <SsoSettings onSaved={(sso) => setSaved((x) => ({ ...x, sso }))} />;
+      break;
+    case 'branding':
+      body = <BrandSettings />;
       break;
 
     default:

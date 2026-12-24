@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Upload, FolderPlus, Folder, File, FileText, FileImage, FileVideo, FileAudio, FileArchive, FileCode, FileSpreadsheet, Disc,
-  Download, Pencil, Trash2, ChevronRight, Users, Lock, HardDrive, Home, Search, LayoutGrid, List, X, CheckSquare, Eye, ExternalLink, RefreshCw,
+  Download, Pencil, Trash2, ChevronRight, Users, Lock, HardDrive, Home, Search, LayoutGrid, List, X, CheckSquare, Eye, ExternalLink, RefreshCw, History, RotateCcw,
 } from 'lucide-react';
 import { api, uploadWithProgress } from '../api.js';
 import { LoadError, Modal, Skeleton, opens, toast, useBusy, useLoad } from '../components/ui.jsx';
 import { canEdit } from '../access.js';
 import { bytes, dateTime, relative, pct } from '../format.js';
 import { MotionList } from '../motion.jsx';
+import TrashButton from '../components/Trash.jsx';
 
 const pref = {
   get: (k, d) => { try { return localStorage.getItem(`files.${k}`) ?? d; } catch { return d; } },
@@ -57,6 +58,48 @@ function NameDialog({ title, label, initial, action, onSubmit, onClose }) {
         </label>
       </form>
       {error && <div className="error-box" style={{ marginTop: 12 }}>{error}</div>}
+    </Modal>
+  );
+}
+
+function ReplaceDialog({ names, onPick, onClose }) {
+  const one = names.length === 1;
+  return (
+    <Modal title={one ? 'Datei gibt es schon' : `${names.length} Dateien gibt es schon`} onClose={onClose} asks={false}
+      footer={<><button type="button" className="btn" onClick={onClose}>Abbrechen</button><div className="spacer" /><button type="button" className="btn" onClick={() => onPick(false)}>Beide behalten</button><button type="button" className="btn primary" onClick={() => onPick(true)}>Ersetzen</button></>}>
+      <div className="stack">
+        <p>{one ? <>In diesem Ordner liegt schon „{names[0]}“.</> : <>In diesem Ordner liegen schon: {names.slice(0, 8).map((n) => `„${shorten(n)}“`).join(', ')}{names.length > 8 && ` und ${names.length - 8} weitere`}.</>}</p>
+        <p className="hint">Beim Ersetzen bleibt die alte Datei 90 Tage unter „Frühere Fassungen“. „Beide behalten“ hängt der neuen eine Nummer an.</p>
+      </div>
+    </Modal>
+  );
+}
+
+function VersionsDialog({ entry, path, onChanged, onClose }) {
+  const { data, error, reload } = useLoad(path, (signal) => api.get(`/api/files/versions?path=${encodeURIComponent(path)}`, signal));
+  const [busy, once] = useBusy();
+  const restore = once(async (_, v) => {
+    try { await api.post('/api/files/versions/restore', { path, id: v.id }); toast('Fassung wiederhergestellt'); onChanged(); reload(); } catch (e) { toast(e.message, true); }
+  });
+  return (
+    <Modal title="Frühere Fassungen" onClose={onClose} asks={false} footer={<><div className="spacer" /><button type="button" className="btn" onClick={onClose}>Schließen</button></>}>
+      {!data ? <Skeleton error={error} onRetry={reload} /> : (
+        <>
+          <ul className="tr-list">
+            <li className="tr-row"><span className="tr-main"><strong>{entry.name}</strong><small>Jetzige Fassung · {dateTime(data.now.at)} · {bytes(data.now.size)}</small></span></li>
+            {data.versions.map((v) => (
+              <li key={v.id} className="tr-row">
+                <span className="tr-main"><strong>{dateTime(v.at)}</strong><small>{[bytes(v.size), v.by && `ersetzt von ${v.by}`].filter(Boolean).join(' · ')}</small></span>
+                <span className="btn-group">
+                  <a className="btn sm icon" href={`/api/files/versions/download?path=${encodeURIComponent(path)}&id=${encodeURIComponent(v.id)}`} title="Herunterladen" aria-label={`Fassung vom ${dateTime(v.at)} herunterladen`}><Download size={14} /></a>
+                  {canEdit('files') && <button type="button" className="btn sm" disabled={busy} onClick={(e) => restore(e, v)}><RotateCcw size={14} /> Wiederherstellen</button>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {!data.versions.length && <p className="hint">Noch keine älteren. Lädst du eine Datei mit demselben Namen hoch und wählst „Ersetzen“, bleibt die alte hier 90 Tage, höchstens zehn je Datei.</p>}
+        </>
+      )}
     </Modal>
   );
 }
@@ -118,6 +161,8 @@ export default function Files() {
   const [selected, setSelected] = useState(new Set());
   const [dialog, setDialog] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [taken, setTaken] = useState(null);
+  const [versions, setVersions] = useState(null);
   const input = useRef();
   const [params, setParams] = useSearchParams();
   const setSort = (v) => { setSortState(v); pref.set('sort', v); };
@@ -164,7 +209,7 @@ export default function Files() {
       fd.append('files', item.file);
       patch(item.id, { progress: 0, error: null });
       try {
-        await uploadWithProgress(`/api/files/upload?path=${encodeURIComponent(item.to)}`, fd, (progress) => patch(item.id, { progress }));
+        await uploadWithProgress(`/api/files/upload?path=${encodeURIComponent(item.to)}${item.replace ? '&replace=1' : ''}`, fd, (progress) => patch(item.id, { progress }));
         done += 1;
         setUploads((u) => u.filter((x) => x.id !== item.id));
       } catch (e) {
@@ -179,9 +224,11 @@ export default function Files() {
   const upload = (files) => {
     const batch = [...files].map((f, i) => ({ id: `${Date.now()}-${i}`, name: f.name, size: f.size, progress: 0, file: f, to: path }));
     if (!batch.length) return;
-    setUploads((u) => [...u, ...batch]);
-    send(batch);
+    const there = new Set(stale ? [] : (entries || []).filter((e) => !e.dir).map((e) => e.name));
+    if (batch.some((x) => there.has(x.name))) setTaken({ batch, names: batch.map((x) => x.name).filter((n) => there.has(n)) });
+    else start(batch);
   };
+  const start = (batch) => { setUploads((u) => [...u, ...batch]); send(batch); };
   const failedUploads = uploads.filter((u) => u.error);
 
   const [copying, once] = useBusy();
@@ -212,8 +259,8 @@ export default function Files() {
   const removeMany = async (list) => {
     const names = list.map((e) => `${e.dir ? '📁 ' : ''}${e.name}`);
     const msg = list.length === 1
-      ? `${list[0].dir ? 'Ordner (mit gesamtem Inhalt)' : 'Datei'} "${list[0].name}" löschen?`
-      : `${list.length} Einträge löschen?\n\n${names.slice(0, 12).join('\n')}${names.length > 12 ? '\n…' : ''}`;
+      ? `${list[0].dir ? 'Ordner (mit gesamtem Inhalt)' : 'Datei'} „${list[0].name}“ in den Papierkorb verschieben?`
+      : `${list.length} Einträge in den Papierkorb verschieben?\n\n${names.slice(0, 12).join('\n')}${names.length > 12 ? '\n…' : ''}`;
     if (!window.confirm(msg)) return;
     await forEach(list, (e) => api.del(`/api/files?path=${encodeURIComponent(join(e.name))}`));
   };
@@ -253,6 +300,7 @@ export default function Files() {
     <div className="btn-group file-actions" onClick={(ev) => ev.stopPropagation()}>
       {!e.dir && previewable(e) && <button className="btn sm icon opt" title="Vorschau" onClick={() => setPreview(e.name)}><Eye size={14} /></button>}
       {!e.dir && <a className="btn sm icon opt" title="Herunterladen" href={downloadUrl(e.name)}><Download size={14} /></a>}
+      {!e.dir && <button className="btn sm icon opt" title="Frühere Fassungen" onClick={() => setVersions(e)}><History size={14} /></button>}
       {canEdit('files') && <button className="btn sm icon opt" title={inShared ? 'Zu den eigenen Dateien kopieren' : 'Nach „Gemeinsam“ kopieren'} disabled={copying} onClick={(ev) => share(ev, [e])}>{inShared ? <Lock size={14} /> : <Users size={14} />}</button>}
       <button className="btn sm icon" title="Umbenennen" onClick={() => rename(e)}><Pencil size={14} /></button>
       <button className="btn sm icon danger" title="Löschen" onClick={() => removeMany([e])}><Trash2 size={14} /></button>
@@ -267,6 +315,7 @@ export default function Files() {
           <div className="sub">Ablage für Konfigurationen, ISOs, Handbücher und Backups</div>
         </div>
         <div className="spacer" />
+        <TrashButton base="/api/files" onChanged={load} />
         <button className="btn" onClick={mkdir}><FolderPlus size={15} /> Ordner</button>
         <button className="btn primary" onClick={() => input.current.click()}><Upload size={15} /> Hochladen</button>
         <input ref={input} type="file" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
@@ -278,19 +327,19 @@ export default function Files() {
           <div className="files-storage-main">
             <div className="files-storage-head">
               <strong>{stats ? `${bytes(stats.size)} in ${stats.files.toLocaleString('de-DE')} ${stats.files === 1 ? 'Datei' : 'Dateien'}` : 'Speicher'}</strong>
-              {stats && <span className="faint">{stats.folders} Ordner</span>}
+              {stats && <span className="faint">{stats.folders} Ordner{stats.trash > 0 && ` · ${bytes(stats.trash)} im Papierkorb und in Fassungen`}</span>}
               <div className="spacer" />
               {disk && <span className="faint">{bytes(disk.free)} frei von {bytes(disk.total)}</span>}
             </div>
             {disk && (
-              <div className="files-storage-bar" title={`Belegt: ${bytes(usedDisk)} · davon Portal-Dateien ${bytes(stats?.size || 0)}`}>
+              <div className="files-storage-bar" title={`Belegt: ${bytes(usedDisk)} · davon Nexus-Dateien ${bytes(stats?.size || 0)}`}>
                 <div className="other" style={{ width: `${pct(usedDisk - (stats?.size || 0), disk.total)}%` }} />
                 <div className="mine" style={{ width: `${pct(stats?.size || 0, disk.total)}%` }} />
               </div>
             )}
             {disk && (
               <div className="files-storage-legend">
-                <span><i className="mine" /> Portal-Dateien</span>
+                <span><i className="mine" /> Nexus-Dateien</span>
                 <span><i className="other" /> Sonstiges auf dem Laufwerk</span>
                 <span><i /> Frei</span>
               </div>
@@ -452,6 +501,8 @@ export default function Files() {
         )}
       </div>
 
+      {taken && <ReplaceDialog names={taken.names} onClose={() => setTaken(null)} onPick={(replace) => { start(taken.batch.map((x) => ({ ...x, replace: replace && taken.names.includes(x.name) }))); setTaken(null); }} />}
+      {versions && <VersionsDialog entry={versions} path={join(versions.name)} onChanged={load} onClose={() => setVersions(null)} />}
       {dialog && <NameDialog {...dialog} onClose={() => setDialog(null)} />}
       {preview && previewIndex >= 0 && (
         <Preview entry={previewList[previewIndex]} url={rawUrl(preview)} downloadUrl={downloadUrl(preview)} onClose={() => setPreview(null)}
