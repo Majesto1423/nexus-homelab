@@ -2,6 +2,15 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 26.12.1 – 24.12.2026
+
+- Versionsnummern: Ab jetzt stehen sie für Jahr, Monat und laufendes Update. 26.12.1 ist das erste nach diesem Schema im Dezember 2026, im Januar geht es mit 27.1.1 los. Am Aktualisieren ändert sich nichts.
+- Sicherheit: Das Paket ws hinter der VM-Konsole schließt zwei Lücken, über die sich ein Server lahmlegen lässt. In Nexus kam nur heran, wer angemeldet ist und Proxmox bearbeiten darf.
+- Sicherheit: Im Protokoll des Containers stehen keine Steuerzeichen mehr. Ein präparierter Benutzername bei einer fehlgeschlagenen Anmeldung konnte vorher die Anzeige im Terminal verändern.
+- E-Mails: Das Paket für den Versand (nodemailer) ist auf dem Stand 10.6.10.
+- Quellcode: Die Kommentare sind gekürzt und durchgehend englisch, auch in .env.example. Das betrifft rund 230 Dateien. Wer den Code selbst angepasst hat, muss beim Zusammenführen mit Konflikten rechnen.
+- Die Datenbank bleibt unverändert, der Weg zurück auf 1.10.0 ist also möglich.
+
 ## 1.10.0 – 23.12.2026
 
 - Benutzer: Bei jedem Konto lässt sich jetzt eine E-Mail-Adresse eintragen, an sie gehen die Meldungen dieser Person. Ihre eigene Adresse kann jede Person auch selbst unter Einstellungen → E-Mail ändern.

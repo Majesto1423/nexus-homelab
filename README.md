@@ -113,6 +113,8 @@ Wenn etwas klemmt:
 
 ### Version festlegen
 
+Versionen heißen nach Jahr, Monat und laufendem Update: 26.12.1 ist das erste Update nach diesem Schema im Dezember 2026. Die Versionen davor gehen bis 1.10.0.
+
 Ohne Angabe nimmt Nexus immer die neueste Version. Mit `NEXUS_VERSION=1.7.0` in `.env` bleibt es auf dieser, bis du die Zahl änderst und `docker compose up -d` ausführst. So kommst du auch auf eine ältere Version zurück, aber nur, wenn die neuere die Datenbank nicht umgebaut hat. Steht in der [Änderungsliste](CHANGELOG.md) nichts davon, geht es. Sonst brauchst du dafür das Backup von vorher.
 
 ### Selbst bauen

@@ -60,6 +60,8 @@ describe('update notice (updates.js)', () => {
     assert.equal(newer('1.6.1', '1.6.0'), true);
     assert.equal(newer('1.10.0', '1.9.9'), true);
     assert.equal(newer('2.0.0', '1.99.99'), true);
+    assert.equal(newer('26.12.1', '1.10.0'), true);
+    assert.equal(newer('27.1.1', '26.12.9'), true);
     assert.equal(newer('1.6.0', '1.6.0'), false);
     assert.equal(newer('1.5.9', '1.6.0'), false);
   });
