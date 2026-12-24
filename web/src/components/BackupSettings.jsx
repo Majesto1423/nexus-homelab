@@ -89,7 +89,7 @@ function Plan({ data, form, setForm, onSaved }) {
       {webdav ? (
         <>
           <div className="form-grid">
-            <Field field={{ key: 'url', label: 'Adresse des Ordners', placeholder: 'https://nas.example.de/dav/nexus', full: true, hint: 'Nextcloud: https://…/remote.php/dav/files/BENUTZER/Ordner. Den Ordner musst du vorher anlegen.' }} value={form.url} onChange={set} />
+            <Field field={{ key: 'url', label: 'Adresse des Ordners', placeholder: 'https://nas.example.de/dav/nexus', full: true, hint: 'Nextcloud: https://…/remote.php/dav/files/BENUTZER/Ordner. Fehlt der Ordner, legt Nexus ihn an.' }} value={form.url} onChange={set} />
             <Field field={{ key: 'user', label: 'Benutzername' }} value={form.user} onChange={set} />
             <Field field={{ key: 'pass', label: 'Passwort', type: 'password', placeholder: secretPh(saved.hasPass && form.url === saved.url) }} value={form.pass} onChange={set} />
           </div>
