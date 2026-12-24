@@ -6,6 +6,7 @@ import { sendNtfy } from '../ntfy.js';
 import { sendMail, testMessage } from '../mailer.js';
 import { parseWindows } from '../maintenance.js';
 import { allNodeWindows } from '../pvemaint.js';
+import { fromOthers } from '../shares.js';
 import { tell } from '../tell.js';
 import { HttpError, ah, isDate, isoDay, ownKey, text, optDate } from '../util.js';
 import { moduleJob, moduleOn, urlFilter } from '../modules.js';
@@ -599,14 +600,19 @@ const LAYER_ITEMS = {
   },
   trips(from, to) {
     const out = [];
-    for (const t of db.prepare('SELECT id, title, destination, start_date, end_date, color FROM trips WHERE start_date <= ? AND end_date >= ?').all(to, from)) {
-      out.push({ key: `trip:${t.id}`, date: t.start_date, end_date: t.end_date !== t.start_date ? t.end_date : null, title: t.title, sub: t.destination, url: `/travel/${t.id}`, color: color(t.color) || undefined });
-    }
     const LABEL = { flight: 'Flug', train: 'Zug', bus: 'Bus', car: 'Mietwagen', ferry: 'Fähre', stay: 'Check-in', other: 'Termin' };
-    for (const b of db.prepare('SELECT * FROM trip_bookings WHERE start_date >= ? AND start_date <= ?').all(from, to)) {
-      const route = [b.from_place, b.to_place].filter(Boolean).join(' → ');
-      out.push({ key: `booking:${b.id}`, date: b.start_date, time: TIME_RE.test(b.start_time || '') ? b.start_time : null, title: `${LABEL[b.kind] || 'Termin'}: ${route || b.title}`, sub: b.booking_ref ? `Buchung ${b.booking_ref}` : b.title, url: `/travel/${b.trip_id}/bookings` });
-    }
+    const add = (t, owner) => {
+      const [mark, of] = owner ? [`${owner.id}-`, `?of=${owner.id}`] : ['', ''];
+      if (t.start_date <= to && t.end_date >= from) {
+        out.push({ key: `trip:${mark}${t.id}`, date: t.start_date, end_date: t.end_date !== t.start_date ? t.end_date : null, title: t.title, sub: [t.destination, owner && `von ${owner.name}`].filter(Boolean).join(' · ') || null, url: `/travel/${t.id}${of}`, color: color(t.color) || undefined });
+      }
+      for (const b of db.prepare('SELECT * FROM trip_bookings WHERE trip_id = ? AND start_date >= ? AND start_date <= ?').all(t.id, from, to)) {
+        const route = [b.from_place, b.to_place].filter(Boolean).join(' → ');
+        out.push({ key: `booking:${mark}${b.id}`, date: b.start_date, time: TIME_RE.test(b.start_time || '') ? b.start_time : null, title: `${LABEL[b.kind] || 'Termin'}: ${route || b.title}`, sub: b.booking_ref ? `Buchung ${b.booking_ref}` : b.title, url: `/travel/${b.trip_id}/bookings${of}` });
+      }
+    };
+    for (const t of db.prepare('SELECT * FROM trips').all()) add(t, null);
+    fromOthers('trip', (t, { owner }) => add(t, owner));
     return out;
   },
   food(from, to) {

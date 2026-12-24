@@ -1,5 +1,5 @@
 import express from 'express';
-import { db, getSetting, personalSchema, setSetting } from '../db.js';
+import { db, getSetting, personalSchema, runAs, setSetting } from '../db.js';
 import { mayWrite } from '../access.js';
 import { HttpError, ah, isDate, isoDay, optAmount, ownKey, text } from '../util.js';
 import { importImage } from './files.js';
@@ -7,6 +7,7 @@ import { fetchPage } from '../webfetch.js';
 import { decodeEntities, ldBlocks, lower, metaOf, stripTags, typeIs } from '../html.js';
 import { bookExpense } from './finance.js';
 import { moduleOn } from '../modules.js';
+import { fromOthers, isGuest, shareCounts } from '../shares.js';
 
 personalSchema(() => {
   const newAccount = !db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'pantry_staples'").get();
@@ -474,9 +475,14 @@ export function planIngredients(from, to) {
 
 export const foodRouter = express.Router();
 
+const openOn = (id) => db.prepare('SELECT COUNT(*) AS n FROM shopping_items WHERE list_id = ? AND checked_at IS NULL').get(id).n;
+
 foodRouter.get('/food/meta', (req, res) => {
   const lists = db.prepare(`SELECT l.id, l.name, l.color, (SELECT COUNT(*) FROM shopping_items i WHERE i.list_id = l.id AND i.checked_at IS NULL) AS open
     FROM shopping_lists l WHERE l.archived = 0 ORDER BY l.sort, l.id`).all();
+  const counts = shareCounts('list');
+  for (const l of lists) l.shared = counts.get(l.id) || 0;
+  lists.push(...fromOthers('list', (l, more) => ({ id: l.id, name: l.name, color: l.color, open: openOn(l.id), ...more })));
   const tags = new Map();
   for (const r of db.prepare('SELECT tags FROM recipes').all()) for (const t of json(r.tags, [])) tags.set(t, (tags.get(t) || 0) + 1);
   res.json({
@@ -681,7 +687,7 @@ foodRouter.post('/food/lists/:id/items', (req, res) => {
       if (r.recipe_id) ({ amount, unit } = shoppingAmount(amount, unit));
       addItem(list.id, {
         name, amount, unit, note: text(r.note, 160),
-        section: SECTIONS.includes(r.section) ? r.section : null, recipe_id: Number(r.recipe_id) || null, price: optAmount(r.price, 'Preis', 100000),
+        section: SECTIONS.includes(r.section) ? r.section : null, recipe_id: isGuest(req) ? null : Number(r.recipe_id) || null, price: optAmount(r.price, 'Preis', 100000),
       });
     }
   })();
@@ -732,14 +738,17 @@ foodRouter.post('/food/lists/:id/checkout', (req, res) => {
   // the first try did arrive and only the answer got lost, or someone else was faster
   if (!checked.length && b.count > 0) throw new HttpError(409, 'Dieser Einkauf ist schon abgeschlossen. Auf der Liste ist nichts mehr abgehakt.');
   let txId = null;
+  // whoever does the shopping pays, also with the list of somebody else
+  const book = () => runAs(req.user, () => {
+    if (!mayWrite('finance')) return null;
+    const names = checked.map((i) => i.name);
+    const note = `Einkauf · ${checked.length} Artikel${names.length ? `: ${names.slice(0, 12).join(', ')}${names.length > 12 ? ' …' : ''}` : ''}`.slice(0, 600);
+    return bookExpense({ date, amount, category: text(b.category, 60) || 'Lebensmittel', payee: store || list.name, note });
+  });
   db.transaction(() => {
-    if (amount && b.book !== false && mayWrite('finance')) {
-      const names = checked.map((i) => i.name);
-      const note = `Einkauf · ${checked.length} ${checked.length === 1 ? 'Artikel' : 'Artikel'}${names.length ? `: ${names.slice(0, 12).join(', ')}${names.length > 12 ? ' …' : ''}` : ''}`.slice(0, 600);
-      txId = bookExpense({ date, amount, category: text(b.category, 60) || 'Lebensmittel', payee: store || list.name, note });
-    }
+    if (amount && b.book !== false) txId = book();
     db.prepare('INSERT INTO shopping_trips (list_id, date, store, amount, items, fin_tx_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(list.id, date, store, amount || null, JSON.stringify(checked.map((i) => ({ name: i.name, amount: i.amount, unit: i.unit, price: i.price }))), txId, Date.now());
+      .run(list.id, date, store, amount || null, JSON.stringify(checked.map((i) => ({ name: i.name, amount: i.amount, unit: i.unit, price: i.price }))), isGuest(req) ? null : txId, Date.now());
     db.prepare('DELETE FROM shopping_items WHERE list_id = ? AND checked_at IS NOT NULL').run(list.id);
   })();
   res.json({ list, items: itemsOf(list.id), booked: !!txId, tx_id: txId });
@@ -752,7 +761,7 @@ foodRouter.get('/food/trips', (req, res) => {
 
 foodRouter.get('/food/lists/:id/frequent', (req, res) => {
   const count = new Map();
-  for (const t of db.prepare('SELECT items FROM shopping_trips ORDER BY id DESC LIMIT 40').all()) {
+  for (const t of db.prepare('SELECT items FROM shopping_trips WHERE ? IS NULL OR list_id = ? ORDER BY id DESC LIMIT 40').all(...(isGuest(req) ? [Number(req.params.id), Number(req.params.id)] : [null, null]))) {
     for (const i of json(t.items, [])) { const k = keyOf(i.name); const c = count.get(k) || { name: i.name, n: 0 }; c.n++; count.set(k, c); }
   }
   const onList = new Set(db.prepare('SELECT name FROM shopping_items WHERE list_id = ? AND checked_at IS NULL').all(Number(req.params.id)).map((i) => keyOf(i.name)));

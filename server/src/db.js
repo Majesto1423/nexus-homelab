@@ -441,7 +441,10 @@ export function runAs(user, fn) {
   return als.run(u, fn);
 }
 /** multer answers from stream events and loses track of the person */
-export const keepUser = (middleware) => (req, res, next) => middleware(req, res, (e) => (e ? next(e) : runAs(req.user, next)));
+export const keepUser = (middleware) => (req, res, next) => {
+  const user = currentUser();
+  middleware(req, res, (e) => (e ? next(e) : runAs(user, next)));
+};
 export const runAsSystem = (fn) => als.run(null, fn);
 
 const stores = [];

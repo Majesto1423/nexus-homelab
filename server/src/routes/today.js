@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { agenda, addDays } from './planner.js';
 import { isoDay, yearBefore } from '../util.js';
 import { modulesOff, urlFilter } from '../modules.js';
+import { fromOthers } from '../shares.js';
 
 // Every part is optional: a missing table or a failing module only drops that part.
 export const todayRouter = express.Router();
@@ -45,7 +46,10 @@ todayRouter.get('/dashboard/today', (req, res) => {
     LEFT JOIN recipes r ON r.id = p.recipe_id WHERE p.date = ?`).all(today), [])
     .sort((a, b) => (MEAL_ORDER[a.meal] ?? 9) - (MEAL_ORDER[b.meal] ?? 9))
     .map((m) => ({ meal: m.meal, label: m.label, cooked: !!m.cooked_at }));
-  const shopping = safe(() => db.prepare("SELECT COUNT(*) AS n FROM shopping_items WHERE checked_at IS NULL").get().n, null);
+  const shopping = safe(() => {
+    const open = 'SELECT COUNT(*) AS n FROM shopping_items WHERE checked_at IS NULL';
+    return db.prepare(open).get().n + fromOthers('list', (l) => db.prepare(`${open} AND list_id = ?`).get(l.id).n).reduce((a, b) => a + b, 0);
+  }, null);
 
 
   const deadlines = [];
@@ -63,10 +67,11 @@ todayRouter.get('/dashboard/today', (req, res) => {
   deadlines.sort((a, b) => a.days - b.days);
 
   const trip = safe(() => {
-    const t = db.prepare('SELECT id, title, destination, start_date, end_date FROM trips WHERE end_date >= ? ORDER BY start_date LIMIT 1').get(today);
+    const [t] = [db.prepare('SELECT * FROM trips WHERE end_date >= ? ORDER BY start_date LIMIT 1').get(today), ...fromOthers('trip', (x, { owner }) => ({ ...x, of: owner.id }))]
+      .filter((x) => x && x.end_date >= today).sort((a, b) => a.start_date.localeCompare(b.start_date));
     if (!t) return null;
     const active = t.start_date <= today;
-    return { id: t.id, title: t.title, destination: t.destination, start: t.start_date, end: t.end_date, active, days: active ? daysBetween(today, t.end_date) : daysBetween(today, t.start_date), day: active ? daysBetween(t.start_date, today) + 1 : null };
+    return { id: t.id, of: t.of || null, title: t.title, destination: t.destination, start: t.start_date, end: t.end_date, active, days: active ? daysBetween(today, t.end_date) : daysBetween(today, t.start_date), day: active ? daysBetween(t.start_date, today) + 1 : null };
   }, null);
 
   const wishes = safe(() => db.prepare("SELECT COUNT(*) AS n FROM wishes WHERE status = 'open' AND target_price IS NOT NULL AND price IS NOT NULL AND price <= target_price").get().n, 0);

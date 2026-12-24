@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import multer from 'multer';
-import { addColumn, db, filesRoot, getSetting, keepUser, personalAlert, personalSchema, setSetting, userDir, ALERT_DEFAULTS } from '../db.js';
+import { addColumn, currentUser, db, filesRoot, getSetting, keepUser, personalAlert, personalSchema, runAs, setSetting, userDir, ALERT_DEFAULTS } from '../db.js';
 import { can } from '../access.js';
 import { HttpError, ah, isDate, isoDay, optAmount, ownKey, text, optDate, uploadLimit } from '../util.js';
 import { decodeEntities, stripTags } from '../html.js';
@@ -14,6 +14,8 @@ import * as openverse from '../openverse.js';
 import { tipsFor, currencyOf, localWeather } from '../travelTips.js';
 import { nearby, parseBox, wikiInfo } from '../nearby.js';
 import { bookExpense } from './finance.js';
+import { sendRaw } from './files.js';
+import { dropShares, fromOthers, isGuest, shareCounts } from '../shares.js';
 import { moduleJob } from '../modules.js';
 
 personalSchema(() => {
@@ -203,7 +205,11 @@ const SUMMARY = `
   FROM trips t`;
 
 travelRouter.get('/travel/trips', (req, res) => {
-  res.json(db.prepare(`${SUMMARY} ORDER BY t.start_date DESC, t.id DESC`).all().map((t) => ({ ...t, cost: round(t.cost) })));
+  const counts = shareCounts('trip');
+  const sum = (t, more) => ({ ...t, cost: round(t.cost), ...more });
+  const own = db.prepare(`${SUMMARY} ORDER BY t.start_date DESC, t.id DESC`).all().map((t) => sum(t, { shared: counts.get(t.id) || 0 }));
+  const others = fromOthers('trip', (t, more) => sum(db.prepare(`${SUMMARY} WHERE t.id = ?`).get(t.id), more));
+  res.json([...own, ...others].sort((a, b) => b.start_date.localeCompare(a.start_date)));
 });
 
 travelRouter.get('/travel/trips/:id', (req, res) => {
@@ -215,6 +221,8 @@ travelRouter.get('/travel/trips/:id', (req, res) => {
     packing: db.prepare('SELECT * FROM trip_packing WHERE trip_id = ? ORDER BY sort, id').all(trip.id),
     expenses: db.prepare('SELECT * FROM trip_expenses WHERE trip_id = ? ORDER BY date, id').all(trip.id),
     currency: currencyOf(trip.country_code),
+    shared: isGuest(req) ? 0 : shareCounts('trip').get(trip.id) || 0,
+    owner: isGuest(req) ? { id: currentUser().id, name: currentUser().username } : null,
   });
 });
 
@@ -251,6 +259,7 @@ travelRouter.delete('/travel/trips/:id', (req, res) => {
   db.transaction(() => {
     if (req.query.finance === 'delete') for (const type of Object.keys(COST_TABLES)) deleteExpenses(type, 'trip_id', id);
     db.prepare('DELETE FROM trips WHERE id = ?').run(id);
+    dropShares('trip', id);
   })();
   removeCoverFile(old?.cover_file);
   res.json({ ok: true });
@@ -397,6 +406,14 @@ travelRouter.post('/travel/bookings/:id/file', keepUser(upload.single('file')), 
   res.json(db.prepare('SELECT * FROM trip_bookings WHERE id = ?').get(b.id));
 });
 
+const sendTripFile = (table, id, res) => {
+  const f = db.prepare(`SELECT file FROM ${table} WHERE id = ?`).get(Number(id));
+  if (!f?.file) throw new HttpError(404, 'Datei nicht gefunden');
+  sendRaw(res, f.file);
+};
+travelRouter.get('/travel/bookings/:id/file', (req, res) => sendTripFile('trip_bookings', req.params.id, res));
+travelRouter.get('/travel/item-files/:id', (req, res) => sendTripFile('trip_item_files', req.params.id, res));
+
 travelRouter.delete('/travel/bookings/:id/file', (req, res) => {
   db.prepare('UPDATE trip_bookings SET file = NULL WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
@@ -461,6 +478,7 @@ travelRouter.post('/travel/trips/:id/packing/import', (req, res) => {
   } else if (req.body?.from === 'default') {
     rows = Object.entries(DEFAULT_PACKING).flatMap(([category, list]) => list.map((title) => ({ category, title })));
   } else {
+    if (isGuest(req)) throw new HttpError(403, 'Aus einer anderen Reise übernimmt nur, wem diese Reise gehört');
     const source = tripOf(req.body?.from);
     rows = db.prepare('SELECT category, title FROM trip_packing WHERE trip_id = ? ORDER BY sort, id').all(source.id);
   }
@@ -672,11 +690,21 @@ function bookingEvents(b) {
   }].filter(Boolean);
 }
 
+const allTrips = () => [
+  ...db.prepare('SELECT * FROM trips').all().map((trip) => ({ trip, owner: null })),
+  ...fromOthers('trip', (trip, { owner }) => ({ trip, owner })),
+].sort((x, y) => x.trip.start_date.localeCompare(y.trip.start_date));
+const inTrip = (owner, fn) => (owner ? runAs(owner.id, fn) : fn());
+
 travelRouter.get('/travel/today', ah(async (req, res) => {
   const home = isoDay(new Date());
-  const trip = db.prepare('SELECT * FROM trips WHERE start_date <= ? AND end_date >= ? ORDER BY start_date DESC LIMIT 1').get(addDaysIso(home, 1), addDaysIso(home, -1))
-    || db.prepare('SELECT * FROM trips WHERE start_date > ? AND start_date <= ? ORDER BY start_date LIMIT 1').get(home, addDaysIso(home, 2));
-  if (!trip) return res.json({ trip: null });
+  const trips = allTrips();
+  const next = trips.findLast(({ trip: t }) => t.start_date <= addDaysIso(home, 1) && t.end_date >= addDaysIso(home, -1))
+    || trips.find(({ trip: t }) => t.start_date > home && t.start_date <= addDaysIso(home, 2));
+  res.json(next ? await inTrip(next.owner, () => todayIn(next.trip, next.owner)) : { trip: null });
+}));
+
+async function todayIn(trip, owner) {
   let lat = trip.lat;
   let lng = trip.lng;
   let cc = trip.country_code;
@@ -690,7 +718,7 @@ travelRouter.get('/travel/today', ah(async (req, res) => {
   const today = localNow.slice(0, 10);
   const nowAt = localNow.slice(0, 16);
   const running = today >= trip.start_date && today <= trip.end_date;
-  if (!running && !(trip.start_date > today && trip.start_date <= addDaysIso(today, 2))) return res.json({ trip: null });
+  if (!running && !(trip.start_date > today && trip.start_date <= addDaysIso(today, 2))) return { trip: null };
 
   const bookings = db.prepare('SELECT * FROM trip_bookings WHERE trip_id = ?').all(trip.id);
   const until = `${addDaysIso(today, running ? 1 : 2)}T23:59`;
@@ -701,7 +729,8 @@ travelRouter.get('/travel/today', ah(async (req, res) => {
   const items = running ? withFiles(db.prepare('SELECT * FROM trip_items WHERE trip_id = ? AND day = ? ORDER BY sort, id').all(trip.id, today)) : [];
   const spent = db.prepare('SELECT COALESCE(SUM(eur), 0) AS s, COUNT(*) AS n FROM trip_expenses WHERE trip_id = ? AND date = ?').get(trip.id, today);
   const packOpen = db.prepare('SELECT COUNT(*) AS n FROM trip_packing WHERE trip_id = ? AND checked = 0').get(trip.id).n;
-  res.json({
+  return {
+    owner,
     trip: { id: trip.id, title: trip.title, destination: trip.destination, start_date: trip.start_date, end_date: trip.end_date, color: trip.color, cover: trip.cover, cover_file: trip.cover_file },
     mode: running ? 'running' : 'soon',
     today,
@@ -715,8 +744,8 @@ travelRouter.get('/travel/today', ah(async (req, res) => {
     spent: { eur: round(spent.s), count: spent.n },
     packOpen,
     currency: currencyOf(cc),
-  });
-}));
+  };
+}
 
 const ASSET_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -1054,12 +1083,12 @@ export function tripReminder(trip, tomorrow) {
   return lines;
 }
 
-async function sendTripReminder(trip, lines, failed = []) {
+async function sendTripReminder(trip, lines, failed = [], owner = null) {
   const settings = getSetting('alerts', ALERT_DEFAULTS);
   const message = lines.join('\n');
   personalAlert('Reisen', `${trip.title}: ${lines[0]}`);
   const jobs = [];
-  if (settings.ntfy) jobs.push(sendNtfy('ok', trip.title, message, undefined, { tags: ['airplane'], click: `homelab://open/travel/${trip.id}` }).catch((e) => { failed.push(e); console.error('ntfy fehlgeschlagen:', e.message); }));
+  if (settings.ntfy) jobs.push(sendNtfy('ok', trip.title, message, undefined, { tags: ['airplane'], click: `homelab://open/travel/${trip.id}${owner ? `?of=${owner.id}` : ''}` }).catch((e) => { failed.push(e); console.error('ntfy fehlgeschlagen:', e.message); }));
   if (settings.email) jobs.push(sendMail(`[Nexus] Reise: ${trip.title}`, `${message}\n\nNexus → Reisen`).catch((e) => { failed.push(e); console.error('E-Mail fehlgeschlagen:', e.message); }));
   await Promise.all(jobs);
 }
@@ -1070,13 +1099,13 @@ function checkReminders(now = new Date()) {
   const tomorrow = isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
   const state = getSetting('travel_reminders', { sent: [] });
   const sent = new Set(state.sent);
-  const trips = db.prepare('SELECT * FROM trips WHERE end_date >= ? AND start_date <= ?').all(tomorrow, addDaysIso(tomorrow, 2));
-  for (const trip of trips) {
-    const key = `${trip.id}:${tomorrow}`;
+  const trips = allTrips().filter(({ trip: t }) => t.end_date >= tomorrow && t.start_date <= addDaysIso(tomorrow, 2));
+  for (const { trip, owner } of trips) {
+    const key = `${owner ? `${owner.id}-` : ''}${trip.id}:${tomorrow}`;
     if (sent.has(key)) continue;
     sent.add(key);
-    const lines = tripReminder(trip, tomorrow);
-    if (lines.length) sendTripReminder(trip, lines).catch((e) => console.error('Reisen: Erinnerung fehlgeschlagen', e));
+    const lines = inTrip(owner, () => tripReminder(trip, tomorrow));
+    if (lines.length) sendTripReminder(trip, lines, [], owner).catch((e) => console.error('Reisen: Erinnerung fehlgeschlagen', e));
   }
   setSetting('travel_reminders', { sent: [...sent].slice(-200) });
 }

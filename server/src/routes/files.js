@@ -190,14 +190,15 @@ filesRouter.get('/files/download', (req, res) => {
 // script-free sandbox. Not PDFs, the browser's viewer refuses to work in one.
 const ACTIVE = /\.(html?|xht|xhtml|xml|xsl|xslt|js|mjs|cjs)$/i;
 const SANDBOX = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'";
-filesRouter.get('/files/raw', (req, res) => {
-  const file = pathOf(req.query.path);
+export function sendRaw(res, rel) {
+  const file = pathOf(rel);
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new HttpError(404, 'Datei nicht gefunden');
   const headers = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=60' };
   if (!/\.pdf$/i.test(file)) headers['Content-Security-Policy'] = SANDBOX;
   if (ACTIVE.test(file)) headers['Content-Type'] = 'text/plain; charset=utf-8';
   res.sendFile(file, { dotfiles: 'allow', headers });
-});
+}
+filesRouter.get('/files/raw', (req, res) => sendRaw(res, req.query.path));
 
 filesRouter.get('/files/stats', (req, res) => {
   let size = 0;

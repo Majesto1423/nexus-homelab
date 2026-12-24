@@ -45,6 +45,7 @@ const READING = [
   /^ping$/, /^wan\/check$/, /^services\/\d+\/check$/,
   /^spotify\/(play|player\/.*|token)$/,
   /^planner\/(settings|ics\/token|summary\/test)$/,
+  /^(travel|food)\/shared\/\d+\/\d+$/,
 ];
 
 export const isAdmin = () => Boolean(currentUser()?.admin);
