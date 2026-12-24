@@ -85,11 +85,11 @@ function VersionsDialog({ entry, path, onChanged, onClose }) {
     <Modal title="Frühere Fassungen" onClose={onClose} asks={false} footer={<><div className="spacer" /><button type="button" className="btn" onClick={onClose}>Schließen</button></>}>
       {!data ? <Skeleton error={error} onRetry={reload} /> : (
         <>
-          <ul className="tr-list">
-            <li className="tr-row"><span className="tr-main"><strong>{entry.name}</strong><small>Jetzige Fassung · {dateTime(data.now.at)} · {bytes(data.now.size)}</small></span></li>
+          <ul className="rec-list">
+            <li className="rec-row"><span className="rec-main"><strong>{entry.name}</strong><small>Jetzige Fassung · {dateTime(data.now.at)} · {bytes(data.now.size)}</small></span></li>
             {data.versions.map((v) => (
-              <li key={v.id} className="tr-row">
-                <span className="tr-main"><strong>{dateTime(v.at)}</strong><small>{[bytes(v.size), v.by && `ersetzt von ${v.by}`].filter(Boolean).join(' · ')}</small></span>
+              <li key={v.id} className="rec-row">
+                <span className="rec-main"><strong>{dateTime(v.at)}</strong><small>{[bytes(v.size), v.by && `ersetzt von ${v.by}`].filter(Boolean).join(' · ')}</small></span>
                 <span className="btn-group">
                   <a className="btn sm icon" href={`/api/files/versions/download?path=${encodeURIComponent(path)}&id=${encodeURIComponent(v.id)}`} title="Herunterladen" aria-label={`Fassung vom ${dateTime(v.at)} herunterladen`}><Download size={14} /></a>
                   {canEdit('files') && <button type="button" className="btn sm" disabled={busy} onClick={(e) => restore(e, v)}><RotateCcw size={14} /> Wiederherstellen</button>}

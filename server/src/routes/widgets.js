@@ -142,7 +142,10 @@ widgetsRouter.put('/widgets/weather/location', (req, res) => {
 
 widgetsRouter.get('/widgets/weather', ah(async (req, res) => {
   const loc = getSetting('weather', WEATHER_DEFAULTS);
-  if (loc.lat === null) return res.json({ location: null });
+  if (loc.lat === null) {
+    meteoUrl('search', {});
+    return res.json({ location: null });
+  }
   const data = await cached(`weather:${loc.lat}:${loc.lon}`, 10 * 60000, () => getJson(meteoUrl('forecast', {
     latitude: loc.lat,
     longitude: loc.lon,

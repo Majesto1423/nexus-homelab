@@ -33,7 +33,7 @@ function fromGroups(groups, ids) {
 
 function summary(u, groups) {
   const names = groups.filter((g) => u.groups.includes(g.id)).map((g) => g.name);
-  return [u.email || 'keine E-Mail-Adresse', u.admin ? 'Admin, darf alles' : rightsText(u.effective), names.length && counted(names.length, 'Gruppe', 'Gruppen').replace(/^1 Gruppe$/, `Gruppe ${names[0]}`),
+  return [u.email || 'keine E-Mail-Adresse', u.admin ? 'Admin, darf alles' : rightsText(u.effective), names.length > 1 ? `${names.length} Gruppen` : names.length && `Gruppe ${names[0]}`,
     u.twofactor && '2FA', u.sso && 'Firmenkonto', !u.joined ? waiting(u) : u.last_seen ? `zuletzt aktiv ${relative(u.last_seen)}` : 'zurzeit nicht angemeldet'].filter(Boolean).join(' · ');
 }
 

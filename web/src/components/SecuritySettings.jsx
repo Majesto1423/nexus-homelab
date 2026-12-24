@@ -172,7 +172,7 @@ export function SsoSection({ Section }) {
           <div className="ok-box row" style={{ gap: 8 }}><CheckCircle2 size={16} /> Verbunden{data.linked.name ? ` mit ${data.linked.name}` : ''} seit {dateTime(data.linked.linked_at)}</div>
           <div><button className="btn" onClick={unlink} disabled={busy}><Unplug size={15} /> Trennen</button></div>
         </>
-      ) : data.sso && <div><button className="btn primary" onClick={link} disabled={busy}><Link2 size={15} /> {data.sso.name} verbinden</button></div>}
+      ) : data.sso && (window.HomelabApp ? <p className="muted">Verbinden kannst du es nur im Browser, nicht in der Nexus-App.</p> : <div><button className="btn primary" onClick={link} disabled={busy}><Link2 size={15} /> {data.sso.name} verbinden</button></div>)}
       {result && <div className={result.ok ? 'ok-box' : 'error-box'}>{result.text}</div>}
     </Section>
   );

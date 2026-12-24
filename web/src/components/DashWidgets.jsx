@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
-import { canEdit } from '../access.js';
+import { canEdit, isAdmin } from '../access.js';
 import { Conflict, copyText, LoadError, Modal, Skeleton, toast, usePolled } from './ui.jsx';
 import { PingTool } from './NetDevices.jsx';
 import { bits } from './NetMonitor.jsx';
@@ -341,7 +341,9 @@ export function WeatherWidget({ size }) {
       <CardHead icon={Sun} title={w?.location ? w.location.name : 'Wetter'}>
         {w?.location && !picking && <button className="btn sm icon ghost" onClick={() => setPicking(true)} aria-label="Ort ändern" title="Ort ändern"><Settings2 size={15} /></button>}
       </CardHead>
-      {!w ? <Loading error={error} onRetry={reload} /> : picking || !w.location ? (
+      {!w && error?.code === 'not_configured' ? (
+        <div className="empty">In einer Firma braucht das Wetter einen Schlüssel von Open-Meteo. {isAdmin() ? <Link to="/settings/branding">Eintragen</Link> : 'Den trägt dein Admin ein.'}</div>
+      ) : !w ? <Loading error={error} onRetry={reload} /> : picking || !w.location ? (
         <>
           {!w.location && !picking && <div className="card-body muted" style={{ paddingBottom: 0 }}>Wähle den Ort für die Wettervorhersage.</div>}
           <LocationSearch onPick={pick} onCancel={w.location ? () => setPicking(false) : null} />

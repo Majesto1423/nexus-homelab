@@ -25,7 +25,7 @@ export const opens = (open) => ({
 const stay = () => {};
 
 // Without `onClose` only its own buttons close it. Typed text asks before it is thrown away; asks={false} where nothing
-// gets lost.
+// gets lost, `data-saves` around a part that saves on its own.
 export function Modal({ title, onClose, children, footer, wide, className = '', asks = true }) {
   const ref = useRef(null);
   const box = useRef(null);
@@ -34,7 +34,7 @@ export function Modal({ title, onClose, children, footer, wide, className = '', 
   const layer = useLayer(onClose || stay, typed && asks && onClose ? UNSAVED : '');
   useFocusInside(box);
   useDialogExit(ref, '.modal');
-  const onInput = ({ target }) => { if (!/^(checkbox|radio)$/.test(target.type) && !target.closest('[class*="search"]')) setTyped(true); };
+  const onInput = ({ target }) => { if (!/^(checkbox|radio)$/.test(target.type) && !target.closest('[class*="search"], [data-saves]')) setTyped(true); };
   return (
     <div ref={ref} className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose && dismiss(layer)}>
       <div ref={box} className={`modal ${wide ? 'wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={name} tabIndex={-1}>

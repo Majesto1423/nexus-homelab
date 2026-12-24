@@ -132,9 +132,10 @@ export default function Login({ setup, offline, again, sso: offered, onDone }) {
         {left && !error && <div className="error-box">{left}</div>}
         {sso && (
           <>
-            <a className={`btn ${withPassword ? '' : 'primary'} login-sso`} href={`/api/auth/sso/start?next=${encodeURIComponent(again ? '/' : `${window.location.pathname}${window.location.search}`)}`} target={again ? '_blank' : undefined} rel={again ? 'noopener' : undefined}><Fingerprint size={17} /> Mit {sso.name} anmelden</a>
-            {again && <span className="hint">Das öffnet einen neuen Tab. Komm danach hierher zurück.</span>}
-            {withPassword ? <div className="login-or"><span>oder mit Passwort</span></div>
+            {window.HomelabApp ? <div className="hint">Die Anmeldung mit {sso.name} geht nur im Browser, nicht in der Nexus-App.</div>
+              : <a className={`btn ${withPassword ? '' : 'primary'} login-sso`} href={`/api/auth/sso/start?next=${encodeURIComponent(again ? '/' : `${window.location.pathname}${window.location.search}`)}`} target={again ? '_blank' : undefined} rel={again ? 'noopener' : undefined}><Fingerprint size={17} /> Mit {sso.name} anmelden</a>}
+            {again && !window.HomelabApp && <span className="hint">Das öffnet einen neuen Tab. Komm danach hierher zurück.</span>}
+            {withPassword ? !window.HomelabApp && <div className="login-or"><span>oder mit Passwort</span></div>
               : <button type="button" className="link-btn" onClick={() => setByPassword(true)}>Als Admin mit Passwort anmelden</button>}
           </>
         )}

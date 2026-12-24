@@ -34,10 +34,10 @@ function TrashDialog({ base, onChanged, onClose }) {
     <Modal wide title="Papierkorb" onClose={onClose} asks={false}
       footer={<>{purgeable.length > 0 && <button type="button" className="btn danger" onClick={empty} disabled={busy}>Papierkorb leeren</button>}<div className="spacer" /><button type="button" className="btn" onClick={onClose}>Schließen</button></>}>
       {!data ? <Skeleton error={error} onRetry={reload} /> : !items.length ? <p className="muted">Der Papierkorb ist leer. Gelöschtes bleibt hier {data.days} Tage.</p> : (
-        <ul className="tr-list">
+        <ul className="rec-list">
           {items.map((i) => (
-            <li key={`${i.place || ''}${i.id}`} className="tr-row">
-              <span className="tr-main">
+            <li key={`${i.place || ''}${i.id}`} className="rec-row">
+              <span className="rec-main">
                 <strong>{i.name}{i.dir && <span className="faint"> (Ordner)</span>}</strong>
                 <small>{[i.path, i.size != null && bytes(i.size), i.note, `gelöscht ${dateTime(i.at)}${i.by ? ` von ${i.by}` : ''}`, leftText(i.at, data.days)].filter(Boolean).join(' · ')}</small>
               </span>

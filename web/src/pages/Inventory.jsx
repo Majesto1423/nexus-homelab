@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarClock, LayoutGrid, List, MapPin, Plus, Search, Settings2, ShieldAlert, Trash2, Wallet, Boxes } from 'lucide-react';
+import { CalendarClock, LayoutGrid, List, MapPin, Plus, Search, Settings2, ShieldAlert, Trash2, Wallet, Boxes, Paperclip, UserRoundCheck, FileDown, FileUp, Printer } from 'lucide-react';
 import { api } from '../api.js';
 import { amountInput, counted, date, daysUntil, money } from '../format.js';
 import { Field, Modal, PageSkeleton, TabRow, opens, toast, useLoad } from '../components/ui.jsx';
 import ImagePicker from '../components/ImagePicker.jsx';
 import InventoryBoardModal, { STANDARD_FIELDS, boardIcon } from '../components/InventoryBoardModal.jsx';
+import InventoryItem, { LoanBadge } from '../components/InventoryItem.jsx';
+import InventoryLabels from '../components/InventoryLabels.jsx';
+import InventoryImport from '../components/InventoryImport.jsx';
 import { Count, MotionList } from '../motion.jsx';
 
 // storage can be unavailable (private mode)
@@ -84,8 +87,10 @@ function ItemCard({ item, board, showBoard, onOpen }) {
         )}
         <div className="inv-foot">
           {item.location ? <span className="inv-loc"><MapPin size={12} /> {item.location}</span> : <span />}
+          {item.files > 0 && <span className="inv-files" title={counted(item.files, 'Datei', 'Dateien')}><Paperclip size={12} /> {item.files}</span>}
           {item.price ? <strong className="inv-price">{money(item.price)}</strong> : null}
         </div>
+        <LoanBadge loan={item.loan} />
         <WarrantyBadge value={item.warranty_until} />
       </div>
     </div>
@@ -110,7 +115,7 @@ function ItemTable({ items, boardOf, showBoard, onOpen }) {
                 <td>
                   <div className="inv-name">
                     <div className="inv-thumb">{r.image ? <img src={r.image} alt="" loading="lazy" /> : <Icon size={16} />}</div>
-                    <strong>{r.name}</strong>
+                    <span className="inv-row-name"><strong>{r.name}</strong><LoanBadge loan={r.loan} /></span>
                   </div>
                 </td>
                 {showBoard && <td className="muted">{boardOf(r)?.name || '–'}</td>}
@@ -138,16 +143,27 @@ export default function Inventory() {
   const [params, setParams] = useSearchParams();
   const linked = params.get('q');
   const linkedBoard = params.get('board');
+  const linkedItem = Number(params.get('item')) || null;
   const [active, setActiveState] = useState(() => (linked ? 'all' : linkedBoard || pref.get('board', 'all')));
   const [view, setViewState] = useState(() => pref.get('view', 'grid'));
   const [query, setQuery] = useState(linked || '');
   const [category, setCategory] = useState('');
   const [sort, setSort] = useState('name');
+  const [lent, setLent] = useState(false);
+  const [tool, setTool] = useState(null);
   useEffect(() => { if (linked || linkedBoard) setParams({}, { replace: true }); }, []);
   const [editing, setEditing] = useState(null);
   const [boardModal, setBoardModal] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // from the QR code on a label
+  useEffect(() => {
+    if (!linkedItem || !boards || !loaded) return;
+    const item = loaded.find((i) => i.id === linkedItem);
+    if (item) openItem(item); else toast('Diesen Eintrag gibt es nicht mehr', true);
+    setParams({}, { replace: true });
+  }, [linkedItem, boards, loaded]);
 
   const setActive = (v) => { setActiveState(v); setCategory(''); pref.set('board', v); };
   const setView = (v) => { setViewState(v); pref.set('view', v); };
@@ -166,11 +182,12 @@ export default function Inventory() {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return inBoard
-      .filter((i) => (!category || i.category === category)
-        && (!q || [i.name, i.category, i.manufacturer, i.model, i.serial, i.location, i.vendor, i.notes, i.extra]
+      .filter((i) => (!category || i.category === category) && (!lent || i.loan)
+        && (!q || [i.name, i.category, i.manufacturer, i.model, i.serial, i.location, i.vendor, i.notes, i.extra, i.loan?.person]
           .some((v) => v && String(v).toLowerCase().includes(q))))
       .sort(SORTS[sort][1]);
-  }, [inBoard, query, category, sort]);
+  }, [inBoard, query, category, sort, lent]);
+  const out = inBoard.filter((i) => i.loan).length;
 
   const stats = useMemo(() => {
     const value = inBoard.reduce((s, r) => s + (Number(r.price) || 0), 0);
@@ -217,7 +234,7 @@ export default function Inventory() {
   };
 
   const removeItem = async () => {
-    if (!window.confirm(`"${editing.name}" wirklich löschen?`)) return;
+    if (!window.confirm(`„${editing.name}“${items.find((i) => i.id === editing.id)?.files ? ' mit allen Anhängen' : ''} endgültig löschen?`)) return;
     try { await api.del(`/api/inventory/${editing.id}`); } catch (err) { setError(err.message); return; }
     setEditing(null);
     loadItems();
@@ -232,7 +249,7 @@ export default function Inventory() {
       <div className="page-head">
         <div>
           <h1>Inventar</h1>
-          <div className="sub">Alles, was du besitzt – in eigenen Boards organisiert</div>
+          <div className="sub">Geräte, Kaufbelege, Garantien und wer was hat</div>
         </div>
         <div className="spacer" />
         <div className="seg" role="group" aria-label="Ansicht">
@@ -288,9 +305,15 @@ export default function Inventory() {
         <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sortierung">
           {Object.entries(SORTS).map(([k, [l]]) => <option key={k} value={k}>Sortiert nach {l}</option>)}
         </select>
+        {(out > 0 || lent) && <button className={`btn ${lent ? 'on' : ''}`} aria-pressed={lent} onClick={() => setLent(!lent)}><UserRoundCheck size={15} /> Ausgegeben ({out})</button>}
         {board && (
-          <button className="btn" onClick={() => setBoardModal(board)}><Settings2 size={15} /> Board anpassen</button>
+          <button className="btn edit-only" onClick={() => setBoardModal(board)}><Settings2 size={15} /> Board anpassen</button>
         )}
+        <span className="btn-group">
+          <button className="btn" onClick={() => setTool('labels')} disabled={!visible.length}><Printer size={15} /> Etiketten</button>
+          <button className="btn edit-only" onClick={() => setTool('import')}><FileUp size={15} /> Import</button>
+          <a className="btn" href={`/api/inventory.csv${board ? `?board=${board.id}` : ''}`}><FileDown size={15} /> CSV</a>
+        </span>
       </div>
 
       {categories.length > 0 && (
@@ -337,9 +360,12 @@ export default function Inventory() {
             <button type="submit" hidden />
           </form>
           {error && <div className="error-box" style={{ marginTop: 14 }}>{error}</div>}
+          {editing.id ? <InventoryItem id={editing.id} onChanged={loadItems} /> : <p className="hint inv-later">Rechnungen anhängen und ausgeben kannst du nach dem Speichern.</p>}
         </Modal>
       )}
 
+      {tool === 'labels' && <InventoryLabels items={visible} onClose={() => setTool(null)} />}
+      {tool === 'import' && <InventoryImport boards={boards} board={board} onClose={() => setTool(null)} onDone={(id) => { setTool(null); loadBoards(); loadItems(); setActive(String(id)); }} />}
       {boardModal && (
         <InventoryBoardModal
           board={boardModal.id ? boardModal : null}
