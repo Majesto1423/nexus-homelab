@@ -2,13 +2,14 @@ import crypto from 'node:crypto';
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import QRCode from 'qrcode';
-import { db, parseUser, setSetting } from './db.js';
+import { GROUP_RIGHTS, db, getSetting, parseUser, setSetting } from './db.js';
 import { sessionsEnded } from './access.js';
 import { record } from './audit.js';
 import { HttpError, ah } from './util.js';
 import { alert, alertSettings } from './monitor.js';
 import { askForModules, modulesPending } from './modules.js';
 import { checkPassword, hashPassword } from './passwords.js';
+import { passwordAllowed, ssoInfo, ssoRouter } from './sso.js';
 
 const COOKIE = 'hl_session';
 const SESSION_TTL = 30 * 24 * 3600 * 1000;
@@ -20,7 +21,7 @@ const MAX_PER_USER = 10;
 const DUMMY_HASH = bcrypt.hashSync('homelab-portal-dummy', 12);
 
 // a broken cookie from another app on the same host must not break the portal
-function cookieValue(header, name) {
+export function cookieValue(header, name) {
   for (const part of String(header ?? '').split(';')) {
     const i = part.indexOf('=');
     if (i <= 0 || part.slice(0, i).trim() !== name) continue;
@@ -39,25 +40,35 @@ function forgetOldTouches(now) {
 export function sessionUser(req) {
   const token = cookieValue(req.headers.cookie, COOKIE);
   if (!token) return null;
-  const user = db.prepare(
-    'SELECT u.id, u.username, u.is_admin, u.permissions, s.rowid AS session FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires > ?'
-  ).get(token, Date.now());
+  const user = db.prepare(`SELECT users.id, users.username, users.is_admin, users.permissions, users.totp_secret IS NOT NULL AS twofactor, s.rowid AS session, s.sso, ${GROUP_RIGHTS}
+    FROM sessions s JOIN users ON users.id = s.user_id WHERE s.token = ? AND s.expires > ?`).get(token, Date.now());
   if (!user) return null;
   if (Date.now() - (touched.get(token) || 0) > 60000) {
     forgetOldTouches(Date.now());
     touched.set(token, Date.now());
     db.prepare('UPDATE sessions SET last_seen = ? WHERE token = ?').run(Date.now(), token);
   }
-  return { ...parseUser(user), session: user.session };
+  const known = parseUser(user);
+  return { ...known, session: user.session, sso: Boolean(user.sso), needsTwofactor: !user.twofactor && !user.sso && twofactorRequired(known) };
 }
 
-function startSession(req, res, userId) {
+export const TWOFACTOR_FOR = ['off', 'admins', 'all'];
+export const securitySettings = () => { const { twofactor } = getSetting('security', {}); return { twofactor: TWOFACTOR_FOR.includes(twofactor) ? twofactor : 'off' }; };
+const twofactorRequired = (user) => { const who = securitySettings().twofactor; return who === 'all' || (who === 'admins' && user.admin); };
+/** whoever still has to set up the second factor reaches nothing but /api/auth */
+export function secondFactorFirst(req, res, next) {
+  if (!req.user.needsTwofactor) return next();
+  return res.status(403).json({ error: 'Richte zuerst die Zwei-Faktor-Anmeldung ein', code: 'twofactor' });
+}
+
+export function startSession(req, res, userId, ssoDays = 0) {
   const token = crypto.randomBytes(32).toString('hex');
   const now = Date.now();
+  const ttl = ssoDays ? ssoDays * 86400000 : SESSION_TTL;
   db.prepare('UPDATE users SET joined_at = COALESCE(joined_at, ?), invite_hash = NULL, invite_expires = NULL WHERE id = ?').run(now, userId);
-  db.prepare('INSERT INTO sessions (token, user_id, expires, created_at, last_seen, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(token, userId, now + SESSION_TTL, now, now, req.ip, String(req.headers['user-agent'] || '').slice(0, 300));
-  res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', maxAge: SESSION_TTL, path: '/', secure: req.secure });
+  db.prepare('INSERT INTO sessions (token, user_id, expires, created_at, last_seen, ip, user_agent, sso) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(token, userId, now + ttl, now, now, req.ip, String(req.headers['user-agent'] || '').slice(0, 300), ssoDays ? 1 : 0);
+  res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', maxAge: ttl, path: '/', secure: req.secure });
 }
 
 function endOtherSessions(req) {
@@ -146,10 +157,10 @@ function failLogin(req, username, reason) {
   }
 }
 
-function succeedLogin(req, user) {
+export function succeedLogin(req, user, detail = []) {
   const known = db.prepare('SELECT 1 FROM login_attempts WHERE ip = ? AND username = ? AND ok = 1 LIMIT 1').get(req.ip, user.username);
   recordAttempt(req, user.username, true, null);
-  record('login', 'Angemeldet', null, [], { user: { id: user.id, username: user.username }, ip: req.ip });
+  record('login', 'Angemeldet', null, detail, { user: { id: user.id, username: user.username }, ip: req.ip });
   if (!known && alertSettings().loginAlerts && db.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ok = 1').get().n > 1) {
     alert('ok', 'Anmeldung', `Neue Anmeldung als "${user.username}" von ${req.ip}`);
   }
@@ -246,10 +257,11 @@ function checkSecondFactor(user, code) {
 const verifyPassword = (user, password) => checkPassword(password, user.password_hash);
 
 export const authRouter = express.Router();
+authRouter.use('/sso', (req, res, next) => ssoRouter(req, res, next));
 
 authRouter.get('/status', (req, res) => {
   const user = sessionUser(req);
-  res.json({ setupRequired: !hasUsers(), user, chooseModules: Boolean(user?.admin) && modulesPending() });
+  res.json({ setupRequired: !hasUsers(), user, chooseModules: Boolean(user?.admin) && modulesPending(), sso: user ? undefined : ssoInfo() });
 });
 
 authRouter.post('/setup', ah(async (req, res) => {
@@ -272,7 +284,10 @@ authRouter.post('/login', ah(async (req, res) => {
   const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
   await whileChecking(req, username, async () => {
     const ok = await checkPassword(req.body?.password, user?.password_hash || DUMMY_HASH);
-    if (user && ok) return;
+    if (user && ok) {
+      if (!passwordAllowed(user)) throw new HttpError(403, `Dieses Konto meldet sich mit „${ssoInfo().name}“ an`);
+      return;
+    }
     failLogin(req, username, 'password');
     throw new HttpError(401, 'Benutzername oder Passwort falsch');
   });
@@ -334,7 +349,7 @@ authRouter.post('/invite/accept', ah(async (req, res) => {
   validateCredentials({ username: user.username, password: req.body?.password });
   const hash = await hashPassword(req.body.password);
   // the link may have been used or replaced while the password was hashed
-  const { changes } = db.prepare('UPDATE users SET password_hash = ? WHERE id = ? AND invite_hash = ?').run(hash, user.id, user.invite_hash);
+  const { changes } = db.prepare('UPDATE users SET password_hash = ?, no_password = 0 WHERE id = ? AND invite_hash = ?').run(hash, user.id, user.invite_hash);
   if (!changes) invited(null);
   succeedLogin(req, user);
   startSession(req, res, user.id);
@@ -352,6 +367,7 @@ authRouter.post('/logout', (req, res) => {
 authRouter.post('/password', requireAuth, ah(async (req, res) => {
   const { current, next } = req.body || {};
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  if (user.no_password) throw new HttpError(400, 'Dieses Konto hat kein Passwort. Ein Admin kann eines festlegen.');
   if (!(await verifyPassword(user, current))) throw new HttpError(400, 'Aktuelles Passwort ist falsch');
   validateCredentials({ username: user.username, password: next });
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(next), user.id);
@@ -370,6 +386,8 @@ authRouter.get('/security', requireAuth, (req, res) => {
   const failed30 = db.prepare(`SELECT COUNT(*) AS n FROM login_attempts WHERE ok = 0 AND ts > @since ${mine}`).get({ since, name: user.username }).n;
   res.json({
     twofactor: Boolean(user.totp_secret),
+    twofactorRequired: twofactorRequired(req.user),
+    password: !user.no_password,
     recoveryLeft: JSON.parse(user.recovery_codes || '[]').length,
     sessions,
     logins,
@@ -405,6 +423,7 @@ authRouter.post('/2fa/enable', requireAuth, (req, res) => {
 
 authRouter.post('/2fa/disable', requireAuth, ah(async (req, res) => {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  if (twofactorRequired(req.user)) throw new HttpError(400, 'Die Zwei-Faktor-Anmeldung ist hier Pflicht und kann nicht ausgeschaltet werden');
   if (!(await verifyPassword(user, req.body?.password))) throw new HttpError(400, 'Passwort ist falsch');
   if (user.totp_secret && !checkSecondFactor(user, req.body?.code)) throw new HttpError(400, 'Der Code ist falsch');
   db.prepare('UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last = NULL, recovery_codes = NULL WHERE id = ?').run(user.id);

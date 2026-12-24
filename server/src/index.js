@@ -4,7 +4,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { authRouter, requireAuth } from './auth.js';
+import { authRouter, requireAuth, secondFactorFirst } from './auth.js';
 import { dataRouter } from './routes/data.js';
 import { inventoryRouter, startInventory } from './routes/inventory.js';
 import { networkRouter } from './routes/network.js';
@@ -36,6 +36,7 @@ import { audit, auditRouter } from './audit.js';
 import { backupRouter, startBackup } from './backup.js';
 import { asOwner, readOwner, shareRouter } from './shares.js';
 import { calendarsRouter, startCalendars } from './calendars.js';
+import { ssoSettings } from './sso.js';
 import { usersRouter } from './routes/users.js';
 import { attachConsole } from './console.js';
 import { modulesRouter, stopJobs } from './modules.js';
@@ -66,7 +67,7 @@ app.get('/api/health', health);
 app.use('/api/auth', express.json({ limit: '100kb' }), authRouter);
 // the secret token in the address replaces the login
 app.use(icsRouter);
-app.use('/api', requireAuth, express.json({ limit: '25mb' }), readOwner, (req, res, next) => runAs(req.user, next), guard, audit, asOwner);
+app.use('/api', requireAuth, secondFactorFirst, express.json({ limit: '25mb' }), readOwner, (req, res, next) => runAs(req.user, next), guard, audit, asOwner);
 app.use('/api', (req, res, next) => {
   if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return next();
   const { send } = res;
@@ -82,7 +83,7 @@ app.use('/api', (req, res, next) => {
   };
   next();
 });
-app.use('/api', modulesRouter, usersRouter, auditRouter, backupRouter, updatesRouter, inventoryRouter, dataRouter, networkRouter, notifyRouter, widgetsRouter, filesRouter, systemRouter, mediaRouter, gamesRouter, financeRouter, shareRouter('trip', { items: '/travel/trips', others: '/travel/shared' }), shareRouter('list', { items: '/food/lists', others: '/food/shared' }), travelRouter, spotifyRouter, journalRouter, calendarsRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
+app.use('/api', modulesRouter, usersRouter, ssoSettings, auditRouter, backupRouter, updatesRouter, inventoryRouter, dataRouter, networkRouter, notifyRouter, widgetsRouter, filesRouter, systemRouter, mediaRouter, gamesRouter, financeRouter, shareRouter('trip', { items: '/travel/trips', others: '/travel/shared' }), shareRouter('list', { items: '/food/lists', others: '/food/shared' }), travelRouter, spotifyRouter, journalRouter, calendarsRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 
 const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };

@@ -31,7 +31,7 @@ export function attachConsole(server) {
       const session = pending.get(m[1]);
       let sameOrigin = false;
       try { sameOrigin = Boolean(req.headers.origin) && new URL(req.headers.origin).host === req.headers.host; } catch {}
-      if (!user || !can('proxmox', 'edit', user) || !session || session.user !== user.id || session.expires < Date.now() || !sameOrigin) {
+      if (!user || user.needsTwofactor || !can('proxmox', 'edit', user) || !session || session.user !== user.id || session.expires < Date.now() || !sameOrigin) {
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
         return undefined;
       }

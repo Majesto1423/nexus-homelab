@@ -424,13 +424,47 @@ if (!db.prepare('SELECT COUNT(*) AS n FROM inventory_boards').get().n) {
   db.prepare('UPDATE inventory SET board_id = ? WHERE board_id IS NULL').run(lastInsertRowid);
 }
 
+db.exec(`CREATE TABLE IF NOT EXISTS user_groups (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  permissions TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS user_group_members (
+  group_id INTEGER NOT NULL REFERENCES user_groups(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  -- set by the company login, which also takes it away again
+  sso INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (group_id, user_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_user_group_members ON user_group_members(user_id);
+-- accounts elsewhere (OpenID Connect) that sign in to an account here
+CREATE TABLE IF NOT EXISTS user_logins (
+  issuer TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT,
+  linked_at INTEGER,
+  last_at INTEGER,
+  PRIMARY KEY (issuer, subject)
+) WITHOUT ROWID;`);
+addColumn('users', 'no_password', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('sessions', 'sso', 'INTEGER NOT NULL DEFAULT 0');
+
+const rightsOf = (json) => { try { return JSON.parse(json || '{}') || {}; } catch { return {}; } };
+/** the higher right counts, the own one or that of a group */
+export function addRights(own, groups) {
+  const out = { ...own };
+  for (const g of groups) for (const [area, level] of Object.entries(g)) if (level === 'edit' || !out[area]) out[area] = level;
+  return out;
+}
+export const GROUP_RIGHTS = `(SELECT json_group_array(g.permissions) FROM user_group_members m JOIN user_groups g ON g.id = m.group_id WHERE m.user_id = users.id) AS group_permissions`;
 export function parseUser(row) {
   if (!row) return null;
-  let perms = {};
-  try { perms = JSON.parse(row.permissions || '{}') || {}; } catch {}
-  return { id: row.id, username: row.username, admin: Boolean(row.is_admin), perms };
+  const own = rightsOf(row.permissions);
+  const groups = rightsOf(row.group_permissions);
+  return { id: row.id, username: row.username, admin: Boolean(row.is_admin), perms: addRights(own, Array.isArray(groups) ? groups.map(rightsOf) : []) };
 }
-const USER_COLS = 'id, username, is_admin, permissions';
+const USER_COLS = `id, username, is_admin, permissions, ${GROUP_RIGHTS}`;
 const userRow = base.prepare(`SELECT ${USER_COLS} FROM users WHERE id = ?`);
 export const userById = (id) => parseUser(userRow.get(id));
 export const allUsers = () => base.prepare(`SELECT ${USER_COLS} FROM users ORDER BY id`).all().map(parseUser);
