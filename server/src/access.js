@@ -23,7 +23,7 @@ const AREA_OF = [
   ['net-devices', 'network'], ['net-neighbors', 'network'], ['subnets', 'network'], ['snmp-profiles', 'network'], ['snmp-test', 'network'],
   ['scan', 'network'], ['ping', 'network'], ['net-plan', 'network'], ['net-plans', 'network'], ['notify-groups', 'network'], ['net-links', 'network'], ['wan', 'network'], ['tools', 'network'], ['rack-live', 'rack'], ['widgets/traffic', 'network'], ['widgets/internet', 'network'],
   ['racks', 'rack'], ['rack-devices', 'rack'], ['rack-cables', 'rack'],
-  ['inventory', 'inventory'], ['inventory-boards', 'inventory'],
+  ['inventory', 'inventory'], ['inventory.csv', 'inventory'], ['inventory-boards', 'inventory'],
   ['docs', 'docs'], ['widgets/recent-docs', 'docs'],
   ['letters', 'letters'],
   ['files', 'files'],

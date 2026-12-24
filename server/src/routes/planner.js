@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import { db, getSetting, setSetting, ALERT_DEFAULTS, addColumn, allUsers, currentUser, personalAlert, runAs } from '../db.js';
+import { db, getSetting, setSetting, ALERT_DEFAULTS, addColumn, allUsers, currentUser, runAs } from '../db.js';
 import { can } from '../access.js';
 import { sendNtfy } from '../ntfy.js';
 import { sendMail, testMessage } from '../mailer.js';
 import { parseWindows } from '../maintenance.js';
 import { allNodeWindows } from '../pvemaint.js';
+import { tell } from '../tell.js';
 import { HttpError, ah, isDate, isoDay, ownKey, text, optDate } from '../util.js';
 import { moduleJob, moduleOn, urlFilter } from '../modules.js';
 
@@ -520,11 +521,9 @@ function eventWhen(e) {
 function tellPeople(people, title, e) {
   const me = currentUser();
   for (const id of people.filter((p) => p !== me.id)) {
-    runAs(id, () => {
-      personalAlert('Planer', `${me.username}: ${title} „${e.title}“ (${eventWhen(e)})`);
-      const alerts = getSetting('alerts', ALERT_DEFAULTS);
-      if (!alerts.ntfy && !alerts.email) return;
-      push(`${title} „${e.title}“`, `${eventWhen(e)}\nvon ${me.username}`, { tags: ['calendar'], click: `homelab://open/planner?event=${e.id}&edate=${e.start_date}` }).catch((err) => console.error('Planer: Nachricht zum Termin', err.message));
+    tell(id, 'Planer', `${me.username}: ${title} „${e.title}“ (${eventWhen(e)})`, {
+      title: `${title} „${e.title}“`, text: `${eventWhen(e)}\nvon ${me.username}`,
+      extra: { tags: ['calendar'], click: `homelab://open/planner?event=${e.id}&edate=${e.start_date}` },
     });
   }
 }

@@ -13,6 +13,7 @@ import { intToIp, ipToInt, parseCidr, parseRange } from '../ipam.js';
 import { checkBase, savedBy } from '../versions.js';
 import { TRASH_DAYS } from '../trash.js';
 import { adminOnly } from '../access.js';
+import { ITEM_RULES, dropItemFiles, itemFileNames, withState } from './inventory.js';
 
 export const dataRouter = express.Router();
 
@@ -38,9 +39,9 @@ export function update(table, id, values) {
   return db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id);
 }
 
-function crud(path, table, rules, { orderBy = 'id', beforeUpdate, validate, afterSave, afterDelete } = {}) {
+function crud(path, table, rules, { orderBy = 'id', list = (rows) => rows, beforeUpdate, validate, afterSave, beforeDelete, afterDelete } = {}) {
   const fields = Object.keys(rules);
-  dataRouter.get(path, (req, res) => res.json(db.prepare(`SELECT * FROM ${table} ORDER BY ${orderBy}`).all()));
+  dataRouter.get(path, (req, res) => res.json(list(db.prepare(`SELECT * FROM ${table} ORDER BY ${orderBy}`).all())));
   dataRouter.post(path, (req, res) => {
     const v = pick(req.body, fields);
     check(v, rules);
@@ -61,8 +62,10 @@ function crud(path, table, rules, { orderBy = 'id', beforeUpdate, validate, afte
     res.json(row);
   });
   dataRouter.delete(`${path}/:id`, (req, res) => {
-    db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(Number(req.params.id));
-    afterDelete?.(Number(req.params.id));
+    const id = Number(req.params.id);
+    const known = beforeDelete?.(id);
+    db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
+    afterDelete?.(id, known);
     res.json({ ok: true });
   });
 }
@@ -120,37 +123,19 @@ dataRouter.delete('/inventory-boards/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-const extraFields = {
-  clean(v) {
-    if (typeof v === 'object') return JSON.stringify(v);
-    try { JSON.parse(v); return v; } catch { throw new HttpError(400, 'Ungültige Zusatzfelder'); }
+crud('/inventory', 'inventory', ITEM_RULES, {
+  orderBy: 'name COLLATE NOCASE',
+  list: withState,
+  beforeUpdate(v, old) {
+    if (changed(v, old, 'warranty_until')) v.warranty_notified = 0;
   },
-};
-const boardId = {
-  missing: 'Bitte ein Board wählen',
-  clean(v) {
-    const id = Number(v);
-    if (!db.prepare('SELECT id FROM inventory_boards WHERE id = ?').get(id)) throw new HttpError(400, 'Unbekanntes Board');
-    return id;
+  beforeDelete: itemFileNames,
+  // wishes are in the personal databases, where a foreign key cannot reach the inventory
+  afterDelete(id, files) {
+    dropItemFiles(files);
+    for (const user of allUsers()) runAs(user, () => db.prepare('UPDATE wishes SET inventory_id = NULL WHERE inventory_id = ?').run(id));
   },
-};
-
-crud('/inventory', 'inventory',
-  {
-    name: string('Bezeichnung', 200, 'Bitte eine Bezeichnung angeben'), category: string('Kategorie'), manufacturer: string('Hersteller'), model: string('Modell'),
-    serial: string('Seriennummer'), purchase_date: day('Kaufdatum'), price: amount('Preis'), vendor: string('Händler'), warranty_until: day('Garantie bis'),
-    location: string('Standort'), notes, image: string('Bild', 2000), board_id: boardId, extra: extraFields,
-  },
-  {
-    orderBy: 'name COLLATE NOCASE',
-    beforeUpdate(v, old) {
-      if (changed(v, old, 'warranty_until')) v.warranty_notified = 0;
-    },
-    // wishes are in the personal databases, where a foreign key cannot reach the inventory
-    afterDelete(id) {
-      for (const user of allUsers()) runAs(user, () => db.prepare('UPDATE wishes SET inventory_id = NULL WHERE inventory_id = ?').run(id));
-    },
-  });
+});
 
 const cidr = {
   missing: 'Bitte das Netz im Format 192.168.1.0/24 angeben',

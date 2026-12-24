@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { authRouter, requireAuth } from './auth.js';
 import { dataRouter } from './routes/data.js';
+import { inventoryRouter, startInventory } from './routes/inventory.js';
 import { networkRouter } from './routes/network.js';
 import { notifyRouter } from './routes/notify.js';
 import { widgetsRouter } from './routes/widgets.js';
@@ -79,7 +80,7 @@ app.use('/api', (req, res, next) => {
   };
   next();
 });
-app.use('/api', modulesRouter, usersRouter, auditRouter, backupRouter, updatesRouter, dataRouter, networkRouter, notifyRouter, widgetsRouter, filesRouter, systemRouter, mediaRouter, gamesRouter, financeRouter, travelRouter, spotifyRouter, journalRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
+app.use('/api', modulesRouter, usersRouter, auditRouter, backupRouter, updatesRouter, inventoryRouter, dataRouter, networkRouter, notifyRouter, widgetsRouter, filesRouter, systemRouter, mediaRouter, gamesRouter, financeRouter, travelRouter, spotifyRouter, journalRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 
 const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };
@@ -172,6 +173,7 @@ const server = app.listen(port, '0.0.0.0', () => {
   startTravel();
   startPlanner();
   startLetters();
+  startInventory();
   startWishlist();
   startUpdates();
   startBackup();
