@@ -35,6 +35,7 @@ import { closeAllLive, guard } from './access.js';
 import { audit, auditRouter } from './audit.js';
 import { backupRouter, startBackup } from './backup.js';
 import { asOwner, readOwner, shareRouter } from './shares.js';
+import { calendarsRouter, startCalendars } from './calendars.js';
 import { usersRouter } from './routes/users.js';
 import { attachConsole } from './console.js';
 import { modulesRouter, stopJobs } from './modules.js';
@@ -81,7 +82,7 @@ app.use('/api', (req, res, next) => {
   };
   next();
 });
-app.use('/api', modulesRouter, usersRouter, auditRouter, backupRouter, updatesRouter, inventoryRouter, dataRouter, networkRouter, notifyRouter, widgetsRouter, filesRouter, systemRouter, mediaRouter, gamesRouter, financeRouter, shareRouter('trip', { items: '/travel/trips', others: '/travel/shared' }), shareRouter('list', { items: '/food/lists', others: '/food/shared' }), travelRouter, spotifyRouter, journalRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
+app.use('/api', modulesRouter, usersRouter, auditRouter, backupRouter, updatesRouter, inventoryRouter, dataRouter, networkRouter, notifyRouter, widgetsRouter, filesRouter, systemRouter, mediaRouter, gamesRouter, financeRouter, shareRouter('trip', { items: '/travel/trips', others: '/travel/shared' }), shareRouter('list', { items: '/food/lists', others: '/food/shared' }), travelRouter, spotifyRouter, journalRouter, calendarsRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 
 const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };
@@ -173,6 +174,7 @@ const server = app.listen(port, '0.0.0.0', () => {
   startFinance();
   startTravel();
   startPlanner();
+  startCalendars();
   startLetters();
   startInventory();
   startWishlist();

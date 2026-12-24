@@ -44,7 +44,7 @@ const OPEN = [
 const READING = [
   /^ping$/, /^wan\/check$/, /^services\/\d+\/check$/,
   /^spotify\/(play|player\/.*|token)$/,
-  /^planner\/(settings|ics\/token|summary\/test)$/,
+  /^planner\/(settings|ics\/token|summary\/test|calendars(\/\d+(\/refresh)?)?)$/,
   /^(travel|food)\/shared\/\d+\/\d+$/,
 ];
 

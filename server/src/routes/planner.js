@@ -6,6 +6,7 @@ import { sendNtfy } from '../ntfy.js';
 import { sendMail, testMessage } from '../mailer.js';
 import { parseWindows } from '../maintenance.js';
 import { allNodeWindows } from '../pvemaint.js';
+import { calendarAgenda } from '../calendars.js';
 import { fromOthers } from '../shares.js';
 import { tell } from '../tell.js';
 import { HttpError, ah, isDate, isoDay, ownKey, text, optDate } from '../util.js';
@@ -645,7 +646,7 @@ const LAYER_ITEMS = {
   },
 };
 
-export function agenda(from, to, { layers, projected = true } = {}) {
+export function agenda(from, to, { layers, projected = true, calendars = true } = {}) {
   const s = plannerSettings();
   const on = layers || s.layers;
   const items = [...taskItems(from, to, { projected }), ...safe(() => eventItems(from, to))];
@@ -653,6 +654,7 @@ export function agenda(from, to, { layers, projected = true } = {}) {
     if (!on[layer]) continue;
     for (const it of safe(() => fn(from, to, s))) items.push({ source: layer, kind: 'layer', ...it, color: it.color || SOURCE_COLOR[layer] });
   }
+  if (calendars) for (const it of safe(() => calendarAgenda(from, to))) items.push({ kind: 'layer', ...it });
   const checks = new Set(db.prepare('SELECT key FROM planner_checks').all().map((c) => c.key));
   for (const it of items) if (it.source === 'waste') it.done = checks.has(`waste:${it.date}`);
   if (on.food) {
@@ -979,9 +981,9 @@ const addMinutesTo = (iso, time, minutes) => {
 export function icsFeed() {
   const today = isoDay();
   const s = plannerSettings();
-  // holidays are in every phone calendar already; maintenance windows would flood it
+  // holidays and the other calendars are in every phone already; maintenance windows would flood it
   const layers = { ...s.layers, holidays: false, maintenance: false };
-  const items = agenda(addDays(today, -60), addDays(today, 365), { layers }).filter((i) => !i.logged);
+  const items = agenda(addDays(today, -60), addDays(today, 365), { layers, calendars: false }).filter((i) => !i.logged);
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nexus//Planer//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Nexus', 'X-WR-TIMEZONE:Europe/Berlin', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
   for (const it of items) {
@@ -1036,7 +1038,7 @@ export function summaryText(now = new Date()) {
   if (overdue) lines.push(`⚠ ${overdue} ${overdue === 1 ? 'Aufgabe ist' : 'Aufgaben sind'} überfällig`);
   const items = agenda(today, today, { projected: false }).filter((i) => !i.done && !i.others);
   const fmt = (i) => `${i.time ? `${i.time} ` : ''}${i.title}`;
-  const events = items.filter((i) => i.kind === 'event' || ['trips', 'maintenance'].includes(i.source));
+  const events = items.filter((i) => i.kind === 'event' || ['trips', 'maintenance', 'calendar'].includes(i.source));
   const tasks = items.filter((i) => i.kind === 'task');
   const other = items.filter((i) => ['holidays', 'warranty', 'food'].includes(i.source));
   const waste = items.filter((i) => i.source === 'waste');

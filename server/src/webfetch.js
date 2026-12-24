@@ -41,14 +41,14 @@ const publicOnly = new Agent({
   },
 });
 
-function parse(raw, base) {
+function parse(raw, base, lan) {
   let url;
   try { url = new URL(String(raw || '').trim(), base); } catch { throw new HttpError(400, 'Ungültige Adresse'); }
   if (!['http:', 'https:'].includes(url.protocol)) throw new HttpError(400, 'Nur http- und https-Adressen');
   if (url.username || url.password) throw new HttpError(400, 'Adressen mit Zugangsdaten werden nicht abgerufen');
   // an address without a name is never looked up
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  if (net.isIP(host) && !allowPrivate() && isPrivateIp(host)) throw privateError();
+  if (net.isIP(host) && !lan && !allowPrivate() && isPrivateIp(host)) throw privateError();
   return url;
 }
 
@@ -61,20 +61,21 @@ function failed(e, url) {
   return new HttpError(502, e.name === 'TimeoutError' ? `${url.hostname} hat nicht rechtzeitig geantwortet` : `${url.hostname} ist nicht erreichbar (${typeof code === 'string' ? code : e.name})`);
 }
 
-export async function publicFetch(raw, init = {}) {
-  const url = parse(raw);
-  try { return await fetch(url, { ...init, redirect: 'manual', dispatcher: publicOnly }); } catch (e) { throw failed(e, url); }
+/** `lan`: devices at home as well, only for addresses that an admin typed */
+export async function publicFetch(raw, { lan = false, ...init } = {}) {
+  const url = parse(raw, undefined, lan);
+  try { return await fetch(url, { ...init, redirect: 'manual', dispatcher: lan ? undefined : publicOnly }); } catch (e) { throw failed(e, url); }
 }
 
-async function get(raw, headers, timeout, read) {
-  let url = parse(raw);
+async function get(raw, headers, timeout, read, lan = false) {
+  let url = parse(raw, undefined, lan);
   const signal = AbortSignal.timeout(timeout);
   for (let hop = 0; hop < 6; hop++) {
-    const res = await publicFetch(url.href, { headers: { 'User-Agent': UA, ...headers }, signal });
+    const res = await publicFetch(url.href, { headers: { 'User-Agent': UA, ...headers }, signal, lan });
     const location = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && location) {
       res.body?.cancel().catch(() => {});
-      url = parse(location, url);
+      url = parse(location, url, lan);
       continue;
     }
     try {
@@ -122,3 +123,10 @@ export function fetchFile(raw, { types, maxBytes, timeout = 15000, headers = {},
     return { buffer: r.buffer, type };
   });
 }
+
+export const fetchCalendar = (raw, { maxBytes, lan }) => get(raw, { Accept: 'text/calendar, */*;q=0.5' }, 30000, async (res) => {
+  if (!res.ok) throw new HttpError(502, res.status === 401 || res.status === 403 || res.status === 404 ? `Der Kalender ist unter dieser Adresse nicht freigegeben (${res.status})` : `Die Adresse antwortet mit ${res.status}`);
+  const r = await readCapped(res, maxBytes);
+  if (r.tooBig) throw new HttpError(400, 'Der Kalender ist zu groß');
+  return r.buffer.toString('utf8');
+}, lan);

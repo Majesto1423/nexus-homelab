@@ -38,7 +38,7 @@ todayRouter.get('/dashboard/today', (req, res) => {
 
   const tasksToday = on(today).filter((i) => i.kind === 'task');
   const overdue = off.has('planner') ? 0 : safe(() => db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE done_at IS NULL AND parent_id IS NULL AND due_date < ?').get(today).n, 0);
-  const events = on(today).filter((i) => i.kind === 'event').map((e) => ({ title: e.title, time: e.time || null, url: e.url || '/planner' }));
+  const events = on(today).filter((i) => i.kind === 'event' || i.source === 'calendar').map((e) => ({ title: e.title, time: e.time || null, url: e.url || '/planner' }));
   const waste = items.filter((i) => i.source === 'waste').map((w) => ({ title: w.title, color: w.color, date: w.date, done: !!w.done }));
   const holiday = on(today).find((i) => i.source === 'holidays')?.title || null;
 
