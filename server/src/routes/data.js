@@ -330,12 +330,13 @@ const docById = (id) => {
   return doc;
 };
 const wordsIn = (html) => { const t = plainText(html); return t ? t.split(' ').length : 0; };
+const wordsText = (n) => `${n.toLocaleString('de-DE')} ${n === 1 ? 'Wort' : 'Wörter'}`;
 
 dataRouter.get('/docs/trash', (req, res) => {
   const rows = db.prepare('SELECT * FROM shared.docs WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC').all();
   res.json({
     days: TRASH_DAYS, mayPurge: req.user.admin,
-    items: rows.map((d) => ({ id: d.id, name: d.title, path: d.folder || '', at: d.deleted_at, by: d.deleted_by, note: `${wordsIn(d.content).toLocaleString('de-DE')} Wörter` })),
+    items: rows.map((d) => ({ id: d.id, name: d.title, path: d.folder || '', at: d.deleted_at, by: d.deleted_by, note: wordsText(wordsIn(d.content)) })),
   });
 });
 const inTrash = (id) => {

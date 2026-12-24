@@ -953,7 +953,8 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
           <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Artikel, z. B. „2 kg Kartoffeln“ oder „Milch x2“" aria-label="Artikel hinzufügen" />
           {text && <button className="btn sm primary" onClick={() => add()}>Hinzufügen</button>}
         </div>
-        {(list.owner || canEdit('food')) && <button className="btn" onClick={() => setShare(true)} title={list.owner ? `Geteilt von ${list.owner.name}` : 'Liste teilen'}><Users size={15} /> {list.owner ? list.owner.name : list.shared ? counted(list.shared, 'Person', 'Personen') : 'Teilen'}</button>}
+        {(list.owner || canEdit('food')) && <button className="btn" onClick={() => setShare(true)} title={list.owner ? `Geteilt von ${list.owner.name}` : 'Liste teilen'} aria-label={list.owner ? `Geteilt von ${list.owner.name}` : list.shared ? `Geteilt mit ${counted(list.shared, 'Person', 'Personen')}` : 'Liste teilen'}>
+          <Users size={15} /> {!list.owner && list.shared > 0 && list.shared} <span className="btn-word">{list.owner ? list.owner.name : !list.shared ? 'Teilen' : list.shared === 1 ? 'Person' : 'Personen'}</span></button>}
         <div className="fd-menu-wrap">
           <button className="btn icon" onClick={() => setMenu((m) => !m)} aria-label="Mehr"><MoreHorizontal size={18} /></button>
           {menu && (

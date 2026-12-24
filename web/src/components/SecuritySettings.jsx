@@ -148,7 +148,8 @@ export const SSO_TEXT = {
   linked: 'Dein Firmenkonto ist jetzt verbunden.',
 };
 
-export function SsoSection({ Section }) {
+/** only: the account has no password, so it cannot do without the company account */
+export function SsoSection({ Section, only }) {
   const { data, error, reload } = useLoad('linked', (signal) => api.get('/api/auth/sso/linked', signal));
   const [params, setParams] = useSearchParams();
   const [result, setResult] = useState(null);
@@ -166,11 +167,11 @@ export function SsoSection({ Section }) {
   });
   if (data && !data.sso && !data.linked && !result) return null;
   return (
-    <Section title="Firmenkonto" description="Ist es verbunden, meldest du dich damit statt mit dem Passwort an.">
+    <Section title="Firmenkonto" description={only ? 'Du meldest dich nur damit an, ein Nexus-Passwort hast du nicht.' : 'Ist es verbunden, meldest du dich damit statt mit dem Passwort an.'}>
       {!data ? <Skeleton error={error} onRetry={reload} /> : data.linked ? (
         <>
           <div className="ok-box row" style={{ gap: 8 }}><CheckCircle2 size={16} /> Verbunden{data.linked.name ? ` mit ${data.linked.name}` : ''} seit {dateTime(data.linked.linked_at)}</div>
-          <div><button className="btn" onClick={unlink} disabled={busy}><Unplug size={15} /> Trennen</button></div>
+          {!only && <div><button className="btn" onClick={unlink} disabled={busy}><Unplug size={15} /> Trennen</button></div>}
         </>
       ) : data.sso && (window.HomelabApp ? <p className="muted">Verbinden kannst du es nur im Browser, nicht in der Nexus-App.</p> : <div><button className="btn primary" onClick={link} disabled={busy}><Link2 size={15} /> {data.sso.name} verbinden</button></div>)}
       {result && <div className={result.ok ? 'ok-box' : 'error-box'}>{result.text}</div>}

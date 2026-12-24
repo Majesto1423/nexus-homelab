@@ -63,7 +63,7 @@ export default function CalendarFeeds() {
       {!feeds ? <Skeleton error={error} onRetry={reload} /> : !feeds.length ? <p className="muted">Noch kein Kalender eingebunden.</p> : (
         <div className="set-rows">
           {feeds.map((f) => (
-            <SetRow key={f.id} title={<span className="row" style={{ gap: 8 }}><i className="pl-bin" style={{ background: f.color }} />{f.name}</span>} description={<span className={f.error ? 'warn-text' : undefined}>{state(f)}</span>}>
+            <SetRow key={f.id} title={<><i className="pl-dot lg" style={{ background: f.color }} />{f.name}</>} description={<span className={f.error ? 'warn-text' : undefined}>{state(f)}</span>}>
               <span className="btn-group" style={{ alignItems: 'center' }}>
                 <button type="button" className="btn sm icon ghost" disabled={busy} onClick={() => act(() => api.post(`/api/planner/calendars/${f.id}/refresh`))} title="Jetzt abrufen" aria-label={`${f.name} jetzt abrufen`}><RefreshCw size={14} /></button>
                 <button type="button" className="btn sm icon ghost" onClick={() => setDialog({ feed: f })} title="Bearbeiten" aria-label={`${f.name} bearbeiten`}><Pencil size={14} /></button>

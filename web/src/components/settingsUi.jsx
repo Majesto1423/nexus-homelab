@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { BookOpen, ChevronDown } from 'lucide-react';
 
 export function slug(text) {
@@ -87,9 +88,12 @@ export function NumberRow({ title, description, value, onChange, unit, min, max 
   );
 }
 
+// scrolls itself into view: with unsaved changes the buttons float above the end of a long card
 export function Result({ value }) {
+  const box = useRef(null);
+  useEffect(() => { box.current?.scrollIntoView({ block: 'nearest' }); }, [value?.ok, value?.text]);
   if (!value) return null;
-  return <div className={value.ok ? 'ok-box' : 'error-box'}>{value.text}</div>;
+  return <div ref={box} className={`set-result ${value.ok ? 'ok-box' : 'error-box'}`}>{value.text}</div>;
 }
 
 export function Pill({ info }) {

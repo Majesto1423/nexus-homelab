@@ -57,7 +57,7 @@ export default function TrashButton({ base, onChanged, small = false }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className={`btn edit-only ${small ? 'sm ghost' : ''}`} onClick={() => setOpen(true)}><Trash2 size={15} /> Papierkorb</button>
+      <button type="button" className={`btn edit-only ${small ? 'sm ghost' : ''}`} onClick={() => setOpen(true)} title="Papierkorb" aria-label="Papierkorb"><Trash2 size={15} /> <span className="btn-word">Papierkorb</span></button>
       {open && <TrashDialog base={base} onChanged={onChanged} onClose={() => setOpen(false)} />}
     </>
   );

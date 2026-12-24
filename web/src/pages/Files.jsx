@@ -315,9 +315,11 @@ export default function Files() {
           <div className="sub">Ablage für Konfigurationen, ISOs, Handbücher und Backups</div>
         </div>
         <div className="spacer" />
-        <TrashButton base="/api/files" onChanged={load} />
-        <button className="btn" onClick={mkdir}><FolderPlus size={15} /> Ordner</button>
-        <button className="btn primary" onClick={() => input.current.click()}><Upload size={15} /> Hochladen</button>
+        <div className="head-tools">
+          <TrashButton base="/api/files" onChanged={load} />
+          <button className="btn" onClick={mkdir}><FolderPlus size={15} /> Ordner</button>
+          <button className="btn primary" onClick={() => input.current.click()}><Upload size={15} /> Hochladen</button>
+        </div>
         <input ref={input} type="file" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
       </div>
 
@@ -388,6 +390,7 @@ export default function Files() {
             <strong>{chosen.length} ausgewählt</strong>
             <div className="spacer" />
             {chosen.some((e) => !e.dir) && <button className="btn sm" onClick={() => downloadMany(chosen)}><Download size={14} /> Herunterladen</button>}
+            {chosen.length === 1 && !chosen[0].dir && <button className="btn sm" onClick={() => setVersions(chosen[0])}><History size={14} /> Frühere Fassungen</button>}
             {canEdit('files') && <button className="btn sm" disabled={copying} onClick={(ev) => share(ev, chosen)}><Users size={14} /> {inShared ? 'Zu den eigenen Dateien' : 'Nach „Gemeinsam“'}</button>}
             <button className="btn sm danger" onClick={() => removeMany(chosen)}><Trash2 size={14} /> Löschen</button>
             <button className="btn sm ghost" onClick={() => setSelected(new Set())}><X size={14} /> Aufheben</button>

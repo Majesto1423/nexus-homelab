@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { FileUp } from 'lucide-react';
+import { ChevronRight, FileUp } from 'lucide-react';
 import { api } from '../api.js';
 import { counted } from '../format.js';
 import { Modal, toast, useBusy } from './ui.jsx';
@@ -49,7 +49,7 @@ export default function InventoryImport({ boards, board, onDone, onClose }) {
         {error && <div className="error-box">{error}</div>}
         <p className="muted">Die erste Zeile muss die Überschriften enthalten. Excel und LibreOffice speichern Tabellen mit „Speichern unter → CSV“.</p>
         <div className="form-grid">
-          <div className="field"><span>Datei</span><button type="button" className="btn" onClick={() => input.current.click()}><FileUp size={15} /> {file ? file.name : 'CSV-Datei auswählen'}</button></div>
+          <div className="field"><span>Datei</span><button type="button" className="btn im-file" onClick={() => input.current.click()}><FileUp size={15} /> <span>{file ? file.name : 'CSV-Datei auswählen'}</span></button></div>
           <label className="field"><span>Board</span><select value={boardId} onChange={(e) => { const id = Number(e.target.value); setBoardId(id); if (file) ask(null, { board_id: id, mapping: null }); }}>{boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
         </div>
         <input ref={input} type="file" accept=".csv,.txt,text/csv,text/plain" hidden onChange={(e) => { const [f] = e.target.files; e.target.value = ''; choose(f); }} />
@@ -57,12 +57,11 @@ export default function InventoryImport({ boards, board, onDone, onClose }) {
           <>
             <div className="table-wrap im-table">
               <table className="table">
-                <thead><tr><th>Spalte in der Datei</th><th>Beispiel</th><th>Feld in Nexus</th></tr></thead>
+                <thead><tr><th>Spalte in der Datei</th><th>Feld in Nexus</th></tr></thead>
                 <tbody>
                   {check.head.map((h, i) => (
                     <tr key={i}>
-                      <td>{h || <span className="faint">(ohne Überschrift)</span>}</td>
-                      <td className="faint">{check.sample.map((r) => r[i]).find(Boolean) || '–'}</td>
+                      <td>{h || <span className="faint">(ohne Überschrift)</span>}<small>{check.sample.map((r) => r[i]).find(Boolean) || 'leer'}</small></td>
                       <td><select value={check.mapping[i]} aria-label={`Feld für ${h || `Spalte ${i + 1}`}`} disabled={busy} onChange={(e) => ask(null, { mapping: check.mapping.map((m, n) => (n === i ? e.target.value : m === e.target.value ? '' : m)) })}>
                         <option value="">Nicht übernehmen</option>{check.targets.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                       </select></td>
@@ -76,7 +75,7 @@ export default function InventoryImport({ boards, board, onDone, onClose }) {
               <p>{[`${counted(check.total, 'Zeile', 'Zeilen')} gelesen`, `${check.ready} bereit`, check.skipped && `${check.skipped} schon da`, check.failed && `${check.failed} fehlerhaft`].filter(Boolean).join(', ')}.</p>
             )}
             {named && check.errors.length > 0 && (
-              <details className="inv-past"><summary>Fehlerhafte Zeilen, sie werden ausgelassen</summary><ul className="im-errors">{check.errors.map((x) => <li key={x.line}>Zeile {x.line}: {x.error}</li>)}{check.failed > check.errors.length && <li>und {check.failed - check.errors.length} weitere</li>}</ul></details>
+              <details className="inv-past"><summary><ChevronRight size={14} /> Fehlerhafte Zeilen, sie werden ausgelassen</summary><ul className="im-errors">{check.errors.map((x) => <li key={x.line}>Zeile {x.line}: {x.error}</li>)}{check.failed > check.errors.length && <li>und {check.failed - check.errors.length} weitere</li>}</ul></details>
             )}
           </>
         )}

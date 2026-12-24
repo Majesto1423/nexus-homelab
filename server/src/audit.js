@@ -31,9 +31,10 @@ const AREA_NAMES = {
   docs: 'Dokumente', files: 'Dateien', letters: 'Briefe', homeassistant: 'Home Assistant',
 };
 const LEVEL = { view: 'ansehen', edit: 'bearbeiten' };
-export function rightsChanged(before = {}, after = {}) {
-  return Object.entries(AREA_NAMES).filter(([id]) => (before[id] || '') !== (after[id] || ''))
-    .map(([id, f]) => ({ f, a: LEVEL[before[id]] || 'kein Zugriff', b: LEVEL[after[id]] || 'kein Zugriff' }));
+/** before: null for something new */
+export function rightsChanged(before, after = {}) {
+  return Object.entries(AREA_NAMES).filter(([id]) => (before?.[id] || '') !== (after[id] || ''))
+    .map(([id, f]) => ({ f, a: before ? LEVEL[before[id]] || 'kein Zugriff' : '', b: LEVEL[after[id]] || 'kein Zugriff' }));
 }
 
 const MERGE = 15 * 60000;
@@ -52,9 +53,12 @@ function merged(old, next) {
   return out.slice(0, 40);
 }
 
+const readable = (v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? v.split('-').reverse().join('.') : v);
+
 /** detail: [{ f: field, a: before, b: after }], a and b only where the values may be shown */
-export function record(area, action, target = null, detail = [], { user = currentUser(), ip = user?.ip } = {}) {
+export function record(area, action, target = null, changed = [], { user = currentUser(), ip = user?.ip } = {}) {
   try {
+    const detail = changed.map((d) => ('b' in d ? { ...d, a: readable(d.a), b: readable(d.b) } : d));
     runAsSystem(() => {
       const now = Date.now();
       const row = { ts: now, user_id: user?.id ?? null, username: user?.username ?? null, ip: ip ?? null, area, action, target: text(target, 200) };
@@ -242,7 +246,7 @@ auditRouter.get('/audit', (req, res) => {
   });
 });
 
-export const detailText = (detail) => detail.map((d) => ('b' in d ? `${d.f}: ${d.a || '(leer)'} → ${d.b || '(leer)'}` : d.f)).join(', ');
+export const detailText = (detail) => detail.map((d) => ('b' in d ? `${d.f}: ${d.a ? `${d.a} → ` : ''}${d.b || '(leer)'}` : d.f)).join(', ');
 
 auditRouter.get('/audit.csv', (req, res) => {
   const rows = [['Zeit', 'Benutzer', 'IP-Adresse', 'Bereich', 'Aktion', 'Eintrag', 'Einzelheiten', 'Anzahl']];

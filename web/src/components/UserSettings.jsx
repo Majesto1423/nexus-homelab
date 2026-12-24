@@ -270,9 +270,9 @@ export default function UserSettings({ onOwnMail }) {
             )}
           </SetCard>
           <SetCard title="Zwei-Faktor-Pflicht" nav="Zwei-Faktor" description="Wer sie noch nicht hat, richtet sie bei der nächsten Anmeldung ein und kommt vorher nicht weiter. Bei der Anmeldung mit dem Firmenkonto gilt sie nicht, dort entscheidet der Anmeldedienst.">
-            <SetRow title="Zwei-Faktor-Anmeldung" description={`${users.filter((u) => u.twofactor).length} von ${counted(users.length, 'Konto hat', 'Konten haben')} sie eingerichtet`}>
+            <div className="set-rows"><SetRow title="Zwei-Faktor-Anmeldung" description={`${users.filter((u) => u.twofactor).length} von ${counted(users.length, 'Konto hat', 'Konten haben')} sie eingerichtet`}>
               <select value={twofactor} disabled={busy} onChange={(e) => setTwofactor(e.target.value)} aria-label="Zwei-Faktor-Pflicht">{TWOFACTOR.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
-            </SetRow>
+            </SetRow></div>
           </SetCard>
         </>
       )}

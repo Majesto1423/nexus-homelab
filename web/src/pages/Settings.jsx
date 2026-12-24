@@ -595,6 +595,7 @@ function statusInfo(id, saved, sec) {
     case 'appearance': return { tone: 'info', text: DESIGNS.find((d) => d.id === getDesign())?.name + (isCustomized() ? ' · angepasst' : '') };
     case 'security':
       if (!sec) return null;
+      if (sec.password === false) return { tone: 'ok', text: 'Firmenkonto' };
       return sec.twofactor ? { tone: 'ok', text: '2FA an' } : { tone: 'warn', text: '2FA aus' };
     default: return null;
   }
@@ -2019,7 +2020,7 @@ export default function Settings() {
             <Result value={result.pw} />
           </SetCard>}
           {sec?.password !== false && <TwoFactorSection Section={Section} />}
-          <SsoSection Section={Section} />
+          <SsoSection Section={Section} only={sec?.password === false} />
           <SessionsSection Section={Section} />
         </>
       );

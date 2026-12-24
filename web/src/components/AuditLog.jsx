@@ -5,8 +5,6 @@ import { counted, dateTime } from '../format.js';
 import { Field, Skeleton, toast, useBusy, useLoad } from './ui.jsx';
 import { SetCard } from './settingsUi.jsx';
 
-const value = (v) => v || '(leer)';
-
 function Entry({ e, areas }) {
   return (
     <li className="au-row">
@@ -15,7 +13,7 @@ function Entry({ e, areas }) {
         <span><strong>{e.username || 'Nexus'}</strong> · {e.action}{e.target ? <>: <span className="au-target">{e.target}</span></> : null}</span>
         {e.detail.length > 0 && (
           <span className="au-detail">
-            {e.detail.map((d) => <span key={d.f}>{d.f}{'b' in d && <>: <del>{value(d.a)}</del> → <ins>{value(d.b)}</ins></>}</span>)}
+            {e.detail.map((d) => <span key={d.f}>{d.f}{'b' in d && <>: {d.a && <><del>{d.a}</del> → </>}<ins>{d.b || '(leer)'}</ins></>}</span>)}
           </span>
         )}
         <small>{[areas[e.area] || e.area, e.ip, e.n > 1 && `${e.n}-mal kurz nacheinander`].filter(Boolean).join(' · ')}</small>

@@ -330,9 +330,11 @@ export default function Docs() {
         </div>
         <div className="spacer" />
         <DocsTabs />
-        <TrashButton base="/api/docs" onChanged={load} />
-        <button className="btn" onClick={exportAll} disabled={exportingAll || !all.length}><Files size={15} /> {exportingAll ? 'Erstelle PDF…' : 'Alle als PDF'}</button>
-        <button className="btn primary" onClick={create} disabled={busy}><Plus size={16} /> Dokument</button>
+        <div className="head-tools">
+          <TrashButton base="/api/docs" onChanged={load} />
+          <button className="btn" onClick={exportAll} disabled={exportingAll || !all.length}><Files size={15} /> {exportingAll ? 'Erstelle PDF…' : 'Alle als PDF'}</button>
+          <button className="btn primary" onClick={create} disabled={busy}><Plus size={16} /> Dokument</button>
+        </div>
       </div>
       <div className="docs-layout">
         <div className="card doc-list">

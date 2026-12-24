@@ -118,7 +118,7 @@ function Attachments({ item, onDetail }) {
       )}
       {!item.attachments.length && !canEdit('inventory') && <p className="muted">Nichts angehängt</p>}
       {progress != null && <Bar value={progress * 100} />}
-      <div className="edit-only"><button type="button" className="btn sm" onClick={() => input.current.click()} disabled={progress != null}><Upload size={14} /> Datei anhängen</button> <span className="hint">Bis 40 MB je Datei, sichtbar für alle, die das Inventar sehen.</span></div>
+      <div className="edit-only inv-sec-add"><button type="button" className="btn sm" onClick={() => input.current.click()} disabled={progress != null}><Upload size={14} /> Datei anhängen</button><span className="hint">Bis 40 MB je Datei, sichtbar für alle, die das Inventar sehen.</span></div>
       <input ref={input} type="file" multiple hidden onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; add(files); }} />
     </section>
   );

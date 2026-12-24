@@ -278,8 +278,10 @@ export default function Letters() {
         </div>
         <div className="spacer" />
         <DocsTabs />
-        <TrashButton base="/api/letters" onChanged={load} />
-        <button className="btn primary" onClick={() => setScanning(true)}><Camera size={16} /> Brief scannen</button>
+        <div className="head-tools">
+          <TrashButton base="/api/letters" onChanged={load} />
+          <button className="btn primary" onClick={() => setScanning(true)}><Camera size={16} /> Brief scannen</button>
+        </div>
       </div>
 
       {id ? (

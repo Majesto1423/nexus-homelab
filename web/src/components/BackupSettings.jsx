@@ -30,7 +30,7 @@ function Now({ data, setData, dirty }) {
       </>}>
       {state.error && <div className="error-box">Das letzte Backup ({dateTime(state.lastTry)}) ist fehlgeschlagen. {state.error}</div>}
       <div className="set-rows">
-        <SetRow title="Letztes Backup" description={state.lastOk ? [dateTime(state.lastOk), state.size && bytes(state.size), state.sec != null && counted(state.sec, 'Sekunde', 'Sekunden')].filter(Boolean).join(' · ') : 'Es gibt noch keins'} />
+        <SetRow title="Letztes Backup" description={state.lastOk ? [dateTime(state.lastOk), state.size && bytes(state.size), state.sec > 0 && counted(state.sec, 'Sekunde', 'Sekunden')].filter(Boolean).join(' · ') : 'Noch keins gelaufen'} />
         <SetRow title="Nächstes Backup" description={data.next ? dateTime(data.next) : 'Der Zeitplan ist ausgeschaltet'} />
         {running && <SetRow title={running.what === 'backup' ? 'Backup läuft' : 'Backup wird eingelesen'} description={`Seit ${dateTime(running.since)}${running.bytes ? `, ${bytes(running.bytes)} geschrieben` : ''}`} />}
       </div>

@@ -5,6 +5,7 @@ import {
   Settings, Trash2, X, Clock, Eraser, Pencil, Lock, Users,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { canEdit } from '../access.js';
 import { counted } from '../format.js';
 import { useAutosave } from '../autosave.js';
 import { stepBack, useFocusInside, useLayer } from '../leave.js';
@@ -336,9 +337,10 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
   const allDay = !e.start_time;
   const chosen = e.people || [];
   const showPeople = people?.length > 1 || chosen.length > 0;
+  const mayEdit = e.mayEdit && canEdit('planner');
 
   const save = async () => {
-    if (busy || !e.mayEdit) return;
+    if (busy || !mayEdit) return;
     setBusy(true);
     try {
       if (id) await api.put(`/api/planner/events/${id}`, e); else await api.post('/api/planner/events', e);
@@ -355,8 +357,8 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
   };
 
   return (
-    <Modal title={!id ? 'Neuer Termin' : e.mayEdit ? 'Termin bearbeiten' : 'Termin'} onClose={onClose} className={e.mayEdit ? '' : 'readonly'} footer={!e.mayEdit ? (
-      <><span className="hint">Diesen Termin kann nur {e.owner || 'die Person'} ändern.</span><div className="spacer" /><button className="btn" onClick={onClose}>Schließen</button></>
+    <Modal title={!id ? 'Neuer Termin' : mayEdit ? 'Termin bearbeiten' : 'Termin'} onClose={onClose} className={mayEdit ? '' : 'readonly'} footer={!mayEdit ? (
+      <><span className="hint">{canEdit('planner') ? `Diesen Termin kann nur ${e.owner || 'die Person'} ändern.` : 'Du kannst Termine nur ansehen.'}</span><div className="spacer" /><button className="btn" onClick={onClose}>Schließen</button></>
     ) : (
       <>
         {id && (e.repeat
@@ -367,7 +369,7 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
         <button className="btn primary" onClick={save} disabled={busy || !e.title.trim()}>Speichern</button>
       </>
     )}>
-      <div className="pl-form">
+      <fieldset className="pl-form" disabled={!mayEdit}>
         <label className="field"><span>Titel</span><input value={e.title} onChange={(x) => set({ title: x.target.value })} autoFocus={!id} onKeyDown={(x) => x.key === 'Enter' && save()} /></label>
         <label className="check"><input type="checkbox" checked={allDay} onChange={(x) => set(x.target.checked ? { start_time: '', end_time: '' } : { start_time: '09:00', end_time: '10:00' })} /> Ganztägig</label>
         <div className="pl-2">
@@ -396,9 +398,9 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
           <PickList label="Zugewiesen an" items={(people || []).map((p) => ({ id: p.id, label: p.me ? `${p.name} (ich)` : p.name }))} chosen={chosen} onChange={(ids) => set({ people: ids })} />
         )}
         {showPeople && <p className="hint pl-people-hint">{chosen.length ? 'Nur diese Personen werden erinnert. Wer neu dazukommt, bekommt eine Meldung.' : 'Ohne Auswahl gilt der Termin für alle.'}</p>}
-        <label className="check"><input type="checkbox" checked={!!e.private} onChange={(x) => set({ private: x.target.checked })} /> {chosen.length ? 'Nur für mich und die Zugewiesenen sichtbar' : 'Nur für mich sichtbar'}</label>
+        <label className="check"><input type="checkbox" checked={!!e.private} onChange={(x) => set({ private: x.target.checked })} /> {`Nur für ${mayEdit || !e.owner ? 'mich' : e.owner}${chosen.length ? ' und die Zugewiesenen' : ''} sichtbar`}</label>
         <label className="field"><span>Notizen</span><textarea value={e.notes || ''} onChange={(x) => set({ notes: x.target.value })} rows={3} /></label>
-      </div>
+      </fieldset>
     </Modal>
   );
 }

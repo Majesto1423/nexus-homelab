@@ -21,30 +21,37 @@ export default function SsoSettings({ onSaved }) {
   const setMap = (i, patch) => set('map', form.map.map((m, n) => (n === i ? { ...m, ...patch } : m)));
   const redirect = `${form.address.trim().replace(/\/$/, '')}/api/auth/sso/callback`;
 
-  const save = once(async () => {
+  const save = once(async (_, at) => {
     setResult(null);
-    try { const next = await api.put('/api/settings/oidc', form); setData(next); setEdited(null); onSaved(next.enabled ? { name: next.name, only: next.onlySso } : null); setResult({ ok: true, text: 'Gespeichert.' }); } catch (e) { setResult({ ok: false, text: e.message }); }
+    try {
+      const next = await api.put('/api/settings/oidc', form);
+      setData(next); setEdited(null);
+      onSaved(next.enabled ? { name: next.name, only: next.onlySso } : null);
+      setResult({ at, ok: true, text: 'Gespeichert.' });
+    } catch (e) { setResult({ at, ok: false, text: e.message }); }
   });
   const test = once(async () => {
     setResult(null);
     try {
       const r = await api.post('/api/settings/oidc/test', form);
-      setResult({ ok: true, text: `${r.issuer} antwortet. Angemeldet wird unter ${r.host}.${r.groups === false && form.map.length ? ` Der Dienst nennt kein Feld „${form.groupClaim}“. Prüfe, ob er die Gruppen mitschickt.` : ''}` });
-    } catch (e) { setResult({ ok: false, text: e.message }); }
+      setResult({ at: 0, ok: true, text: `${r.issuer} antwortet. Angemeldet wird unter ${r.host}.${r.groups === false && form.map.length ? ` Der Dienst nennt kein Feld „${form.groupClaim}“. Prüfe, ob er die Gruppen mitschickt.` : ''}` });
+    } catch (e) { setResult({ at: 0, ok: false, text: e.message }); }
   });
-  const foot = (
+  // one form in three cards: the answer shows up where the button is
+  const resultIn = (at) => <Result value={result?.at === at ? result : null} />;
+  const foot = (at) => (
     <>
-      <button type="button" className="btn ghost" onClick={test} disabled={busy || !form.issuer.trim()}>Verbindung testen</button>
+      {at === 0 && <button type="button" className="btn ghost" onClick={test} disabled={busy || !form.issuer.trim()}>Verbindung testen</button>}
       <div className="spacer" />
       {dirty && <span className="hint set-dirty">Ungespeicherte Änderungen</span>}
-      <button type="button" className="btn primary" onClick={save} disabled={busy || !dirty}>Speichern</button>
+      <button type="button" className="btn primary" onClick={(e) => save(e, at)} disabled={busy || !dirty}>Speichern</button>
     </>
   );
   return (
     <>
       <SetCard title="Anmeldedienst" nav="Dienst" status={<Pill info={saved.enabled ? { tone: 'ok', text: 'Eingeschaltet' } : { tone: 'off', text: 'Ausgeschaltet' }} />}
         description="Alle melden sich mit dem Konto an, das sie schon haben. Geht mit jedem Dienst, der OpenID Connect spricht: Microsoft Entra ID, Google Workspace, Keycloak, Authentik, Authelia …"
-        actions={foot}>
+        actions={foot(0)}>
         <Guide open={!saved.issuer}>
           <li><span>Lege beim Anmeldedienst eine neue Anwendung vom Typ <b>Web</b> an (OpenID Connect, Authorization Code).</span></li>
           <li>
@@ -65,9 +72,9 @@ export default function SsoSettings({ onSaved }) {
           <Field field={{ key: 'name', label: 'Beschriftung', placeholder: 'Firmenkonto', hint: `Auf dem Knopf steht dann „Mit ${form.name.trim() || 'Firmenkonto'} anmelden“` }} value={form.name} onChange={set} />
           <Field field={{ key: 'scopes', label: 'Bereiche (Scopes)', full: true, hint: 'Normalerweise reicht openid profile email. Für Gruppen verlangen manche Dienste zusätzlich groups.' }} value={form.scopes} onChange={set} />
         </div>
-        <Result value={result} />
+        {resultIn(0)}
       </SetCard>
-      <SetCard title="Wer darf hinein?" nav="Zugang" actions={foot}
+      <SetCard title="Wer darf hinein?" nav="Zugang" actions={foot(1)}
         description="Ein bestehendes Nexus-Konto wird nie über Namen oder E-Mail-Adresse zugeordnet. Wem es gehört, verbindet es selbst unter Sicherheit.">
         <div className="set-rows">
           <ToggleRow title="Neue Konten anlegen" description="Wer sich zum ersten Mal so anmeldet, bekommt ein eigenes Nexus-Konto. Ohne Gruppe hat es noch keine Rechte." value={form.create} onChange={(v) => set('create', v)} />
@@ -75,8 +82,9 @@ export default function SsoSettings({ onSaved }) {
           <ToggleRow title="Passwörter abschalten" description="Dann geht nur noch das Firmenkonto. Admins kommen weiterhin mit ihrem Passwort hinein, falls der Dienst ausfällt." value={form.onlySso} onChange={(v) => set('onlySso', v)} />
           <NumberRow title="Angemeldet bleiben" description="Danach fragt Nexus den Dienst erneut. Wer dort gesperrt wurde, ist spätestens dann auch hier draußen." value={form.days} onChange={(v) => set('days', v)} unit={form.days === 1 ? 'Tag' : 'Tage'} min={1} max={30} />
         </div>
+        {resultIn(1)}
       </SetCard>
-      <SetCard title="Gruppen zuordnen" nav="Gruppen" actions={foot}
+      <SetCard title="Gruppen zuordnen" nav="Gruppen" actions={foot(2)}
         description={<>Gruppen des Dienstes geben die Rechte einer Nexus-Gruppe. Die legst du unter <Link to="/settings/users">Benutzer</Link> an. Bei jeder Anmeldung wird das abgeglichen.</>}>
         {noGroups && <div className="error-box">Die Gruppen ließen sich nicht laden: {noGroups.message}</div>}
         {groups && !groups.length && !form.map.length ? <p className="muted">Es gibt noch keine Nexus-Gruppe.</p> : (
@@ -96,6 +104,7 @@ export default function SsoSettings({ onSaved }) {
           </>
         )}
         <Field field={{ key: 'groupClaim', label: 'Feld mit den Gruppen', placeholder: 'groups', hint: 'Entra ID schickt statt der Namen die Objekt-IDs der Gruppen.' }} value={form.groupClaim} onChange={set} />
+        {resultIn(2)}
       </SetCard>
     </>
   );

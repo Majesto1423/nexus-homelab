@@ -138,7 +138,7 @@ usersRouter.post('/users', ah(async (req, res) => {
   // opens the database of the account, so not before it exists
   if (email) setMail(id, email);
   const made = find(id);
-  record('users', 'Konto angelegt', made.username, [...(made.admin ? [{ f: 'Admin' }] : rightsChanged({}, ownPerms(id))), ...(groupsOf(id).length ? [{ f: 'Gruppen', a: '', b: groupNames(groupsOf(id)) }] : []), ...(b.invite ? [{ f: 'Einladung' }] : [])]);
+  record('users', 'Konto angelegt', made.username, [...(made.admin ? [{ f: 'Admin' }] : rightsChanged(null, ownPerms(id))), ...(groupsOf(id).length ? [{ f: 'Gruppen', a: '', b: groupNames(groupsOf(id)) }] : []), ...(b.invite ? [{ f: 'Einladung' }] : [])]);
   const invitation = b.invite ? await invite(req, id, origin) : undefined;
   res.json({ ...answer(req), invitation });
 }));
@@ -228,7 +228,7 @@ usersRouter.post('/users/groups', (req, res) => {
   })();
   const members = membersOf(id);
   members.forEach(accountChanged);
-  record('users', 'Gruppe angelegt', name, [...rightsChanged({}, perms), ...(members.length ? [{ f: 'Mitglieder', a: '', b: nameList(members) }] : [])]);
+  record('users', 'Gruppe angelegt', name, [...rightsChanged(null, perms), ...(members.length ? [{ f: 'Mitglieder', a: '', b: nameList(members) }] : [])]);
   res.json({ ...answer(req), id });
 });
 usersRouter.put('/users/groups/:id(\\d+)', (req, res) => {

@@ -1321,8 +1321,10 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
     onDrop: (e) => { e.preventDefault(); dropOn(over); setDrag(null); setOver(null); },
   });
 
+  const locked = !canEdit('travel') || !mayEditEntry(trip);
   const renderList = (day) => {
     const list = groups.get(day) || [];
+    if (locked && !list.length) return day ? <p className="tr-hint">Nichts geplant.</p> : null;
     const di = dayIdx(day);
     const color = day ? DAY_COLORS[di % DAY_COLORS.length] : '#64748b';
     const rows = [];
@@ -1338,7 +1340,7 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
           overPos={over?.id === it.id && drag !== it.id ? (over.after ? 'after' : 'before') : null}
           onOpen={() => openItem(it)} onToggle={() => toggle(it)} onMove={(dir) => move(it, dir)}
           dragProps={{
-            draggable: !sorting,
+            draggable: !sorting && !locked,
             onDragStart: (e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(it.id)); setDrag(it.id); },
             onDragEnd: () => { setDrag(null); setOver(null); },
             onMouseEnter: () => it.lat != null && setSelected(it.id),
@@ -1411,7 +1413,7 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
               {renderList(null)}
             </section>
           )}
-          {!sorting && drag == null && <p className="tr-hint hide-touch">Tipp: Einträge mit der Maus auf einen anderen Tag in der Leiste oben ziehen.</p>}
+          {!locked && !sorting && drag == null && <p className="tr-hint hide-touch">Tipp: Einträge mit der Maus auf einen anderen Tag in der Leiste oben ziehen.</p>}
         </div>
         <aside className={`tr-plan-map ${nb.on ? 'near' : ''}`}>
           <TripMap points={points} lines={lines} fitKey={`${trip.id}|${sel}|${fitCount.current}`} center={trip.lat != null ? [trip.lat, trip.lng] : null}
