@@ -33,7 +33,7 @@ const OWN_FOLDER = path.join(DATA_DIR, 'backups');
 const stageDir = path.join(DATA_DIR, STAGE);
 
 const DEFAULTS = {
-  enabled: false, target: 'folder', folder: OWN_FOLDER, otherDisk: false, url: '', user: '', pass: '', verifyTls: true,
+  enabled: false, target: 'folder', folder: OWN_FOLDER, otherDisk: false, disk: null, url: '', user: '', pass: '', verifyTls: true,
   every: 'day', weekday: 0, hour: 3, keep: 14, encrypt: true, password: '',
 };
 const config = () => getSetting('backup', DEFAULTS);
@@ -139,15 +139,19 @@ async function verifyArchive(file, password) {
 
 const inside = (dir, parent) => { const rel = path.relative(parent, dir); return !rel || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
 const device = (dir) => fs.statSync(dir).dev;
+const diskKind = (dir) => fs.statfsSync(dir).type;
 const MOUNT = 'Der Ordner muss im Container eingebunden sein, siehe README, Abschnitt „Backup“.';
 
-function folderTarget({ folder, otherDisk }) {
+function folderTarget({ folder, otherDisk, disk }) {
   const ready = () => {
     if (folder === OWN_FOLDER) fs.mkdirSync(folder, { recursive: true });
     let st;
     try { st = fs.statSync(folder); } catch { throw new HttpError(400, `Den Ordner ${folder} gibt es nicht. ${MOUNT}`); }
     if (!st.isDirectory()) throw new HttpError(400, `${folder} ist kein Ordner`);
-    if (otherDisk && st.dev === device(DATA_DIR)) throw new HttpError(400, `Das Laufwerk unter ${folder} ist gerade nicht eingebunden`);
+    // without its mount the folder lies on the disk of the server, which is not always the one of the data
+    if (otherDisk && (st.dev === device(DATA_DIR) || diskKind(folder) !== disk)) {
+      throw new HttpError(400, `Das Laufwerk unter ${folder} ist gerade nicht eingebunden. Hast du es gewechselt, speichere das Ziel noch einmal.`);
+    }
   };
   const at = (name) => path.join(folder, name);
   return {
@@ -415,6 +419,7 @@ function merge(b) {
     target: b.target === 'webdav' ? 'webdav' : 'folder',
     folder: path.resolve('/', text(b.folder, 500) || OWN_FOLDER),
     otherDisk: false,
+    disk: null,
     url: trimSlashes(text(b.url, 1000) || ''),
     user: text(b.user) || '',
     pass: b.pass ? String(b.pass).slice(0, 500) : old.pass,
@@ -467,6 +472,7 @@ admin.put('/settings', ah(async (req, res) => {
   if (c.enabled) {
     checked = await targetOf(c).check();
     c.otherDisk = c.target === 'folder' && !checked.sameDisk;
+    c.disk = c.otherDisk ? diskKind(c.folder) : null;
   }
   const before = config();
   setSetting('backup', c);

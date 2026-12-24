@@ -68,7 +68,7 @@ function Plan({ data, form, setForm, onSaved }) {
         <button type="button" className="btn ghost" onClick={test} disabled={busy}>Ziel testen</button>
         <div className="spacer" />
         {dirty && <span className="hint set-dirty">Ungespeicherte Änderungen</span>}
-        <button type="button" className="btn primary" onClick={save} disabled={busy || !dirty}>Speichern</button>
+        <button type="button" className="btn primary" onClick={save} disabled={busy || !(dirty || data.state.error)}>Speichern</button>
       </>}>
       <div className="set-rows">
         <ToggleRow title="Automatisch sichern" value={form.enabled} onChange={(v) => set('enabled', v)} />

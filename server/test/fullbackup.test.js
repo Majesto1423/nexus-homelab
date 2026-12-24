@@ -142,6 +142,33 @@ test('a failing backup is reported once and again when it works', async () => {
   assert.deepEqual((await mine()).sort(), ['error', 'ok']);
 });
 
+test('a disk that is not mounted is noticed, wherever its empty folder lies', async (t) => {
+  let other;
+  try { other = fs.mkdtempSync('/dev/shm/nexus-backup-'); } catch { return t.skip('no second disk here'); }
+  if (fs.statSync(other).dev === fs.statSync(server.dataDir).dev) return t.skip('no second disk here');
+  const { default: Database } = await import('better-sqlite3');
+  const db = new Database(path.join(server.dataDir, 'homelab.db'));
+  const change = (key, value) => db.prepare("UPDATE settings SET value = json_set(value, ?, ?) WHERE key = 'backup'").run(`$.${key}`, value);
+  const result = async () => { await admin.post('/api/backup/run'); return (await finished()).state.error; };
+  try {
+    const save = async (folder) => (await admin.put('/api/backup/settings', { enabled: true, target: 'folder', folder, every: 'day', hour: 3, keep: 2 })).data.settings.otherDisk;
+    assert.equal(await save(other), true);
+    assert.equal(await result(), null);
+    const saved = db.prepare("SELECT json_extract(value, '$.disk') AS disk FROM settings WHERE key = 'backup'").get().disk;
+    change('disk', saved + 1);
+    assert.match(await result(), /nicht eingebunden/, 'another kind of disk');
+    change('disk', saved);
+    assert.equal(await result(), null);
+    change('folder', target);
+    assert.match(await result(), /nicht eingebunden/, 'the disk of the data');
+    assert.equal(await save(target), false);
+    assert.equal(await result(), null);
+  } finally {
+    db.close();
+    fs.rmSync(other, { recursive: true, force: true });
+  }
+});
+
 let kept;
 test('restoring in the browser brings back the old state', async () => {
   const [{ name }] = (await admin.get('/api/backup/files')).data;

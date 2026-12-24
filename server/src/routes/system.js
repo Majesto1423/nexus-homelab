@@ -669,7 +669,7 @@ systemRouter.get('/backup', adminOnly, ah(async (req, res) => {
     throw e;
   }
   record('backup', 'Datenbanken heruntergeladen');
-  res.download(path.join(dir, 'backup.tar.gz'), `nexus-backup-${isoDay()}.tar.gz`, clean);
+  res.download(path.join(dir, 'backup.tar.gz'), `nexus-datenbanken-${isoDay()}.tar.gz`, clean);
 }));
 
 systemRouter.get('/system', (req, res) => {

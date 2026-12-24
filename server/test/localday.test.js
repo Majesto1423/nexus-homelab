@@ -28,5 +28,5 @@ test('warranties that end within 60 days', async () => {
 test('the backup carries the date of the day', async () => {
   const r = await admin.get('/api/backup');
   assert.equal(r.status, 200);
-  assert.match(r.headers.get('content-disposition'), new RegExp(`nexus-backup-${day()}\\.tar\\.gz`));
+  assert.match(r.headers.get('content-disposition'), new RegExp(`nexus-datenbanken-${day()}\\.tar\\.gz`));
 });

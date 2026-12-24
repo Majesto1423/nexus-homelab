@@ -36,8 +36,9 @@ Nexus ist für das Heimnetz gedacht und nicht dafür, direkt im Internet erreich
 
 Bekannte, bewusste Grenzen:
 
-- Zugangsdaten zu angebundenen Diensten liegen unverschlüsselt in den Datenbanken unter `data/`.
+- Zugangsdaten zu angebundenen Diensten liegen unverschlüsselt in den Datenbanken unter `data/`. In einem Backup ohne Verschlüsselung stehen sie ebenfalls.
 - Admins und wer Zugriff auf den Server hat, können über das Backup alle Daten lesen.
+- Das Protokoll zeigt, was in Nexus geändert wurde. Wer Zugriff auf den Server hat, kann es verändern, und ein eingespieltes Backup bringt auch das Protokoll von damals zurück.
 
 ## Automatische Prüfungen
 

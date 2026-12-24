@@ -30,7 +30,8 @@ Alle Bilder zeigen erfundene Beispieldaten. Kartendaten: © [OpenStreetMap-Mitwi
 > - Die Oberfläche gibt es bisher nur auf Deutsch, Feiertage und Müllabfuhr nur für Deutschland.
 > - Es gibt mehrere [Benutzer](#benutzer) mit eigenen Daten und Rechten pro Modul. Wer Admin ist oder an den Server kommt, kann über das Backup aber an alle Daten.
 > - Nexus ist für das Heimnetz gedacht. Gib es nicht direkt ins Internet frei, sondern nutze unterwegs ein VPN.
-> - Zugangsdaten zu deinen Diensten liegen unverschlüsselt in den Datenbanken unter `data/`. Schütze den Ordner `data/` und deine Backups entsprechend.
+> - Zugangsdaten zu deinen Diensten liegen unverschlüsselt in den Datenbanken unter `data/`. Schütze den Ordner `data/` entsprechend und [verschlüssele deine Backups](#backup).
+> - Einige Datenquellen sind nur für private Nutzung kostenlos. Für den Einsatz im Betrieb siehe [In der Firma](#in-der-firma).
 > - Sicherheitslücken bitte nicht öffentlich melden, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
 
 ## Installation
@@ -57,7 +58,7 @@ Danach im Browser `http://<IP-des-Servers>` öffnen und **gleich** das Admin-Kon
 
 ## Module
 
-Nexus bringt 18 Module mit: Planer, Finanzen, Essen, Wunschliste, Reisen, Tagebuch, Fotos, Filme & Serien, Spiele, Musik, Zeichnen, Proxmox, Dienste, Netzwerk, Serverschrank, Inventar, Dokumente und Dateien. Beim ersten Start wählst du aus, was du brauchst, auf Wunsch mit einem Klick nur Homelab oder nur Alltag:
+Nexus bringt 18 Module mit: Planer, Finanzen, Essen, Wunschliste, Reisen, Tagebuch, Fotos, Filme & Serien, Spiele, Musik, Zeichnen, Proxmox, Dienste, Netzwerk, Serverschrank, Inventar, Dokumente und Dateien. Beim ersten Start wählst du aus, was du brauchst, auf Wunsch mit einem Klick nur Homelab, nur Alltag oder eine Auswahl für Unternehmen:
 
 ![Auswahl der Module beim ersten Start](docs/screenshots/auswahl.webp)
 
@@ -101,7 +102,7 @@ sudo ln -s "$PWD/update.sh" /usr/local/bin/nexus-update
 
 > **Bis Version 1.6 wurde Nexus auf deinem Server gebaut**, ab 1.7.0 kommt es fertig von GitHub. Der Wechsel passiert beim ersten Update von selbst, danach räumt `docker image prune` das alte Image weg. Hast du den Code von Nexus selbst geändert, steig vorher auf [Selbst bauen](#selbst-bauen) um, sonst läuft danach das offizielle Image ohne deine Änderungen.
 
-**Vorher sichern:** Halte Nexus mit `docker compose stop` an und kopiere den Ordner `data/`.
+**Vorher sichern:** Lade unter *Einstellungen → Backup* mit *Alles herunterladen* ein vollständiges [Backup](#backup) herunter. Oder halte Nexus mit `docker compose stop` an und kopiere den Ordner `data/`.
 
 Wenn etwas klemmt:
 
@@ -146,16 +147,46 @@ Unter *Einstellungen → Benutzer* legst du weitere Konten an. Für jedes Konto 
 | Planer, Fotos, Proxmox, Dienste, Netzwerk, Serverschrank, Inventar, Dokumentation, Home Assistant | Finanzen, Essen, Wunschliste, Reisen, Tagebuch, Filme & Serien, Spiele, Musik, Zeichnen, Briefe, dazu Dashboard, Design, Notizen und Meldungen |
 
 - **Dateien:** Jeder hat eigene Dateien. Dazu gibt es den Ordner „Gemeinsam“ für alle, die Dateien nutzen dürfen.
-- **Planer:** Aufgaben lassen sich auf „Nur für mich sichtbar“ stellen. Aufgaben aus Briefen, Reisen und Tagebuch sind immer privat.
+- **Planer:** Aufgaben und Termine lassen sich auf „Nur für mich sichtbar“ stellen. Einen Termin kannst du außerdem Benutzern zuweisen. Sie bekommen eine Meldung, sehen ihn auch dann, wenn er privat ist, und nur sie werden daran erinnert. Aufgaben aus Briefen, Reisen und Tagebuch sind immer privat.
+- **Reisen und Einkaufslisten** sieht erst einmal nur, wer sie angelegt hat. Über *Teilen* gibst du eine einzelne Reise oder Liste für andere frei, auf Wunsch auch zum Ändern. Wer einen geteilten Einkauf abschließt, bucht ihn in die eigenen Finanzen.
+- **Fremde Kalender:** Unter *Einstellungen → Planer & Kalender* bindest du Kalender aus Google, Apple, Outlook oder Nextcloud über ihre iCal-Adresse ein. Nexus ruft sie alle zwei Stunden ab und ändert dort nichts. Sehen kannst sie nur du.
 - **Eigene Anschlüsse:** AirTrail, Jellyfin, Steam und Spotify verbindet jeder mit seinem eigenen Konto. Für Steam braucht jeder einen eigenen Web-API-Schlüssel. Bei Spotify musst du jede weitere Person in deiner Spotify-App unter *User Management* eintragen.
 
 Beim Update von einer Version vor 1.5.0 wird das vorhandene Konto Admin und behält alle Daten. Vorher legt Nexus eine Kopie der Datenbank als `data/homelab.db.bak-before-accounts` an.
+
+### Gruppen
+
+Eine Gruppe wie „Büro“ oder „Kinder“ gibt allen Mitgliedern dieselben Rechte. Eigene Rechte und die aus Gruppen ergänzen sich, es gilt jeweils die höhere Stufe. Admin wird man nicht über eine Gruppe, das stellst du immer am Konto selbst ein.
 
 ### E-Mail-Adresse und Einladung
 
 Bei jedem Konto lässt sich eine E-Mail-Adresse eintragen, an sie gehen die Meldungen dieser Person. Ihre eigene Adresse kann jede Person auch selbst unter *Einstellungen → E-Mail* ändern.
 
 Neue Konten lädst du per E-Mail ein: Die Person bekommt einen Link und legt darüber ihr Passwort fest. Er gilt 7 Tage und nur einmal. Er führt zu der Adresse, unter der du Nexus beim Einladen geöffnet hast, die Person muss sie also erreichen können. Lässt sich die E-Mail nicht verschicken, zeigt Nexus dir den Link zum Weitergeben. Ohne Mailserver (*Einstellungen → E-Mail*) legst du das Passwort selbst fest.
+
+### Zwei-Faktor-Pflicht
+
+Jede Person kann die Zwei-Faktor-Anmeldung unter *Einstellungen → Sicherheit* selbst einschalten. Unter *Einstellungen → Benutzer* machst du sie zur Pflicht, für Admins oder für alle. Wer sie noch nicht hat, richtet sie bei der nächsten Anmeldung ein und kommt vorher nicht weiter.
+
+### Anmeldung mit dem Firmenkonto
+
+Nexus kann sich mit jedem Anmeldedienst verbinden, der OpenID Connect spricht, zum Beispiel Microsoft Entra ID, Google Workspace, Keycloak, Authentik oder Authelia.
+
+1. Beim Anmeldedienst eine Anwendung vom Typ *Web* anlegen und als Rückleitungs-Adresse (Redirect-URI) `https://<Adresse von Nexus>/api/auth/sso/callback` eintragen. Die meisten Dienste verlangen dafür [HTTPS](#https).
+2. In Nexus unter *Einstellungen → Firmenkonto* die Adresse des Dienstes (Issuer), Client-ID, Client-Secret und die Adresse von Nexus eintragen und *Verbindung testen*.
+3. Einschalten, speichern und das eigene Konto unter *Einstellungen → Sicherheit* verbinden.
+
+Gut zu wissen:
+
+- Ein bestehendes Konto ordnet Nexus nie von selbst über Namen oder E-Mail-Adresse zu. Jede Person verbindet ihres unter *Sicherheit*. Auf Wunsch legt Nexus für alle anderen bei der ersten Anmeldung ein neues Konto an.
+- Gruppen des Dienstes lassen sich Nexus-Gruppen zuordnen. Abgeglichen wird das bei jeder Anmeldung.
+- Passwörter lassen sich abschalten. Admins behalten ihres, damit sie auch hineinkommen, wenn der Dienst ausfällt.
+- Die Zwei-Faktor-Pflicht von Nexus gilt für diese Anmeldung nicht, darüber entscheidet der Anmeldedienst.
+- Die Android-App kann das Firmenkonto nicht nutzen, dort braucht es ein Passwort.
+
+### Protokoll
+
+Unter *Einstellungen → Protokoll* sehen Admins, wer was geändert hat: Anmeldungen, Benutzer, Einstellungen und alles, was für alle gleich ist, zum Beispiel ein gelöschtes Dokument oder eine gestoppte VM. Private Daten stehen dort nicht, von Passwörtern nur, dass sie geändert wurden. Die Einträge lassen sich durchsuchen, filtern und als CSV herunterladen. Nexus hebt sie ein Jahr auf, einstellbar sind 30 Tage bis 10 Jahre. Im Protokoll stehen Benutzernamen und IP-Adressen, denk im Betrieb an den Datenschutz.
 
 ### Ausgesperrt
 
@@ -173,28 +204,96 @@ Neues Passwort setzen:
 docker compose exec homelab node -e "require('better-sqlite3')('/data/homelab.db').prepare('UPDATE users SET password_hash = ? WHERE username = ?').run(require('bcryptjs').hashSync('neues-passwort', 12), 'admin')"
 ```
 
+## In der Firma
+
+Beim ersten Start oder später unter *Einstellungen → Module* schaltet *Unternehmen* alles aus, was im Betrieb selten gebraucht wird. Unter *Einstellungen → Name & Firma* bekommt Nexus einen eigenen Namen und ein eigenes Logo. Dort gibst du auch an, dass Nexus in einer Firma läuft. Das ist wichtig, weil einige Datenquellen nur für private Nutzung kostenlos sind (Stand Dezember 2026, maßgeblich sind die Bedingungen der Anbieter):
+
+| Quelle | In der Firma |
+|---|---|
+| Open-Meteo (Wetter) | nur mit einem Schlüssel aus einem bezahlten Tarif, einzutragen unter *Name & Firma* |
+| IMDb (Bewertungen) | nicht erlaubt, Nexus lädt sie dann nicht |
+| TMDB (Filme & Serien) | nur nach einer Vereinbarung mit TMDB |
+| IGDB (Spiele) | nur nach einer Vereinbarung mit IGDB |
+
+Mehr für den Betrieb: [Gruppen](#gruppen), [Zwei-Faktor-Pflicht](#zwei-faktor-pflicht), [Anmeldung mit dem Firmenkonto](#anmeldung-mit-dem-firmenkonto), [Protokoll](#protokoll) und [Inventar](#inventar) mit Ausgabe an Mitarbeiter.
+
 ## HTTPS
 
 Nexus selbst spricht nur HTTP. Für HTTPS stellst du einen Reverse-Proxy davor (Zoraxy, Nginx Proxy Manager, Traefik, Caddy …), leitest ihn auf `http://<IP-des-Servers>` weiter und trägst seine Adresse als `TRUSTED_PROXIES` in `.env` ein, zum Beispiel `192.168.1.5/32`. Nur dann sieht Nexus die echten Client-Adressen, die es für die Anmeldesperre braucht. WebSockets müssen erlaubt sein.
+
+## Papierkorb und frühere Fassungen
+
+Gelöschte Dokumente, Dateien, Briefe und Zeichnungen liegen 30 Tage im Papierkorb. Du findest ihn auf der jeweiligen Seite oben rechts. Dokumente und Dateien aus „Gemeinsam“ holt jeder zurück, der sie bearbeiten darf, endgültig löscht sie nur ein Admin.
+
+Frühere Fassungen gibt es zusätzlich:
+
+- **Dokumente:** Während du schreibst, merkt sich Nexus höchstens alle zehn Minuten den Stand davor, bis zu 50 je Dokument. Über *Frühere Fassungen* siehst du sie an und holst sie zurück.
+- **Dateien:** Lädst du eine Datei hoch, die es dort schon gibt, fragt Nexus, ob es sie ersetzen oder beide behalten soll. Von einer ersetzten Datei bleiben bis zu 10 ältere Fassungen, 90 Tage lang.
 
 ## Daten & Backup
 
 Alles liegt im Ordner `data/`:
 
 - `homelab.db`: gemeinsame Datenbank mit Konten, Planer, Dokumenten, Rack, Inventar, Netzwerk, Diensten und Einstellungen
-- `users/<Nummer>/`: private Datenbank (`personal.db`) und private Dateien eines Benutzers
-- `files/`: Dateien des ersten Benutzers
-- `shared/`: der Ordner „Gemeinsam“
-- `images/`: Bilder in Dokumenten
+- `users/<Nummer>/`: private Datenbank (`personal.db`), private Dateien und Papierkorb eines Benutzers
+- `files/`, `trash/`, `versions/`: Dateien des ersten Benutzers, sein Papierkorb und frühere Fassungen
+- `shared/`, `shared-trash/`, `shared-versions/`: dasselbe für den Ordner „Gemeinsam“
+- `images/`, `inventory-files/`: Bilder in Dokumenten und Anhänge im Inventar
 - `imdb.db`: IMDb-Bewertungen für *Filme & Serien*. Wird täglich neu geladen und muss nicht gesichert werden
 - `media-cache/`: zwischengespeicherte Poster (höchstens etwa 400 MB). Kann gelöscht werden
+- `backups/`: Backups, solange kein anderes Ziel eingestellt ist
 
-Für ein Backup reicht es, den Ordner `data/` zu kopieren. Alle Datenbanken zusammen gibt es auch als Archiv unter *Einstellungen → Backup*. So spielst du es zurück, im Ordner von Nexus:
+### Backup
+
+Unter *Einstellungen → Backup* sichert Nexus alles in eine Datei: Datenbanken, Dateien, Briefe, Bilder, Zeichnungen und die gespeicherten Zugangsdaten. Das geht auf Knopfdruck oder täglich oder wöchentlich von selbst. Schlägt es fehl, bekommen die Admins eine Meldung. Nicht dabei sind `.env` und eigene Änderungen an den Docker-Dateien.
+
+Verschlüsselt ist ein Backup ohne das Backup-Passwort wertlos, auch für dich. Bewahre das Passwort außerhalb von Nexus auf.
+
+**Auf ein NAS sichern:** Binde die Freigabe auf dem Docker-Server ein, zum Beispiel unter `/mnt/nas`, und reiche den Ordner an Nexus weiter. Dafür legst du neben `docker-compose.yml` die Datei `docker-compose.override.yml` an:
+
+```yaml
+services:
+  homelab:
+    volumes:
+      - /mnt/nas/nexus:/backup
+```
+
+Danach `docker compose up -d` ausführen, unter *Zeitplan und Ziel* den Ordner `/backup` eintragen und *Ziel testen*.
+
+- Der Benutzer aus `PUID` muss in dem Ordner schreiben dürfen.
+- Nimm für jedes Nexus einen eigenen Ordner. Ältere Backups darin löscht es von selbst.
+- Steht in `.env` eine Zeile `COMPOSE_FILE=…`, häng `:docker-compose.override.yml` daran an, sonst beachtet Docker die Datei nicht.
+- Ist das NAS nicht eingebunden, meldet Nexus das und schreibt nicht ersatzweise auf die eigene Platte. Ist es wieder da, hilft `docker compose restart homelab`.
+
+**Über WebDAV sichern:** Trag die Adresse des Ordners, Benutzername und Passwort ein. Bei Nextcloud nimmst du am besten ein App-Passwort. Nexus schreibt das Backup zuerst auf die eigene Platte und lädt es dann hoch, dafür muss vorübergehend genug Platz frei sein.
+
+### Backup einspielen
+
+Unter *Einstellungen → Backup* wählst du ein Backup vom Ziel oder eine Datei aus. Nexus prüft es und zeigt dir Stand, Version und Konten. Erst wenn du bestätigst, ersetzt es **alle** Daten und startet neu. Danach melden sich alle mit den Passwörtern von damals wieder an. Den Stand von vorher hebt Nexus 14 Tage auf, so lange kannst du dort zurückwechseln.
+
+- Das Backup darf aus derselben oder einer älteren Version stammen, nicht aus einer neueren.
+- Auf der Platte muss Platz für die Backup-Datei und noch einmal für alle Daten frei sein.
+- **Umzug auf einen neuen Server:** Nexus dort installieren, ein Admin-Konto anlegen und das Backup einspielen. Es gelten dann wieder die Konten aus dem Backup.
+
+**Von Hand**, falls Nexus nicht mehr startet oder Teile von `data/` einzeln eingebunden sind, im Ordner von Nexus:
+
+```bash
+docker compose down
+mv data data-alt
+mkdir -p data/caddy
+cp nexus-backup-<Datum>.nexusbackup data/backup
+docker compose run --rm --no-deps homelab sh -c 'node src/unpack.js /data/backup /data/backup.tar && tar -xf /data/backup.tar -C /data && cp -r /data/databases/. /data/ && rm -r /data/databases /data/manifest.json /data/backup /data/backup.tar'
+docker compose up -d
+```
+
+Das geht ebenso mit einem unverschlüsselten Backup (`.tar.gz`). Bei einem verschlüsselten fragt Nexus nach dem Passwort. Läuft alles, kannst du `data-alt` löschen.
+
+**Nur Datenbanken:** Das kleine Archiv unter *Nur Datenbanken* und die Archive aus Versionen bis 26.12.1 (dort heißen sie `nexus-backup-<Datum>.tar.gz`) enthalten keine Dateien. Sie lassen sich nur von Hand zurückspielen, die Dateien in `data/` bleiben dabei, wie sie sind:
 
 ```bash
 docker compose down
 find data -name "*.db-wal" -delete; find data -name "*.db-shm" -delete
-tar -xzf nexus-backup-<Datum>.tar.gz -C data
+tar -xzf nexus-datenbanken-<Datum>.tar.gz -C data
 docker compose up -d
 ```
 
@@ -258,6 +357,15 @@ Unter *Einstellungen → Meldungen → Benachrichtigungsgruppen* fasst du Benutz
 
 Im Betreff stehen Gruppe und Gerät. Darunter beschreibt die E-Mail das Gerät, was dahinter angeschlossen ist und wie viel Datenverkehr in den letzten 24 Stunden darüber lief. Den Datenverkehr kennt Nexus nur bei Geräten, die es per SNMP überwacht oder die an [UniFi](#unifi) hängen. Wie so eine E-Mail aussieht, zeigt der Knopf *Testmail* in der Gruppe.
 
+## Inventar
+
+Im Inventar stehen Geräte mit Seriennummer, Preis, Garantie und eigenen Feldern, aufgeteilt auf mehrere Boards. Dazu gehören:
+
+- **Anhänge:** Rechnungen, Anleitungen und Fotos bis 40 MB je Datei.
+- **Ausgabe:** Du hältst fest, wer ein Gerät hat und bis wann. Das geht mit Nexus-Konten und mit freien Namen. Ist die Rückgabe überfällig, gibt es eine Meldung, auch an die Person selbst, wenn sie ein Konto hat. Frühere Ausgaben bleiben im Verlauf.
+- **Etiketten:** Zum Drucken auf A4-Bögen oder mit dem Etikettendrucker. Der QR-Code öffnet den Eintrag in Nexus und führt zu der Adresse, unter der du Nexus beim Drucken geöffnet hast.
+- **CSV:** Vorhandene Listen übernimmst du mit *Import*. Nexus ordnet die Spalten zu, zeigt dir vorher, was es übernimmt, und überspringt auf Wunsch, was es schon gibt. Heraus geht es mit *CSV*.
+
 ## Filme & Serien (TMDB)
 
 Suche, Poster und Episodenlisten kommen von TMDB, die Bewertungen aus den IMDb-Datensätzen.
@@ -266,7 +374,7 @@ Suche, Poster und Episodenlisten kommen von TMDB, die Bewertungen aus den IMDb-D
 2. Unter *Einstellungen → API* einen API-Zugang beantragen (Zweck: privat)
 3. Den **API-Lesezugriffs-Token** (beginnt mit `eyJ…`) im Portal unter *Einstellungen → Filme & Serien* eintragen
 
-Die IMDb-Bewertungen (etwa 8 MB) lädt das Portal ohne Schlüssel einmal am Tag. Sie sind nur für private Nutzung freigegeben.
+Die IMDb-Bewertungen (etwa 8 MB) lädt das Portal ohne Schlüssel einmal am Tag. Sie sind nur für private Nutzung freigegeben, siehe [In der Firma](#in-der-firma).
 
 Unter *Einstellungen → Filme & Serien* wählst du deine Streamingdienste aus (Daten von JustWatch über TMDB). Meldungen zu neuen Folgen schaltest du unter *Einstellungen → Meldungen* ein oder aus.
 
@@ -293,6 +401,8 @@ Tests (Node 22, kein Internet nötig): `cd server && npm test`. Jede Testdatei s
 Die App in `app/` ist eine Hülle um die Weboberfläche. `app/build.sh` baut sie komplett in Docker nach `app/dist/homelab.apk` und legt beim ersten Mal einen eigenen Signierschlüssel in `app/keystore/` an. Sichere ihn: Updates brauchen denselben Schlüssel. Beim ersten Start fragt die App nach der Adresse deines Portals.
 
 Die App läuft ab Android 8. Ab Android 17 fragt sie vor dem Verbinden nach der Berechtigung für das lokale Netzwerk (*Geräte in der Nähe*). Ohne sie erreicht sie keinen Server in deinem Heimnetz, einen Server im Internet schon.
+
+Die Anmeldung mit dem Firmenkonto und das Drucken von Etiketten gehen in der App nicht, dafür nimmst du den Browser.
 
 Liegt Nexus auf demselben Rechner, kopiert das Skript die App außerdem nach *Dateien → Gemeinsam*. Von dort können alle sie herunterladen und installieren, die Dateien sehen dürfen. Neue Versionen bietet die App danach von selbst an.
 

@@ -33,7 +33,7 @@ after(async () => {
 test('the backup is an archive with every database', async () => {
   const r = await admin.get('/api/backup');
   assert.equal(r.status, 200);
-  assert.match(r.headers.get('content-disposition') || '', /nexus-backup-\d{4}-\d{2}-\d{2}\.tar\.gz/);
+  assert.match(r.headers.get('content-disposition') || '', /nexus-datenbanken-\d{4}-\d{2}-\d{2}\.tar\.gz/);
   const file = path.join(unpacked, 'backup.tar.gz');
   fs.writeFileSync(file, r.data);
   const names = execFileSync('tar', ['-tzf', file], { encoding: 'utf8' }).split('\n').filter(Boolean).sort();
