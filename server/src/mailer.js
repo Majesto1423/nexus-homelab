@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { brandName } from './brand.js';
 import { currentUser, getSetting } from './db.js';
 import { HttpError, networkError } from './util.js';
 
@@ -23,7 +24,7 @@ export async function sendMail(subject, text, override) {
     connectionTimeout: 10000,
   });
   try {
-    await transport.sendMail({ from: s.from || s.user, to: s.to, subject, text });
+    await transport.sendMail({ from: s.from || s.user, to: s.to, subject: subject.replace('[Nexus]', () => `[${brandName()}]`), text });
   } catch (e) { throw new HttpError(502, failure(e)); }
 }
 

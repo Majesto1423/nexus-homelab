@@ -1,3 +1,4 @@
+import { brandName } from './brand.js';
 import { allUsers, currentUser, getSetting, runAs } from './db.js';
 import { HttpError, trimSlashes } from './util.js';
 import { publicFetch } from './webfetch.js';
@@ -22,7 +23,7 @@ export async function sendNtfy(level, title, message, override, extra = {}) {
     headers: { 'Content-Type': 'application/json', ...(c.token ? { Authorization: `Bearer ${c.token}` } : {}) },
     body: JSON.stringify({
       topic: c.topic,
-      title,
+      title: title.replace(/^Nexus\b/, () => brandName()),
       message,
       priority: PRIORITY[level] || 3,
       tags: extra.tags || TAGS[level] || [],

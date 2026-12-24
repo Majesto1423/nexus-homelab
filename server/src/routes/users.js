@@ -5,6 +5,7 @@ import { EXTRA_AREAS, accountChanged, adminOnly } from '../access.js';
 import { record, rightsChanged } from '../audit.js';
 import { TWOFACTOR_FOR, newInvite, securitySettings, validateCredentials } from '../auth.js';
 import { SMTP_DEFAULTS, mailAddress, mailReady, sendMail } from '../mailer.js';
+import { brandName } from '../brand.js';
 import { MODULES } from '../modules.js';
 import { hashPassword } from '../passwords.js';
 import { HttpError, ah, text, trimSlashes } from '../util.js';
@@ -99,9 +100,9 @@ async function invite(req, id, origin) {
   if (!mailReady()) error = 'Es ist noch kein Mailserver eingerichtet (Einstellungen → E-Mail)';
   else {
     try {
-      await sendMail('Einladung zu Nexus', [
+      await sendMail(`Einladung zu ${brandName()}`, [
         `Hallo ${user.username},`,
-        `${req.user.username} hat für dich ein Konto in Nexus angelegt. Über diesen Link legst du dein Passwort fest und bist danach angemeldet:`,
+        `${req.user.username} hat für dich ein Konto in ${brandName()} angelegt. Über diesen Link legst du dein Passwort fest und bist danach angemeldet:`,
         link,
         `Dein Benutzername: ${user.username}\nDer Link gilt bis ${until} Uhr und funktioniert nur einmal.`,
         'Wenn du damit nichts anfangen kannst, lösche diese E-Mail einfach. Ohne den Link passiert nichts.',

@@ -12,6 +12,7 @@ import { whileAllowed } from '../access.js';
 import { VIRTUAL_PORT } from '../nethistory.js';
 import { HA_DEFAULTS, TOGGLE_DOMAINS, haState, haSubscribe, haEntitiesChanged } from '../halive.js';
 import { checkBase, savedBy } from '../versions.js';
+import { meteoUrl } from '../brand.js';
 
 export { HA_DEFAULTS };
 
@@ -125,7 +126,7 @@ const WEATHER_DEFAULTS = { name: '', lat: null, lon: null };
 widgetsRouter.get('/widgets/weather/search', ah(async (req, res) => {
   const q = String(req.query.q || '').trim();
   if (q.length < 2) return res.json([]);
-  const r = await getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=de&format=json`);
+  const r = await getJson(meteoUrl('search', { name: q, count: 6, language: 'de', format: 'json' }));
   res.json((r.results || []).map((p) => ({
     name: p.name, region: [p.admin1, p.country].filter(Boolean).join(', '), lat: p.latitude, lon: p.longitude,
   })));
@@ -142,7 +143,7 @@ widgetsRouter.put('/widgets/weather/location', (req, res) => {
 widgetsRouter.get('/widgets/weather', ah(async (req, res) => {
   const loc = getSetting('weather', WEATHER_DEFAULTS);
   if (loc.lat === null) return res.json({ location: null });
-  const data = await cached(`weather:${loc.lat}:${loc.lon}`, 10 * 60000, () => getJson('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
+  const data = await cached(`weather:${loc.lat}:${loc.lon}`, 10 * 60000, () => getJson(meteoUrl('forecast', {
     latitude: loc.lat,
     longitude: loc.lon,
     current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day',

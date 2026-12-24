@@ -9,6 +9,7 @@ import { adminOnly, isAdmin } from '../access.js';
 import { record } from '../audit.js';
 import { ah, HttpError, isoDay, trimSlashes } from '../util.js';
 import { backupState } from '../backup.js';
+import { isCompany } from '../brand.js';
 import { VERSION } from '../updates.js';
 import { overview, rrd, guestConfig, guestAction, testConnection, guestInterfaces, nodeHardware, diskSmart, nodeNetwork, resolveNode, nodeName } from '../proxmox.js';
 import { backupReport, checkHealth, forgetDisk, healthSummary, ignoreBackup, withDiskHealth } from '../pvehealth.js';
@@ -516,8 +517,9 @@ systemRouter.post('/settings/steam/test', ah(async (req, res) => {
   res.json({ ...(await games.testSteam(c)), steamId: c.steamId });
 }));
 
-systemRouter.get('/settings/imdb', (req, res) => res.json(media.imdbStatus()));
+systemRouter.get('/settings/imdb', (req, res) => res.json({ ...media.imdbStatus(), off: isCompany() }));
 systemRouter.post('/settings/imdb/refresh', (req, res) => {
+  if (isCompany()) throw new HttpError(400, 'Die Bewertungen von IMDb dürfen nur privat genutzt werden');
   media.refreshImdb(true);
   res.json(media.imdbStatus());
 });

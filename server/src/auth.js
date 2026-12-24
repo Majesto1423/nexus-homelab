@@ -8,6 +8,7 @@ import { record } from './audit.js';
 import { HttpError, ah } from './util.js';
 import { alert, alertSettings } from './monitor.js';
 import { askForModules, modulesPending } from './modules.js';
+import { brandInfo, brandName, sendLogo } from './brand.js';
 import { checkPassword, hashPassword } from './passwords.js';
 import { passwordAllowed, ssoInfo, ssoRouter } from './sso.js';
 
@@ -261,8 +262,10 @@ authRouter.use('/sso', (req, res, next) => ssoRouter(req, res, next));
 
 authRouter.get('/status', (req, res) => {
   const user = sessionUser(req);
-  res.json({ setupRequired: !hasUsers(), user, chooseModules: Boolean(user?.admin) && modulesPending(), sso: user ? undefined : ssoInfo() });
+  res.json({ setupRequired: !hasUsers(), user, chooseModules: Boolean(user?.admin) && modulesPending(), sso: user ? undefined : ssoInfo(), brand: brandInfo() });
 });
+
+authRouter.get('/logo', sendLogo);
 
 authRouter.post('/setup', ah(async (req, res) => {
   if (hasUsers()) throw new HttpError(403, 'Es existiert bereits ein Admin-Konto');
@@ -401,8 +404,8 @@ authRouter.post('/2fa/setup', requireAuth, ah(async (req, res) => {
   if (!(await verifyPassword(user, req.body?.password))) throw new HttpError(400, 'Passwort ist falsch');
   const secret = base32Encode(crypto.randomBytes(20));
   db.prepare('UPDATE users SET totp_pending = ? WHERE id = ?').run(secret, user.id);
-  const label = encodeURIComponent(`Nexus:${user.username}`);
-  const uri = `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent('Nexus')}&algorithm=SHA1&digits=6&period=30`;
+  const label = encodeURIComponent(`${brandName()}:${user.username}`);
+  const uri = `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(brandName())}&algorithm=SHA1&digits=6&period=30`;
   const qr = await QRCode.toString(uri, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
   res.json({ secret: secret.replace(/(.{4})/g, '$1 ').trim(), uri, qr });
 }));

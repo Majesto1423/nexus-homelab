@@ -1,10 +1,9 @@
+import { meteoUrl } from './brand.js';
 import { HttpError } from './util.js';
 import { decodeEntities, stripTags } from './html.js';
 
 const UA = 'Nexus-Homelab-Portal/1.0 (self-hosted travel planner)';
 const AA_API = process.env.AA_API_URL || 'https://www.auswaertiges-amt.de/opendata/travelwarning';
-const METEO = process.env.OPENMETEO_URL || 'https://api.open-meteo.com/v1/forecast';
-const METEO_ARCHIVE = process.env.OPENMETEO_ARCHIVE_URL || 'https://archive-api.open-meteo.com/v1/archive';
 export const AA_PAGE = 'https://www.auswaertiges-amt.de/de/ReiseUndSicherheit/reise-und-sicherheitshinweise';
 
 // code: plug types (IEC letters), currency, flags: L = left-hand traffic, V = 100–127 volt, M = mosquitoes (tropics)
@@ -152,7 +151,7 @@ async function weather(lat, lng, start, end, today) {
     const from = start > today ? start : today;
     const to = last < addDays(today, 15) ? last : addDays(today, 15);
     return cached(`fc-${pos}-${from}-${to}`, 3 * 3600000, async () => {
-      const j = await getJson(`${METEO}?${pos}&daily=${DAILY}&start_date=${from}&end_date=${to}&timezone=auto`, 'Wetterdienst');
+      const j = await getJson(meteoUrl('forecast', `${pos}&daily=${DAILY}&start_date=${from}&end_date=${to}&timezone=auto`), 'Wetterdienst');
       const s = stats(rows(j.daily));
       return s && { kind: 'forecast', from, to, ...s };
     });
@@ -169,7 +168,7 @@ async function weather(lat, lng, start, end, today) {
   return cached(`hist-${pos}-${start.slice(5)}-${last.slice(5)}`, 7 * 86400000, async () => {
     const all = [];
     for (const { from, to } of years) {
-      const j = await getJson(`${METEO_ARCHIVE}?${pos}&daily=${DAILY}&start_date=${from}&end_date=${to}&timezone=auto`, 'Wetterarchiv');
+      const j = await getJson(meteoUrl('archive', `${pos}&daily=${DAILY}&start_date=${from}&end_date=${to}&timezone=auto`), 'Wetterarchiv');
       all.push(...rows(j.daily));
     }
     const s = stats(all);
@@ -181,7 +180,7 @@ export async function localWeather(lat, lng) {
   if (lat == null || lng == null) return null;
   const pos = `latitude=${Number(lat).toFixed(3)}&longitude=${Number(lng).toFixed(3)}`;
   return cached(`now-${pos}`, 30 * 60000, async () => {
-    const j = await getJson(`${METEO}?${pos}&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=3&timezone=auto`, 'Wetterdienst');
+    const j = await getJson(meteoUrl('forecast', `${pos}&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=3&timezone=auto`), 'Wetterdienst');
     const d = j.daily || {};
     return {
       offset: j.utc_offset_seconds || 0,

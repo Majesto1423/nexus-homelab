@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Transform } from 'node:stream';
+import { Transform, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
 import Database from 'better-sqlite3';
@@ -81,6 +81,27 @@ const spawned = (child, okCodes) => new Promise((resolve, reject) => {
   child.on('close', (code) => (okCodes.includes(code) ? resolve() : reject(new Error(`tar: ${said.trim().split('\n').at(-1) || `beendet mit ${code}`}`))));
 });
 
+/** tar stops reading at the end of the archive; the rest of the file still has to be checked */
+function feed({ stdin }) {
+  let open = true;
+  stdin.on('error', () => { open = false; });
+  stdin.on('close', () => { open = false; });
+  return new Writable({
+    write(chunk, _, done) {
+      if (!open) return done();
+      let waiting = true;
+      const go = () => {
+        stdin.off('close', go);
+        if (waiting) done();
+        waiting = false;
+      };
+      stdin.once('close', go);
+      return stdin.write(chunk, go);
+    },
+    final(done) { if (open) stdin.end(); done(); },
+  });
+}
+
 async function writeArchive(out, password, seen) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-backup-'));
   let tar;
@@ -107,7 +128,7 @@ async function verifyArchive(file, password) {
   const ended = spawned(tar, [0]);
   ended.catch(() => {});
   try {
-    await pipeline([...unpackSteps(file, password), tar.stdin]);
+    await pipeline([...unpackSteps(file, password), feed(tar)]);
     await ended;
   } catch (e) {
     throw new Error(`Das Backup ist nach dem Schreiben nicht lesbar: ${e.message}`);
@@ -290,7 +311,7 @@ async function unpack(file, password) {
   const ended = spawned(tar, [0]);
   ended.catch(() => {});
   try {
-    await pipeline([...unpackSteps(file, password), watchSpace(DATA_DIR, (bytes) => { if (busy) busy.bytes = bytes; }), tar.stdin]);
+    await pipeline([...unpackSteps(file, password), watchSpace(DATA_DIR, (bytes) => { if (busy) busy.bytes = bytes; }), feed(tar)]);
     await ended;
   } catch (e) {
     if (e.status) throw e;

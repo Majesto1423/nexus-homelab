@@ -106,7 +106,7 @@ const count = (n, what) => `${n} ${what}`;
 const POWER = { start: 'gestartet', stop: 'hart gestoppt', shutdown: 'heruntergefahren', reboot: 'neu gestartet', reset: 'zurückgesetzt', suspend: 'pausiert', resume: 'fortgesetzt' };
 const SETTINGS = {
   proxmox: 'Proxmox', smtp: 'E-Mail', immich: 'Immich', airtrail: 'AirTrail', tmdb: 'TMDB', jellyfin: 'Jellyfin', igdb: 'IGDB', homeassistant: 'Home Assistant',
-  alerts: 'Meldungen', spotify: 'Spotify', unifi: 'UniFi', oidc: 'Firmenkonto', branding: 'Firmen-Profil',
+  alerts: 'Meldungen', spotify: 'Spotify', unifi: 'UniFi', oidc: 'Firmenkonto',
 };
 
 const RULES = [

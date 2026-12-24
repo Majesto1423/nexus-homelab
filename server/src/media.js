@@ -4,6 +4,7 @@ import readline from 'node:readline';
 import { Readable } from 'node:stream';
 import zlib from 'node:zlib';
 import Database from 'better-sqlite3';
+import { isCompany } from './brand.js';
 import { db, getSetting, personalAlert, personalSchema, DATA_DIR, ALERT_DEFAULTS } from './db.js';
 import { HttpError, isoDay, networkError } from './util.js';
 import { sendMail } from './mailer.js';
@@ -81,6 +82,7 @@ const metaSet = (k, v) => idb.prepare('INSERT INTO meta (key, value) VALUES (?, 
 
 const ratingStmt = idb.prepare('SELECT rating, votes FROM ratings WHERE id = ?');
 export function imdbRating(imdbId) {
+  if (isCompany()) return null;
   const m = /^tt(\d+)$/.exec(imdbId || '');
   if (!m) return null;
   const r = ratingStmt.get(Number(m[1]));
@@ -130,6 +132,7 @@ async function downloadRatings(force) {
 }
 
 export function refreshImdb(force = false) {
+  if (isCompany()) return undefined;
   if (!imdbJob) {
     imdbJob = downloadRatings(force)
       .then(() => metaSet('error', null))
