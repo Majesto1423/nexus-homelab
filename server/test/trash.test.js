@@ -131,6 +131,30 @@ test('a new version of a file keeps the older ones, also after renaming', async 
   assert.equal((await lea.post('/api/files/versions/restore', { path: 'packliste.txt', id: '../../x' })).status, 404);
 });
 
+test('two new files of the same name do not replace each other', async () => {
+  const both = async () => {
+    const form = new FormData();
+    for (const content of ['links', 'rechts']) form.append('files', new File([content], 'doppelt.txt'));
+    const r = await fetch(`${server.url}/api/files/upload?path=&replace=1`, { method: 'POST', headers: { cookie: lea.cookie, 'x-hl': '1' }, body: form });
+    return (await r.json()).files;
+  };
+  assert.deepEqual(await both(), ['doppelt.txt', 'doppelt (1).txt']);
+  assert.deepEqual([await text(lea, 'doppelt.txt'), await text(lea, 'doppelt (1).txt')], ['links', 'rechts']);
+  assert.deepEqual((await lea.get('/api/files/versions?path=doppelt.txt')).data.versions, []);
+  assert.deepEqual(await both(), ['doppelt.txt', 'doppelt.txt'], 'one that was there before is replaced');
+  assert.equal((await lea.get('/api/files/versions?path=doppelt.txt')).data.versions.length, 2);
+});
+
+test('an older version also comes back when the name is as long as it can be', async () => {
+  const name = `${'n'.repeat(236)}.txt`;
+  await upload(lea, '', name, 'alt');
+  await upload(lea, '', name, 'neu', '&replace=1');
+  const [v] = (await lea.get(`/api/files/versions?path=${name}`)).data.versions;
+  assert.equal((await lea.post('/api/files/versions/restore', { path: name, id: v.id })).status, 200);
+  assert.equal(await text(lea, name), 'alt');
+  assert.ok(!(await names(lea)).some((n) => n.startsWith('.')));
+});
+
 test('ten versions stay, an ended folder takes its versions along', async () => {
   await lea.post('/api/files/mkdir', { path: '', name: 'Viele' });
   await upload(lea, 'Viele', 'a.txt', 'v0');

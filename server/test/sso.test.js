@@ -153,6 +153,20 @@ test('the return belongs to the browser that began, and works once', async () =>
   assert.equal((await signIn({ change: (u) => u.replace(/code=[^&]*/, 'code=falsch') })).to, '/?sso=failed');
 });
 
+test('one device cannot use up the places of all others', async () => {
+  person = { sub: 'lea-1', preferred_username: 'lea', groups: [] };
+  const start = async (more = {}) => {
+    const r = await fetch(`${server.url}/api/auth/sso/start?here=1`, { redirect: 'manual', headers: more });
+    return { state: new URL(r.headers.get('location')).searchParams.get('state'), cookie: r.headers.getSetCookie()[0].split(';')[0] };
+  };
+  const back = async ({ state, cookie }) => (await fetch(`${server.url}/api/auth/sso/callback?error=access_denied&state=${state}`, { redirect: 'manual', headers: { cookie } })).headers.get('location');
+  const [first, second, other] = [await start(), await start(), await start({ 'x-forwarded-for': '10.9.9.9' })];
+  for (let i = 0; i < 299; i++) await start();
+  assert.equal(await back(first), '/?sso=expired', 'the oldest one of this address makes room');
+  assert.equal(await back(second), '/?sso=denied');
+  assert.equal(await back(other), '/?sso=denied');
+});
+
 test('accounts can be created, but never taken over', async () => {
   await save({ create: true, onlyMapped: true });
   person = { sub: 'neu-1', preferred_username: 'kim@example.org', email: 'kim@example.org', groups: [] };

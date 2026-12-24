@@ -23,13 +23,17 @@ export const passwordAllowed = (user) => { const c = config(); return !(ready(c)
 
 const COOKIE = 'hl_sso';
 const WAIT = 10 * 60000;
+const PER_ADDRESS = 300;
 const flows = new Map();
 function remember(res, req, flow) {
   for (const [k, f] of flows) if (f.expires < Date.now()) flows.delete(k);
-  if (flows.size > 2000) throw new HttpError(429, 'Gerade laufen zu viele Anmeldungen. Bitte gleich noch einmal versuchen.');
+  // one device must not use up the places of all others; a whole office may share an address
+  const same = [...flows].filter(([, f]) => f.ip === req.ip);
+  if (same.length >= PER_ADDRESS) flows.delete(same[0][0]);
+  if (flows.size >= 2000) throw new HttpError(429, 'Gerade laufen zu viele Anmeldungen. Bitte gleich noch einmal versuchen.');
   // the return is only accepted in the browser that began
   const key = crypto.randomBytes(24).toString('hex');
-  flows.set(key, { ...flow, expires: Date.now() + WAIT });
+  flows.set(key, { ...flow, ip: req.ip, expires: Date.now() + WAIT });
   res.cookie(COOKIE, key, { httpOnly: true, sameSite: 'lax', maxAge: WAIT, path: '/api/auth/sso', secure: req.secure });
 }
 

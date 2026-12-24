@@ -95,6 +95,7 @@ const fileUpload = multer({
         const dir = runAs(req.user, () => pathOf(req.query.path));
         file.wanted = runAs(req.user, () => reserved(dir, cleanName(path.basename(utf8Name(file.originalname)))));
         const name = uniqueName(dir, file.wanted);
+        (req.taken ||= new Set()).add(name);
         // take the name at once: the next file of this upload may have the same one
         if (!file.stream.destroyed) fs.closeSync(fs.openSync(path.join(dir, name), 'wx'));
         cb(null, name);
@@ -109,7 +110,8 @@ filesRouter.post('/files/upload', keepUser(fileUpload.array('files')), (req, res
   const { root, full: dir } = locate(req.query.path);
   const names = (req.files || []).map((f) => {
     const old = path.join(dir, f.wanted);
-    const replaces = req.query.replace === '1' && f.filename !== f.wanted && fs.statSync(old).isFile();
+    // two files of the same name in one upload both stay
+    const replaces = req.query.replace === '1' && f.filename !== f.wanted && !req.taken.has(f.wanted) && fs.statSync(old).isFile();
     if (replaces) {
       keepVersion(placeOf(root), old, relOf(root, old));
       fs.renameSync(f.path, old);
@@ -138,7 +140,7 @@ filesRouter.post('/files/versions/restore', (req, res) => {
   const f = fileAt(req.body?.path);
   const v = versionEntry(f.place, f.rel, req.body?.id);
   // the file is never missing in between: the old one is put beside it first
-  const next = `${f.full}.${v.id}`;
+  const next = path.join(path.dirname(f.full), `.${v.id}`);
   fs.copyFileSync(v.content, next, fs.constants.COPYFILE_EXCL);
   keepVersion(f.place, f.full, f.rel);
   fs.renameSync(next, f.full);

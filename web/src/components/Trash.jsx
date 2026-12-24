@@ -39,7 +39,7 @@ function TrashDialog({ base, onChanged, onClose }) {
             <li key={`${i.place || ''}${i.id}`} className="rec-row">
               <span className="rec-main">
                 <strong>{i.name}{i.dir && <span className="faint"> (Ordner)</span>}</strong>
-                <small>{[i.path, i.size != null && bytes(i.size), i.note, `gelöscht ${dateTime(i.at)}${i.by ? ` von ${i.by}` : ''}`, leftText(i.at, data.days)].filter(Boolean).join(' · ')}</small>
+                <small>{[i.path, i.size > 0 && bytes(i.size), i.note, `gelöscht ${dateTime(i.at)}${i.by ? ` von ${i.by}` : ''}`, leftText(i.at, data.days)].filter(Boolean).join(' · ')}</small>
               </span>
               <span className="btn-group">
                 <button type="button" className="btn sm" disabled={busy} onClick={() => restore(i)}><RotateCcw size={14} /> Wiederherstellen</button>

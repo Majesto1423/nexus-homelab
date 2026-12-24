@@ -62,13 +62,21 @@ app.use((req, res, next) => {
   if (req.secure) res.set('Strict-Transport-Security', 'max-age=15768000');
   next();
 });
+// Node cuts off every request that takes longer than five minutes to arrive, a large backup too. So it is done here, and
+// only for those who are not signed in.
+const ARRIVAL = 5 * 60000;
+app.use((req, res, next) => {
+  req.arrival = setTimeout(() => req.destroy(), ARRIVAL);
+  req.once('close', () => clearTimeout(req.arrival));
+  next();
+});
 
 app.get('/api/health', health);
 // only small bodies before the session check: nobody without a login can make the server read 25 MB of JSON
 app.use('/api/auth', express.json({ limit: '100kb' }), authRouter);
 // the secret token in the address replaces the login
 app.use(icsRouter);
-app.use('/api', requireAuth, secondFactorFirst, express.json({ limit: '25mb' }), readOwner, (req, res, next) => runAs(req.user, next), guard, audit, asOwner);
+app.use('/api', requireAuth, (req, res, next) => { clearTimeout(req.arrival); next(); }, secondFactorFirst, express.json({ limit: '25mb' }), readOwner, (req, res, next) => runAs(req.user, next), guard, audit, asOwner);
 app.use('/api', (req, res, next) => {
   if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return next();
   const { send } = res;
@@ -183,6 +191,7 @@ const server = app.listen(port, '0.0.0.0', () => {
   startUpdates();
   startBackup();
 });
+server.requestTimeout = 0;
 attachConsole(server);
 
 // `docker stop` sends SIGTERM and kills the process after 15 s (docker-compose.yml).

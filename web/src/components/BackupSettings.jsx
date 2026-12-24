@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { DatabaseBackup, Download, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { api, uploadWithProgress } from '../api.js';
 import { bytes, counted, dateTime, relative } from '../format.js';
+import { todayIso } from '../planner.js';
 import { Bar, Field, Modal, Skeleton, toast, useBusy, useLoad, usePolled } from './ui.jsx';
 import { NumberRow, Pill, Result, SetCard, SetRow, ToggleRow, hourOptions, secretPh, weekdays } from './settingsUi.jsx';
 
@@ -20,11 +21,14 @@ function Now({ data, setData, dirty }) {
   const [busy, once] = useBusy();
   const { state, settings, running } = data;
   const run = once(async () => { try { setData(await api.post('/api/backup/run')); } catch (e) { toast(e.message, true); } });
+  // without a name the Android app asks twice, itself and through the download manager, but only one backup runs at a time
+  const inApp = window.HomelabApp && { download: `nexus-backup-${todayIso()}${settings.encrypt && settings.hasPassword ? '.nexusbackup' : '.tar.gz'}` };
   return (
     <SetCard title="Stand" status={<Pill info={stateOf(data)} />}
       description="Gesichert wird alles: Datenbanken, Dateien, Briefe, Bilder, Zeichnungen und die gespeicherten Zugangsdaten."
       actions={<>
-        <a className="btn" href="/api/backup/download"><Download size={15} /> Alles herunterladen</a>
+        {running ? <button type="button" className="btn" disabled><Download size={15} /> Alles herunterladen</button>
+          : <a className="btn" href="/api/backup/download" {...inApp}><Download size={15} /> Alles herunterladen</a>}
         <div className="spacer" />
         <button type="button" className="btn primary" onClick={run} disabled={busy || !!running || dirty}><DatabaseBackup size={15} /> {running?.what === 'backup' ? 'Sichert…' : 'Jetzt sichern'}</button>
       </>}>

@@ -61,6 +61,17 @@ test('changed rights are spelled out', async () => {
   const [e] = await log('area=users');
   assert.equal(line(e), 'admin | Konto geändert | lea');
   assert.deepEqual(e.detail, [{ f: 'Dokumente', a: 'bearbeiten', b: 'ansehen' }]);
+  await admin.post('/api/users', { username: 'tim', password: PASSWORD, perms: { docs: 'view' } });
+  const [made] = await log('area=users');
+  assert.equal(made.target, 'tim');
+  assert.deepEqual(made.detail.filter((d) => d.f === 'Dokumente'), [{ f: 'Dokumente', a: '', b: 'ansehen' }], 'a new account had no rights before');
+});
+
+test('dates are written the way people read them', async () => {
+  const { data: item } = await lea.post('/api/inventory', { name: 'Drucker', board_id: 1, purchase_date: '2026-01-31' });
+  await lea.put(`/api/inventory/${item.id}`, { purchase_date: '2026-12-24' });
+  const [e] = await log('area=inventory&q=drucker');
+  assert.deepEqual(e.detail, [{ f: 'Kaufdatum', a: '31.01.2026', b: '24.12.2026' }]);
 });
 
 test('secrets in settings stay out', async () => {
@@ -109,6 +120,9 @@ test('the export opens in a spreadsheet and runs no formulas', async () => {
   assert.ok(text.startsWith('\uFEFFZeit;Benutzer;'));
   assert.match(text, /"'=HYPERLINK/);
   assert.ok(parseCsv(text).some((row) => row[5] === '=HYPERLINK("http://x";"y")'));
+  const users = parseCsv((await admin.get('/api/audit.csv?area=users')).data.toString('utf8'));
+  assert.ok(users.some((row) => row[5] === 'tim' && row[6] === 'Dokumente: ansehen'));
+  assert.ok(users.some((row) => row[5] === 'lea' && row[6].includes('Dokumente: bearbeiten → ansehen')));
 });
 
 test('CSV: quotes, line breaks, other separators, numbers', () => {

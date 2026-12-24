@@ -4420,7 +4420,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .lt-err { color: var(--err); }
 
 .lt-empty { padding: 40px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.lt-empty svg { color: var(--accent); }
+.lt-empty > svg { color: var(--accent); }
 .lt-empty p { max-width: 520px; color: var(--text-2); line-height: 1.55; margin-bottom: 6px; }
 
 .lt-toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -5977,8 +5977,8 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 .br-logo .brand-own { height: 34px; max-width: 140px; margin-right: 6px; }
 .br-any { min-width: 0; overflow-wrap: anywhere; }
 .so-map { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
-.wel-company { align-items: flex-start; max-width: 62ch; margin-top: 16px; }
-.wel-company input { flex: none; margin-top: 3px; }
+label.wel-company { align-items: flex-start; gap: 10px; max-width: 62ch; margin-top: 16px; }
+.wel-company input { flex: none; width: 18px; height: 18px; margin: 1px 2px 0 0; }
 .wel-company small { display: block; margin-top: 2px; font-size: calc(13px * var(--fs, 1)); font-weight: 400; line-height: 1.4; color: var(--text-2); }
 .login-sso { justify-content: center; min-height: 42px; height: auto; white-space: normal; }
 .login-or { display: flex; align-items: center; gap: 12px; color: var(--text-3); font-size: calc(13px * var(--fs, 1)); }
