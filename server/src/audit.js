@@ -99,8 +99,10 @@ function changes(before, after) {
 }
 
 const VERBS = { POST: 'angelegt', PUT: 'geändert', DELETE: 'gelöscht' };
-const crud = (path, area, what, table, name = 'name', more = {}) => ({ re: new RegExp(`^${path}(?:/(\\d+))?$`), area, what, table, name, ...more });
-const one = (method, re, area, action, target = () => null, more = {}) => ({ method, re, area, action, target, ...more });
+// The routes take DOCS/0x5 for docs/5, so the log has to as well.
+const plain = (path) => path.split('/').map((p) => (p && Number.isInteger(Number(p)) ? String(Number(p)) : p)).join('/');
+const crud = (path, area, what, table, name = 'name', more = {}) => ({ re: new RegExp(`^${path}(?:/(\\d+))?$`, 'i'), area, what, table, name, ...more });
+const one = (method, re, area, action, target = () => null, more = {}) => ({ method, re: new RegExp(re.source, 'i'), area, action, target, ...more });
 
 const nameById = (table, id, column = 'name') => db.prepare(`SELECT ${column} AS n FROM ${table} WHERE id = ?`).get(Number(id) || 0)?.n ?? null;
 const isPrivate = (row) => row.owner_id != null;
@@ -162,7 +164,7 @@ const RULES = [
   one('PUT', /^widgets\/ha\/entities$/, 'homeassistant', () => 'Auswahl fürs Dashboard geändert'),
   one('PUT', /^modules$/, 'settings', () => 'Module geändert', (m, req) => (req.body?.off?.length ? `aus: ${req.body.off.join(', ')}` : 'alle an')),
   one('PUT', /^updates$/, 'settings', () => 'Einstellungen geändert', () => 'Updates'),
-  one('PUT', /^settings\/([a-z]+)$/, 'settings', () => 'Einstellungen geändert', (m) => SETTINGS[m[1]], { skip: (m, req) => !req.user.admin || !Object.hasOwn(SETTINGS, m[1]) }),
+  one('PUT', /^settings\/([a-z]+)$/, 'settings', () => 'Einstellungen geändert', (m) => SETTINGS[m[1].toLowerCase()], { skip: (m, req) => !req.user.admin || !Object.hasOwn(SETTINGS, m[1].toLowerCase()) }),
   one('DELETE', /^settings\/unifi\/(\d+)$/, 'settings', () => 'UniFi-Anbindung entfernt', (m) => nameById('net_plans', m[1])),
   one('POST', /^settings\/unifi$/, 'settings', () => 'UniFi-Anbindung angelegt', (m, req) => req.body?.name),
   one('PUT', /^settings\/unifi\/(\d+)$/, 'settings', () => 'UniFi-Anbindung geändert', (m) => nameById('net_plans', m[1])),
@@ -194,7 +196,7 @@ function observe(rule, m, req, answer) {
 export function audit(req, res, next) {
   if (req.method === 'GET' || req.method === 'HEAD') return next();
   let path = '';
-  try { path = decodeURIComponent(req.path).replace(/^\/|\/$/g, ''); } catch { return next(); }
+  try { path = plain(decodeURIComponent(req.path).replace(/^\/|\/$/g, '')); } catch { return next(); }
   const rule = RULES.find((r) => (!r.method || r.method === req.method) && r.re.test(path));
   if (!rule) return next();
   let body = null;

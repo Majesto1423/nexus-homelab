@@ -1,5 +1,6 @@
 // db.js opens its database on import, so the data folder is set before anything is loaded.
 import assert from 'node:assert/strict';
+import dns from 'node:dns';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import { SERVER_DIR, tempDir } from './helpers.js';
 process.env.DATA_DIR = tempDir();
 after(() => fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true }));
 
-const { isPrivateIp, publicFetch, fetchPage } = await import('../src/webfetch.js');
+const { isPrivateIp, publicFetch, fetchCalendar, fetchPage } = await import('../src/webfetch.js');
 const { newer, parseChangelog, pending, releasedVersions, VERSION } = await import('../src/updates.js');
 const { ownKey, isDate, optDate, text, isoDay, yearBefore, trimSlashes, logLine, proxyList } = await import('../src/util.js');
 const { stripTags, attrs, metaOf, lower, decodeEntities, plainText } = await import('../src/html.js');
@@ -52,6 +53,50 @@ describe('links never reach devices at home', () => {
   });
   test('the local server was never reached', () => {
     assert.equal(hits, 0);
+  });
+});
+
+describe('where an address typed by an admin may lead', () => {
+  const { lookup } = dns;
+  const calendar = 'BEGIN:VCALENDAR\nEND:VCALENDAR';
+  let web;
+  let seen;
+  const load = (host, path, lan = true) => { seen = []; return fetchCalendar(`http://${host}:${web.address().port}/${path}`, { maxBytes: 1000, lan }); };
+  before(async () => {
+    web = http.createServer((req, res) => {
+      seen.push(req.headers.host.split(':')[0] + req.url);
+      const at = (host, path) => `http://${host}:${web.address().port}/${path}`;
+      const to = { '/number': at('127.0.0.1', 'secret'), '/name': at('nas.example', 'secret'), '/out': at('web.example', 'number'), '/next': at('nas.example', 'calendar') }[req.url];
+      if (to) res.writeHead(302, { location: to }).end(); else res.end(calendar);
+    });
+    await new Promise((r) => web.listen(0, '127.0.0.1', r));
+    // web.example is on the internet when it is checked and this machine when it is connected to
+    dns.lookup = (host, options, done) => {
+      let asked = 0;
+      const entry = { family: 4, get address() { return host === 'web.example' && !asked++ ? '203.0.113.9' : '127.0.0.1'; } };
+      return options.all ? done(null, [entry]) : done(null, entry.address, 4);
+    };
+  });
+  after(async () => {
+    dns.lookup = lookup;
+    web.closeAllConnections();
+    await new Promise((r) => web.close(r));
+  });
+  test('a device at home, and from there to another one', async () => {
+    assert.equal(await load('127.0.0.1', 'calendar'), calendar);
+    assert.equal(await load('127.0.0.1', 'next'), calendar);
+    assert.deepEqual(seen, ['127.0.0.1/next', 'nas.example/calendar']);
+    await assert.rejects(load('nas.example', 'calendar', false), /Heimnetz/, 'only admins');
+    assert.deepEqual(seen, []);
+  });
+  test('the internet, but not from there into the home network', async () => {
+    assert.equal(await load('web.example', 'calendar'), calendar);
+    for (const path of ['number', 'name']) {
+      await assert.rejects(load('web.example', path), /Heimnetz/);
+      assert.deepEqual(seen, [`web.example/${path}`]);
+    }
+    await assert.rejects(load('nas.example', 'out'), /Heimnetz/);
+    assert.deepEqual(seen, ['nas.example/out', 'web.example/number']);
   });
 });
 

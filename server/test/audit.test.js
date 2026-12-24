@@ -82,6 +82,17 @@ test('secrets in settings stay out', async () => {
   assert.doesNotMatch(JSON.stringify(entries), /sehr-geheim/);
 });
 
+test('another spelling of the address does not get past the log', async () => {
+  const forms = { gross: (id) => `DOCS/${id}`, komma: (id) => `docs/${id}.0`, hoch: (id) => `docs/${id}e0`, hex: (id) => `docs/0x${id.toString(16)}`, plus: (id) => `docs/+${id}`, leer: (id) => `docs/%20${id}`, strich: (id) => `docs/${id}/` };
+  for (const [name, form] of Object.entries(forms)) {
+    const { data: doc } = await admin.post('/api/docs', { title: `Schreibweise ${name}` });
+    assert.equal((await admin.del(`/api/${form(doc.id)}`)).status, 200, name);
+    assert.deepEqual((await log(`area=docs&q=gelöscht schreibweise ${name}`)).map(line), [`admin | Dokument gelöscht | Schreibweise ${name}`]);
+  }
+  await admin.put('/api/Settings/TMDB', { token: 'abc' });
+  assert.equal(line((await log('area=settings'))[0]), 'admin | Einstellungen geändert | TMDB');
+});
+
 test('sign-ins are kept, a wrong name only as unknown', async () => {
   await server.client().post('/api/auth/login', { username: 'mein-passwort-123', password: 'x' });
   await server.client().post('/api/auth/login', { username: 'lea', password: 'falsch' });

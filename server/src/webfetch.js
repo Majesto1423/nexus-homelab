@@ -61,21 +61,31 @@ function failed(e, url) {
   return new HttpError(502, e.name === 'TimeoutError' ? `${url.hostname} hat nicht rechtzeitig geantwortet` : `${url.hostname} ist nicht erreichbar (${typeof code === 'string' ? code : e.name})`);
 }
 
-/** `lan`: devices at home as well, only for addresses that an admin typed */
+/** `lan`: devices at home as well */
 export async function publicFetch(raw, { lan = false, ...init } = {}) {
   const url = parse(raw, undefined, lan);
   try { return await fetch(url, { ...init, redirect: 'manual', dispatcher: lan ? undefined : publicOnly }); } catch (e) { throw failed(e, url); }
 }
 
+/** `lan`: the address may be at home, only for what an admin typed */
 async function get(raw, headers, timeout, read, lan = false) {
   let url = parse(raw, undefined, lan);
   const signal = AbortSignal.timeout(timeout);
+  const load = (home) => publicFetch(url.href, { headers: { 'User-Agent': UA, ...headers }, signal, lan: home });
+  // a device at home may lead to another one, a server on the internet may not
+  let mayBeHome = lan;
   for (let hop = 0; hop < 6; hop++) {
-    const res = await publicFetch(url.href, { headers: { 'User-Agent': UA, ...headers }, signal, lan });
+    let home = false;
+    const res = await load(false).catch((e) => {
+      if (!mayBeHome || !e.privateAddress) throw e;
+      home = true;
+      return load(true);
+    });
+    mayBeHome = home;
     const location = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && location) {
       res.body?.cancel().catch(() => {});
-      url = parse(location, url, lan);
+      url = parse(location, url, home);
       continue;
     }
     try {

@@ -14,6 +14,7 @@ test('names, folded lines and escaped characters', () => {
   const [i] = calendarItems(c, '2026-12-24', '2026-12-24');
   assert.deepEqual([i.title, i.place, i.notes, i.time, i.end_time], ['Besprechung, groß', 'Raum 1\nHinterhaus', 'Eine lange Zeile', '10:00', '11:00']);
   assert.equal(parseCalendar('<html>Anmelden</html>'), null);
+  assert.equal(parseCalendar('\uFEFFBEGIN:VCALENDAR\nEND:VCALENDAR').events.length, 0, 'some write a byte order mark first');
 });
 
 test('time zones: UTC, names, Windows names, unknown ones and the change of the clock', () => {
@@ -67,12 +68,19 @@ test('left out, moved and cancelled dates of a series', () => {
 });
 
 test('strange input takes no time', () => {
-  const start = Date.now();
-  parseCalendar(`BEGIN:VCALENDAR\n${'BEGIN:VEVENT\n'.repeat(50000)}`);
-  parseCalendar(`BEGIN:VCALENDAR\nX${';a="'.repeat(200000)}`);
-  days(`FREQ=YEARLY;BYDAY=1MO;INTERVAL=1000`, '00010101', '2026-01-01', '2026-12-31');
-  days('FREQ=MONTHLY;BYMONTH=2;BYMONTHDAY=30', '20260101', '2026-01-01', '2026-12-31');
-  const many = cal(...Array.from({ length: 3000 }, (_, i) => [`UID:${i}`, 'DTSTART;VALUE=DATE:19700101', 'RRULE:FREQ=DAILY;COUNT=99999;BYMONTH=2;BYMONTHDAY=30']));
-  calendarItems(many, '2026-01-01', '2026-12-31');
-  assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+  const quick = (name, max, f) => { const start = Date.now(); f(); assert.ok(Date.now() - start < max, `${name}: ${Date.now() - start} ms`); };
+  const look = (c) => calendarItems(c, '2026-11-30', '2027-01-10');
+  const each = (n, f) => cal(...Array.from({ length: n }, (_, i) => [`UID:${i}`, ...f(i)]));
+  const long = (part) => look(parseCalendar(`BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20261224T100000\n${part}\nEND:VEVENT\nEND:VCALENDAR`));
+  quick('never closed', 1000, () => parseCalendar(`BEGIN:VCALENDAR\n${'BEGIN:VEVENT\n'.repeat(50000)}`));
+  quick('quotes', 1000, () => parseCalendar(`BEGIN:VCALENDAR\nX${';a="'.repeat(200000)}`));
+  for (const part of ['\n', 'A:\n', 'RDATE:\n', '\n x', `X${';'.repeat(99)}\n`]) quick(JSON.stringify(part.slice(0, 9)), 1500, () => long(part.repeat(2000000 / part.length)));
+  quick('dates', 1500, () => long(`RDATE;TZID=America/New_York:${'20261224T100000,'.repeat(200000)}`));
+  quick('days', 1500, () => long(`RRULE:FREQ=MONTHLY;BYDAY=${'MO,'.repeat(300000)}`));
+  quick('days that never come', 1500, () => days('FREQ=MONTHLY;BYMONTH=2;BYMONTHDAY=30', '20260101', '2026-01-01', '2026-12-31'));
+  quick('many that never come', 1500, () => look(each(3000, () => ['DTSTART;VALUE=DATE:19700101', 'RRULE:FREQ=DAILY;COUNT=99999;BYMONTH=2;BYMONTHDAY=30'])));
+  quick('from the year 1000', 1500, () => look(each(300, () => ['DTSTART;TZID=Europe/Berlin:10000101T100000', 'RRULE:FREQ=YEARLY;BYDAY=1MO;COUNT=999999'])));
+  quick('every day', 1500, () => assert.equal(look(each(9000, () => ['DTSTART;TZID=America/New_York:20260101T100000', 'RRULE:FREQ=DAILY'])).length, 5000));
+  quick('all moved', 1500, () => look(cal(...Array.from({ length: 10000 }, (_, i) => ['UID:a', 'DTSTART:20200101T100000', i % 2 ? 'RRULE:FREQ=DAILY' : `RECURRENCE-ID:202001${String(1 + (i % 28)).padStart(2, '0')}T10${String(i % 60).padStart(2, '0')}00`]))));
+  quick('zones', 2000, () => long(Array.from({ length: 50000 }, (_, i) => `RDATE;TZID=${[...'america/new_york'].map((c, k) => (i >> k & 1 ? c.toUpperCase() : c)).join('')}:20261224T100000`).join('\n')));
 });

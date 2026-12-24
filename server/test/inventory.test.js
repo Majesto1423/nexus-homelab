@@ -107,6 +107,11 @@ test('export and import with German numbers and dates', async () => {
   assert.ok((await admin.get('/api/inventory-boards')).data[0].fields.includes('price'), 'imported columns become visible');
   assert.equal((await admin.post('/api/inventory/import', { board_id: 1, text, run: true })).status, 400, 'nothing twice');
 
+  const refused = async (body) => (await admin.post('/api/inventory/import', { board_id: 1, text: body })).data.error;
+  assert.match(await refused(`Name\n${'a\n'.repeat(2000000)}`), /5\.000 Zeilen/);
+  assert.match(await refused(';'.repeat(5000000)), /4 MB/);
+  assert.match(await refused(`Name${';'.repeat(300)}\na\n`), /200 Spalten/);
+  assert.match(await refused(['Name\na']), /keine Zeilen/);
   const csv = parseCsv((await admin.get('/api/inventory.csv')).data.toString('utf8'));
   const row = Object.fromEntries(csv[0].map((h, i) => [h, csv.find((r) => r[2] === 'Monitor')[i]]));
   assert.deepEqual([row.Preis, row.Kaufdatum, row.RAM, row.Geprüft, row.Board], ['1234,56', '24.12.2026', '1,5', 'Ja', 'Hardware']);

@@ -22,7 +22,7 @@ function separatorOf(text) {
   return [...counts].sort((a, b) => b[1] - a[1])[0][0];
 }
 
-export function parseCsv(input) {
+export function parseCsv(input, maxRows = Infinity) {
   const text = String(input ?? '').replace(/^\uFEFF/, '');
   const separator = separatorOf(text);
   const rows = [];
@@ -31,7 +31,7 @@ export function parseCsv(input) {
   let quoted = false;
   const endCell = () => { row.push(/^'[=+\-@]/.test(value) ? value.slice(1) : value); value = ''; };
   const endRow = () => { endCell(); if (row.some((c) => c.trim())) rows.push(row); row = []; };
-  for (let i = 0; i < text.length; i++) {
+  for (let i = 0; i < text.length && rows.length < maxRows; i++) {
     const ch = text[i];
     if (quoted) {
       if (ch !== '"') value += ch;

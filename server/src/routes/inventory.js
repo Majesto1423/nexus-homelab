@@ -293,6 +293,7 @@ inventoryRouter.get('/inventory.csv', (req, res) => {
 });
 
 const MAX_ROWS = 5000;
+const MAX_COLUMNS = 200;
 const known = (v) => String(v || '').trim().toLowerCase();
 
 function anyDate(v, label) {
@@ -316,8 +317,11 @@ function customValue(field, v) {
 inventoryRouter.post('/inventory/import', (req, res) => {
   const b = req.body || {};
   const board = boardRow(b.board_id);
-  const [head, ...lines] = parseCsv(b.text);
+  const file = typeof b.text === 'string' ? b.text : '';
+  if (file.length > 4 * 1024 * 1024) throw new HttpError(400, 'Die Datei ist größer als 4 MB. Teile sie auf.');
+  const [head, ...lines] = parseCsv(file, MAX_ROWS + 2);
   if (!head || !lines.length) throw new HttpError(400, 'Die Datei enthält keine Zeilen. Die erste Zeile muss die Überschriften enthalten.');
+  if (head.length > MAX_COLUMNS) throw new HttpError(400, `Höchstens ${MAX_COLUMNS} Spalten`);
   if (lines.length > MAX_ROWS) throw new HttpError(400, `Höchstens ${MAX_ROWS.toLocaleString('de-DE')} Zeilen auf einmal`);
   const targets = [...COLUMNS.map(([key, label]) => ({ key, label })), ...board.custom.map((c) => ({ key: c.key, label: c.label }))];
   const guess = () => {
