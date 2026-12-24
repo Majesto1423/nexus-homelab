@@ -6,6 +6,8 @@ import express from 'express';
 import multer from 'multer';
 import { allUsers, currentUser, db, filesRoot, keepUser, personalSchema, runAs, userDir } from '../db.js';
 import { HttpError, ah, isoDay, text, optDate, uploadLimit } from '../util.js';
+import { TRASH_DAYS, discard, forgetTrash, keepVersion, moveInto, trashEntry, trashed } from '../trash.js';
+import { uniqueName } from './files.js';
 // planner.js creates its tables (tasks, task_lists) on import; ours refer to them
 import './planner.js';
 
@@ -151,8 +153,8 @@ function placeFile(l, buf) {
   const current = fileOf(l);
   const target = path.join(dir, uniqueIn(dir, name, '.pdf', current));
   if (buf) {
+    if (current) keepVersion('own', current, path.relative(filesRoot(), target).split(path.sep).join('/'));
     fs.writeFileSync(target, buf);
-    if (current && current !== target) fs.rmSync(current, { force: true });
   } else if (current && current !== target) {
     fs.renameSync(current, target);
   } else if (!current) {
@@ -367,6 +369,34 @@ lettersRouter.get('/letters', (req, res) => {
   res.json({ letters: rows.map((l) => shape(l)), categories: CATEGORIES });
 });
 
+lettersRouter.get('/letters/trash', (req, res) => {
+  res.json({ days: TRASH_DAYS, items: trashed('letter').map((e) => ({ id: e.id, place: e.place, name: e.row.title, path: e.row.sender || '', at: e.at, by: null, size: e.size, mayPurge: true })) });
+});
+lettersRouter.post('/letters/trash/own/:id/restore', (req, res) => {
+  const entry = trashEntry('letter', 'own', req.params.id);
+  const { id: _, task_id: __, ...row } = entry.row;
+  if (entry.content && row.file) {
+    const dir = path.join(filesRoot(), path.dirname(row.file));
+    fs.mkdirSync(dir, { recursive: true });
+    const name = uniqueName(dir, path.basename(row.file));
+    moveInto(entry.content, path.join(dir, name));
+    row.file = path.posix.join(path.posix.dirname(row.file), name);
+  }
+  const keys = Object.keys(row).filter((k) => /^[a-z_]+$/.test(k));
+  const { lastInsertRowid } = db.prepare(`INSERT INTO letters (${keys.join(', ')}) VALUES (${keys.map((k) => `@${k}`).join(', ')})`).run(row);
+  forgetTrash(entry);
+  syncTask(get(lastInsertRowid));
+  res.json({ ok: true, url: `/docs/briefe/${lastInsertRowid}` });
+});
+lettersRouter.delete('/letters/trash/own/:id', (req, res) => {
+  forgetTrash(trashEntry('letter', 'own', req.params.id));
+  res.json({ ok: true });
+});
+lettersRouter.delete('/letters/trash', (req, res) => {
+  trashed('letter').forEach(forgetTrash);
+  res.json({ ok: true });
+});
+
 lettersRouter.get('/letters/:id', (req, res) => res.json(shape(get(req.params.id), true)));
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 30 * 1024 * 1024, files: MAX_PAGES, fields: 30 } });
@@ -466,7 +496,7 @@ lettersRouter.post('/letters/:id/ocr', (req, res) => {
 lettersRouter.delete('/letters/:id', (req, res) => {
   const l = get(req.params.id);
   const file = fileOf(l);
-  if (file && req.query.keepFile !== '1') fs.rmSync(file, { force: true });
+  if (req.query.keepFile !== '1') discard('letter', 'own', file, { row: l });
   clearCache(l.id);
   if (l.task_id) db.prepare('DELETE FROM shared.tasks WHERE id = ? AND done_at IS NULL AND owner_id = ?').run(l.task_id, currentUser().id);
   db.prepare('DELETE FROM letters WHERE id = ?').run(l.id);

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Columns3, Inbox, LayoutGrid, Link2, ListChecks, MapPin, Plus, Repeat,
-  Settings, Trash2, X, Clock, Eraser, Pencil,
+  Settings, Trash2, X, Clock, Eraser, Pencil, Lock, Users,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { counted } from '../format.js';
@@ -14,6 +14,7 @@ import {
   relDay, remindLabel, repeatLabel, todayIso, weekStart, weekdayOf,
 } from '../planner.js';
 import { MotionList, Unfold } from '../motion.jsx';
+import PickList from '../components/PickList.jsx';
 
 const LIST_COLORS = ['#64748b', '#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c'];
 const EVENT_COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#64748b'];
@@ -324,17 +325,20 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
 function EventModal({ id, date, preset, onClose, onChanged }) {
   const [e, setE] = useState(null);
   const [busy, setBusy] = useState(false);
+  const { data: people } = useLoad('people', (signal) => api.get('/api/planner/people', signal).catch(() => []));
   useEffect(() => {
     if (id) api.get(`/api/planner/events/${id}`).then(setE).catch((err) => { toast(err.message, true); onClose(); });
-    else setE({ title: '', start_date: date || todayIso(), start_time: '', end_date: '', end_time: '', location: '', notes: '', color: '', repeat: null, remind: null, ...preset });
+    else setE({ title: '', start_date: date || todayIso(), start_time: '', end_date: '', end_time: '', location: '', notes: '', color: '', repeat: null, remind: null, private: false, people: [], mayEdit: true, ...preset });
   // only a different event starts over; onClose is a new function on every render
   }, [id, date]);
   if (!e) return null;
   const set = (patch) => setE((x) => ({ ...x, ...patch }));
   const allDay = !e.start_time;
+  const chosen = e.people || [];
+  const showPeople = people?.length > 1 || chosen.length > 0;
 
   const save = async () => {
-    if (busy) return;
+    if (busy || !e.mayEdit) return;
     setBusy(true);
     try {
       if (id) await api.put(`/api/planner/events/${id}`, e); else await api.post('/api/planner/events', e);
@@ -351,7 +355,9 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
   };
 
   return (
-    <Modal title={id ? 'Termin bearbeiten' : 'Neuer Termin'} onClose={onClose} footer={(
+    <Modal title={!id ? 'Neuer Termin' : e.mayEdit ? 'Termin bearbeiten' : 'Termin'} onClose={onClose} className={e.mayEdit ? '' : 'readonly'} footer={!e.mayEdit ? (
+      <><span className="hint">Diesen Termin kann nur {e.owner || 'die Person'} ändern.</span><div className="spacer" /><button className="btn" onClick={onClose}>Schließen</button></>
+    ) : (
       <>
         {id && (e.repeat
           ? <><button className="btn danger" onClick={() => remove(true)}>Nur am {fmtDay(date)} löschen</button><button className="btn danger" onClick={() => window.confirm('Die ganze Serie löschen?') && remove(false)}>Serie löschen</button></>
@@ -386,6 +392,11 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
             </span>
           </div>
         </div>
+        {showPeople && (
+          <PickList label="Zugewiesen an" items={(people || []).map((p) => ({ id: p.id, label: p.me ? `${p.name} (ich)` : p.name }))} chosen={chosen} onChange={(ids) => set({ people: ids })} />
+        )}
+        {showPeople && <p className="hint pl-people-hint">{chosen.length ? 'Nur diese Personen werden erinnert. Wer neu dazukommt, bekommt eine Meldung.' : 'Ohne Auswahl gilt der Termin für alle.'}</p>}
+        <label className="check"><input type="checkbox" checked={!!e.private} onChange={(x) => set({ private: x.target.checked })} /> {chosen.length ? 'Nur für mich und die Zugewiesenen sichtbar' : 'Nur für mich sichtbar'}</label>
         <label className="field"><span>Notizen</span><textarea value={e.notes || ''} onChange={(x) => set({ notes: x.target.value })} rows={3} /></label>
       </div>
     </Modal>
@@ -462,8 +473,9 @@ function Item({ it, onTask, onEvent, onToggle, onCheck, dragging, setDragging, c
       <button type="button" className={`pl-item event ${it.end_date ? 'span' : ''}`} style={{ '--c': it.color || 'var(--accent)' }} onClick={() => onEvent(it.id, it.date)}>
         <span className="pl-item-text">
           <span className="pl-item-title">{it.time && <><b>{it.time}</b> </>}{it.title}</span>
-          {!compact && (it.sub || it.end_time) && <span className="pl-item-meta">{it.end_time && <>bis {it.end_time}</>}{it.sub && <span><MapPin size={11} />{it.sub}</span>}</span>}
+          {!compact && (it.sub || it.end_time || it.people?.length > 0) && <span className="pl-item-meta">{it.end_time && <>bis {it.end_time}</>}{it.sub && <span><MapPin size={11} />{it.sub}</span>}{it.people?.length > 0 && <span><Users size={11} />{it.people.join(', ')}</span>}</span>}
         </span>
+        {it.private && !compact && <Lock size={12} className="faint" aria-label="Privat" />}
         {it.repeat && !compact && <Repeat size={12} className="faint" />}
       </button>
     );

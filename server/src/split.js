@@ -8,11 +8,11 @@ import Database from 'better-sqlite3';
 // Any other table is private: a new common table has to be listed here, or a fresh installation drops it on its first
 // start.
 export const COMMON_TABLES = new Set([
-  'users', 'sessions', 'login_attempts', 'settings', 'alerts',
-  'services', 'service_checks', 'docs', 'inventory', 'inventory_boards', 'racks', 'rack_devices', 'rack_cables',
+  'users', 'sessions', 'login_attempts', 'settings', 'alerts', 'audit_log',
+  'services', 'service_checks', 'docs', 'doc_versions', 'inventory', 'inventory_boards', 'racks', 'rack_devices', 'rack_cables',
   'subnets', 'net_devices', 'net_metrics', 'net_metrics_15', 'net_traffic', 'net_traffic_15', 'net_neighbors', 'snmp_profiles', 'net_links', 'net_plans', 'notify_groups', 'notify_group_users', 'notify_group_devices', 'wan_checks', 'wan_outages', 'wan_ips', 'wan_speed',
   'pve_backups', 'pve_backup_runs', 'pve_disks',
-  'task_lists', 'tasks', 'task_log', 'events', 'waste_dates', 'planner_checks',
+  'task_lists', 'tasks', 'task_log', 'events', 'event_people', 'waste_dates', 'planner_checks',
 ]);
 const MARK = 'accounts';
 

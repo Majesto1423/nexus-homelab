@@ -3,7 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import multer from 'multer';
+import { record } from '../audit.js';
 import { IMAGES_DIR, SHARED_FILES_DIR, SHARED_FOLDER, filesRoot, keepUser, runAs } from '../db.js';
+import {
+  TRASH_DAYS, discard, dropVersions, forgetTrash, forgetVersion, keepVersion, moveInto, renameVersions, trashEntry, trashSize, trashed, versionEntry, versionsOf,
+} from '../trash.js';
 import { HttpError, ah } from '../util.js';
 import { fetchFile } from '../webfetch.js';
 
@@ -22,6 +26,11 @@ export function locate(rel = '') {
   return { root, full: resolveInside(root, parts.join('/')) };
 }
 const pathOf = (rel) => locate(rel).full;
+const placeOf = (root) => (root === SHARED_FILES_DIR ? 'shared' : 'own');
+const rootOf = (place) => (place === 'shared' ? SHARED_FILES_DIR : filesRoot());
+const relOf = (root, full) => path.relative(root, full).split(path.sep).join('/');
+/** only what happens in the common folder is anybody else's business */
+const note = (root, action, full, detail) => { if (root === SHARED_FILES_DIR) record('files', action, `${SHARED_FOLDER}/${relOf(root, full)}`, detail); };
 const reserved = (dir, name) => {
   if (dir === filesRoot() && name.toLowerCase() === SHARED_FOLDER.toLowerCase()) throw new HttpError(409, `„${SHARED_FOLDER}“ ist der gemeinsame Ordner`);
   return name;
@@ -34,7 +43,7 @@ function cleanName(name) {
   return n;
 }
 
-function uniqueName(dir, name) {
+export function uniqueName(dir, name) {
   if (!fs.existsSync(path.join(dir, name))) return name;
   const ext = path.extname(name);
   const stem = name.slice(0, name.length - ext.length);
@@ -62,10 +71,11 @@ filesRouter.get('/files', (req, res) => {
 });
 
 filesRouter.post('/files/mkdir', (req, res) => {
-  const parent = pathOf(req.body?.path);
+  const { root, full: parent } = locate(req.body?.path);
   const dir = path.join(parent, reserved(parent, cleanName(req.body?.name)));
   if (fs.existsSync(dir)) throw new HttpError(409, 'Existiert bereits');
   fs.mkdirSync(dir);
+  note(root, 'Ordner angelegt', dir);
   res.json({ ok: true });
 });
 
@@ -83,7 +93,8 @@ const fileUpload = multer({
     filename(req, file, cb) {
       try {
         const dir = runAs(req.user, () => pathOf(req.query.path));
-        const name = uniqueName(dir, runAs(req.user, () => reserved(dir, cleanName(path.basename(utf8Name(file.originalname))))));
+        file.wanted = runAs(req.user, () => reserved(dir, cleanName(path.basename(utf8Name(file.originalname)))));
+        const name = uniqueName(dir, file.wanted);
         // take the name at once: the next file of this upload may have the same one
         if (!file.stream.destroyed) fs.closeSync(fs.openSync(path.join(dir, name), 'wx'));
         cb(null, name);
@@ -95,7 +106,78 @@ const fileUpload = multer({
 });
 
 filesRouter.post('/files/upload', keepUser(fileUpload.array('files')), (req, res) => {
-  res.json({ ok: true, files: (req.files || []).map((f) => f.filename) });
+  const { root, full: dir } = locate(req.query.path);
+  const names = (req.files || []).map((f) => {
+    const old = path.join(dir, f.wanted);
+    const replaces = req.query.replace === '1' && f.filename !== f.wanted && fs.statSync(old).isFile();
+    if (replaces) {
+      keepVersion(placeOf(root), old, relOf(root, old));
+      fs.renameSync(f.path, old);
+    }
+    note(root, replaces ? 'Neue Fassung hochgeladen' : 'Datei hochgeladen', replaces ? old : f.path);
+    return replaces ? f.wanted : f.filename;
+  });
+  res.json({ ok: true, files: names });
+});
+
+const fileAt = (rel) => {
+  const { root, full } = locate(rel);
+  if (!fs.existsSync(full) || !fs.statSync(full).isFile()) throw new HttpError(404, 'Datei nicht gefunden');
+  return { root, full, place: placeOf(root), rel: relOf(root, full) };
+};
+filesRouter.get('/files/versions', (req, res) => {
+  const f = fileAt(req.query.path);
+  const st = fs.statSync(f.full);
+  res.json({ now: { at: st.mtimeMs, size: st.size }, versions: versionsOf(f.place, f.rel).map((v) => ({ id: v.id, at: v.mtime, size: v.size, by: v.by })) });
+});
+filesRouter.get('/files/versions/download', (req, res) => {
+  const f = fileAt(req.query.path);
+  res.download(versionEntry(f.place, f.rel, req.query.id).content, path.basename(f.full), { dotfiles: 'allow' });
+});
+filesRouter.post('/files/versions/restore', (req, res) => {
+  const f = fileAt(req.body?.path);
+  const v = versionEntry(f.place, f.rel, req.body?.id);
+  // the file is never missing in between: the old one is put beside it first
+  const next = `${f.full}.${v.id}`;
+  fs.copyFileSync(v.content, next, fs.constants.COPYFILE_EXCL);
+  keepVersion(f.place, f.full, f.rel);
+  fs.renameSync(next, f.full);
+  forgetVersion(v);
+  note(f.root, 'Ältere Fassung wiederhergestellt', f.full);
+  res.json({ ok: true });
+});
+
+const shownTrash = ({ id, place, name, path: rel, dir, size, at, by }) => ({ id, place, name, path: place === 'shared' ? [SHARED_FOLDER, rel].filter(Boolean).join('/') : rel, dir, size, at, by });
+filesRouter.get('/files/trash', (req, res) => {
+  const items = [...trashed('file'), ...trashed('file', 'shared')].sort((a, b) => b.at - a.at)
+    .map((e) => ({ ...shownTrash(e), mayPurge: e.place === 'own' || req.user.admin }));
+  res.json({ days: TRASH_DAYS, items });
+});
+filesRouter.post('/files/trash/:place(own|shared)/:id/restore', (req, res) => {
+  const entry = trashEntry('file', req.params.place, req.params.id);
+  const root = rootOf(entry.place);
+  const parent = resolveInside(root, entry.path);
+  fs.mkdirSync(parent, { recursive: true });
+  const target = path.join(parent, uniqueName(parent, entry.name));
+  moveInto(entry.content, target);
+  forgetTrash(entry);
+  note(root, 'Wiederhergestellt', target);
+  res.json({ ok: true, path: [entry.place === 'shared' && SHARED_FOLDER, entry.path].filter(Boolean).join('/'), name: path.basename(target) });
+});
+function purgeFile(entry, req) {
+  if (entry.place === 'shared' && !req.user.admin) throw new HttpError(403, 'Aus dem gemeinsamen Ordner löscht nur ein Admin endgültig');
+  const rel = [entry.path, entry.name].filter(Boolean).join('/');
+  forgetTrash(entry);
+  if (!fs.existsSync(resolveInside(rootOf(entry.place), rel))) dropVersions(entry.place, rel);
+  if (entry.place === 'shared') record('files', 'Endgültig gelöscht', `${SHARED_FOLDER}/${rel}`);
+}
+filesRouter.delete('/files/trash/:place(own|shared)/:id', (req, res) => {
+  purgeFile(trashEntry('file', req.params.place, req.params.id), req);
+  res.json({ ok: true });
+});
+filesRouter.delete('/files/trash', (req, res) => {
+  for (const e of [...trashed('file'), ...(req.user.admin ? trashed('file', 'shared') : [])]) purgeFile(e, req);
+  res.json({ ok: true });
 });
 
 filesRouter.get('/files/download', (req, res) => {
@@ -129,7 +211,7 @@ filesRouter.get('/files/stats', (req, res) => {
   };
   walk(filesRoot());
   walk(SHARED_FILES_DIR);
-  res.json({ size, files, folders });
+  res.json({ size, files, folders, trash: trashSize('own') + trashSize('shared') });
 });
 
 filesRouter.post('/files/rename', (req, res) => {
@@ -138,6 +220,8 @@ filesRouter.post('/files/rename', (req, res) => {
   const to = path.join(path.dirname(from), reserved(path.dirname(from), cleanName(req.body?.name)));
   if (fs.existsSync(to)) throw new HttpError(409, 'Ein Eintrag mit diesem Namen existiert bereits');
   fs.renameSync(from, to);
+  renameVersions(placeOf(root), relOf(root, from), relOf(root, to));
+  note(root, 'Umbenannt', from, [{ f: 'Name', a: path.basename(from), b: path.basename(to) }]);
   res.json({ ok: true });
 });
 
@@ -147,13 +231,18 @@ filesRouter.post('/files/share', (req, res) => {
   const target = root === SHARED_FILES_DIR ? filesRoot() : SHARED_FILES_DIR;
   const name = uniqueName(target, reserved(target, path.basename(from)));
   fs.cpSync(from, path.join(target, name), { recursive: true });
+  note(target, 'Geteilt', path.join(target, name));
   res.json({ name, path: target === SHARED_FILES_DIR ? `${SHARED_FOLDER}/${name}` : name });
 });
 
 filesRouter.delete('/files', (req, res) => {
   const { root, full: target } = locate(req.query.path);
   if (target === root) throw new HttpError(400, 'Der Hauptordner kann nicht gelöscht werden');
-  fs.rmSync(target, { recursive: true, force: true });
+  if (fs.existsSync(target)) {
+    const name = path.basename(target);
+    discard('file', placeOf(root), target, { name, path: relOf(root, path.dirname(target)), dir: fs.statSync(target).isDirectory() });
+    note(root, 'Gelöscht', target);
+  }
   res.json({ ok: true });
 });
 

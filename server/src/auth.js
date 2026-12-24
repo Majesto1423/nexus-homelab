@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import QRCode from 'qrcode';
 import { db, parseUser, setSetting } from './db.js';
 import { sessionsEnded } from './access.js';
+import { record } from './audit.js';
 import { HttpError, ah } from './util.js';
 import { alert, alertSettings } from './monitor.js';
 import { askForModules, modulesPending } from './modules.js';
@@ -73,7 +74,7 @@ export function requireAuth(req, res, next) {
   // the page belongs to somebody who signed out since (web/src/api.js)
   const page = req.headers['x-hl-user'];
   if (page && page !== String(user.id)) return res.status(401).json({ error: 'In diesem Browser ist inzwischen ein anderes Konto angemeldet' });
-  req.user = user;
+  req.user = Object.assign(user, { ip: req.ip });
   next();
 }
 
@@ -135,6 +136,9 @@ function assertNotLocked(req, username) {
 
 function failLogin(req, username, reason) {
   recordAttempt(req, username, false, reason);
+  // a name that does not exist may be a password typed into the wrong field
+  const known = db.prepare('SELECT username FROM users WHERE username = ?').get(username || '');
+  record('login', reason === '2fa' ? 'Falscher Bestätigungscode' : 'Anmeldung fehlgeschlagen', known?.username ?? 'unbekannter Benutzername', [], { user: null, ip: req.ip });
   const ip = failures('ip', req.ip).n;
   const user = username ? failures('username', username).n : 0;
   if ((ip === MAX_PER_IP || user === MAX_PER_USER) && alertSettings().loginAlerts) {
@@ -145,6 +149,7 @@ function failLogin(req, username, reason) {
 function succeedLogin(req, user) {
   const known = db.prepare('SELECT 1 FROM login_attempts WHERE ip = ? AND username = ? AND ok = 1 LIMIT 1').get(req.ip, user.username);
   recordAttempt(req, user.username, true, null);
+  record('login', 'Angemeldet', null, [], { user: { id: user.id, username: user.username }, ip: req.ip });
   if (!known && alertSettings().loginAlerts && db.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ok = 1').get().n > 1) {
     alert('ok', 'Anmeldung', `Neue Anmeldung als "${user.username}" von ${req.ip}`);
   }
@@ -351,6 +356,7 @@ authRouter.post('/password', requireAuth, ah(async (req, res) => {
   validateCredentials({ username: user.username, password: next });
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(next), user.id);
   endOtherSessions(req);
+  record('login', 'Eigenes Passwort geändert', null, [], { user: req.user });
   res.json({ ok: true });
 }));
 
@@ -393,6 +399,7 @@ authRouter.post('/2fa/enable', requireAuth, (req, res) => {
     .run(step, JSON.stringify(codes.map((c) => sha256(normalizeRecovery(c)))), user.id);
   endOtherSessions(req);
   alert('ok', 'Anmeldung', `Zwei-Faktor-Anmeldung für "${user.username}" eingeschaltet`);
+  record('login', 'Zwei-Faktor-Anmeldung eingeschaltet', null, [], { user: req.user });
   res.json({ ok: true, recovery: codes });
 });
 
@@ -402,6 +409,7 @@ authRouter.post('/2fa/disable', requireAuth, ah(async (req, res) => {
   if (user.totp_secret && !checkSecondFactor(user, req.body?.code)) throw new HttpError(400, 'Der Code ist falsch');
   db.prepare('UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last = NULL, recovery_codes = NULL WHERE id = ?').run(user.id);
   alert('warning', 'Anmeldung', `Zwei-Faktor-Anmeldung für "${user.username}" ausgeschaltet`);
+  record('login', 'Zwei-Faktor-Anmeldung ausgeschaltet', null, [], { user: req.user });
   res.json({ ok: true });
 }));
 

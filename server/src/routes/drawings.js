@@ -4,6 +4,7 @@ import path from 'node:path';
 import multer from 'multer';
 import { db, keepUser, personalSchema, userDir } from '../db.js';
 import { HttpError, ah, text, uploadLimit } from '../util.js';
+import { TRASH_DAYS, discard, forgetTrash, moveInto, trashEntry, trashed } from '../trash.js';
 
 // A paint layer is drawings/<id>/<layer>.png plus its strokes in <layer>.json, so the eraser can remove a whole stroke.
 // The client only sends layers that changed.
@@ -126,6 +127,27 @@ drawingsRouter.post('/drawings', (req, res) => {
   res.json(summary(getRow(id)));
 });
 
+drawingsRouter.get('/drawings/trash', (req, res) => {
+  res.json({ days: TRASH_DAYS, items: trashed('drawing').map((e) => ({ id: e.id, place: e.place, name: e.row.title, path: `${e.row.width} × ${e.row.height}`, at: e.at, by: null, size: e.size, mayPurge: true })) });
+});
+drawingsRouter.post('/drawings/trash/own/:id/restore', (req, res) => {
+  const entry = trashEntry('drawing', 'own', req.params.id);
+  const { title, width, height, doc, created_at, updated_at } = entry.row;
+  const { lastInsertRowid: id } = db.prepare('INSERT INTO drawings (title, width, height, doc, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(title, width, height, doc, created_at, updated_at);
+  fs.rmSync(dirOf(id), { recursive: true, force: true }); // left over from a number used before
+  if (entry.content) moveInto(entry.content, dirOf(id));
+  forgetTrash(entry);
+  res.json({ ok: true, url: `/draw/${id}` });
+});
+drawingsRouter.delete('/drawings/trash/own/:id', (req, res) => {
+  forgetTrash(trashEntry('drawing', 'own', req.params.id));
+  res.json({ ok: true });
+});
+drawingsRouter.delete('/drawings/trash', (req, res) => {
+  trashed('drawing').forEach(forgetTrash);
+  res.json({ ok: true });
+});
+
 drawingsRouter.get('/drawings/:id', (req, res) => {
   const row = getRow(req.params.id);
   res.json({ ...summary(row), doc: JSON.parse(row.doc) });
@@ -189,8 +211,8 @@ drawingsRouter.post('/drawings/:id/duplicate', (req, res) => {
 
 drawingsRouter.delete('/drawings/:id', (req, res) => {
   const row = getRow(req.params.id);
+  discard('drawing', 'own', fs.existsSync(dirOf(row.id)) ? dirOf(row.id) : null, { row });
   db.prepare('DELETE FROM drawings WHERE id = ?').run(row.id);
-  fs.rmSync(dirOf(row.id), { recursive: true, force: true });
   res.json({ ok: true });
 });
 

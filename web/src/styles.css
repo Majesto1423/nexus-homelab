@@ -4022,6 +4022,7 @@ button.tr-tag:hover { filter: brightness(.95); }
 .pl-form { display: flex; flex-direction: column; gap: 14px; }
 .pl-form .field { display: flex; flex-direction: column; gap: 5px; font-size: calc(13px * var(--fs, 1)); font-weight: 500; color: var(--text-2); }
 .pl-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pl-people-hint { margin: -8px 0 0; }
 .pl-prio button { display: inline-flex; align-items: center; gap: 5px; }
 .pl-prio i { width: 8px; height: 8px; border-radius: 50%; }
 .pl-repeat { display: flex; flex-direction: column; gap: 9px; font-weight: 400; color: var(--text); }

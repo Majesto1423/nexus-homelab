@@ -149,7 +149,7 @@ function DeleteDialog({ user, onDone, onClose }) {
       footer={<><div className="spacer" /><button type="button" className="btn" onClick={onClose}>Abbrechen</button><button type="button" className="btn danger" onClick={remove} disabled={busy || name !== user.username}>Endgültig löschen</button></>}>
       <div className="stack">
         {error && <div className="error-box">{error}</div>}
-        <p>Mit dem Konto werden alle privaten Daten gelöscht: Tagebuch, Finanzen, Reisen, Dateien, Briefe und alles Weitere. Das lässt sich nicht rückgängig machen. Gemeinsame Aufgaben, Termine und Homelab-Einträge bleiben.</p>
+        <p>Mit dem Konto werden alle privaten Daten gelöscht: Tagebuch, Finanzen, Reisen, Dateien, Briefe und alles Weitere. Das lässt sich nicht rückgängig machen. Gemeinsame Aufgaben, Termine und Homelab-Einträge bleiben, private Termine nicht.</p>
         <label className="field"><span>Zum Bestätigen „{user.username}“ eintippen</span><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" autoFocus /></label>
       </div>
     </Modal>
@@ -202,7 +202,7 @@ export default function UserSettings({ SetCard, onOwnMail }) {
       </SetCard>
       <SetCard title="Was ist getrennt?" nav="Getrennt">
         <div className="set-rows">
-          <div className="set-row"><span className="set-row-text"><strong>Für alle gleich</strong><small>{shared}. Aufgaben im Planer kann man auf „Nur für mich sichtbar“ stellen.</small></span></div>
+          <div className="set-row"><span className="set-row-text"><strong>Für alle gleich</strong><small>{shared}. Aufgaben und Termine im Planer kann man auf „Nur für mich sichtbar“ stellen.</small></span></div>
           <div className="set-row"><span className="set-row-text"><strong>Für jeden eigen</strong><small>{AREAS.filter((m) => !m.shared && m.id !== 'files').map((m) => m.label).join(', ')}, dazu Dashboard, Design, Notizen und Meldungen</small></span></div>
           <div className="set-row"><span className="set-row-text"><strong>Dateien</strong><small>Jeder hat eigene Dateien. Der Ordner „Gemeinsam“ ist für alle da, die Dateien nutzen dürfen.</small></span></div>
         </div>

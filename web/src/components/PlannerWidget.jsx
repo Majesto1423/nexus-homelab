@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, CalendarCheck, Check, Clock, MapPin, Plus, Repeat } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, Check, Clock, MapPin, Plus, Repeat, Users } from 'lucide-react';
 import { api } from '../api.js';
 import { canEdit } from '../access.js';
 import { Skeleton, opens, toast, usePolled } from './ui.jsx';
@@ -25,7 +25,7 @@ function Row({ it, onToggle, onCheck }) {
       ) : <i className="plw-bar" />}
       <span className="plw-text">
         <span className="plw-title"><span className="strike">{it.time && <><b>{it.time}</b> </>}{it.title}</span></span>
-        {(it.sub || it.repeat) && <span className="plw-sub">{it.repeat && <Repeat size={11} />}{it.kind === 'event' && it.sub && <MapPin size={11} />}{it.sub}</span>}
+        {(it.sub || it.repeat || it.people?.length > 0) && <span className="plw-sub">{it.repeat && <Repeat size={11} />}{it.kind === 'event' && it.sub && <MapPin size={11} />}{it.sub}{it.people?.length > 0 && <><Users size={11} />{it.people.join(', ')}</>}</span>}
       </span>
     </div>
   );

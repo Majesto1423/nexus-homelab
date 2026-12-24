@@ -12,6 +12,8 @@ import { startHealthMonitor } from './pvehealth.js';
 import { netHousekeeping } from './nethistory.js';
 import { HttpError, isoDay, logLine, networkError } from './util.js';
 import { sessionsEnded } from './access.js';
+import { trimAudit } from './audit.js';
+import { purgeTrash } from './trash.js';
 import { inMaintenance } from './maintenance.js';
 import { nodeInMaintenance, serviceNodeWindow } from './pvemaint.js';
 import { moduleJob } from './modules.js';
@@ -437,6 +439,8 @@ function housekeeping() {
   db.prepare('DELETE FROM alerts WHERE ts < ?').run(now - 90 * 86400000);
   if (db.prepare('DELETE FROM sessions WHERE expires < ?').run(now).changes) sessionsEnded();
   db.prepare('DELETE FROM login_attempts WHERE ts < ?').run(now - 90 * 86400000);
+  trimAudit();
+  purgeTrash();
   optimize(!optimized);
   optimized = true;
 }

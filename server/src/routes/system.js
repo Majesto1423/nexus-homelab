@@ -6,7 +6,9 @@ import express from 'express';
 import { spawn } from 'node:child_process';
 import { databaseFiles, db, DATA_DIR, getSetting, setSetting, ALERT_DEFAULTS } from '../db.js';
 import { adminOnly, isAdmin } from '../access.js';
+import { record } from '../audit.js';
 import { ah, HttpError, isoDay, trimSlashes } from '../util.js';
+import { backupState } from '../backup.js';
 import { VERSION } from '../updates.js';
 import { overview, rrd, guestConfig, guestAction, testConnection, guestInterfaces, nodeHardware, diskSmart, nodeNetwork, resolveNode, nodeName } from '../proxmox.js';
 import { backupReport, checkHealth, forgetDisk, healthSummary, ignoreBackup, withDiskHealth } from '../pvehealth.js';
@@ -259,6 +261,7 @@ function masked() {
     alerts: getSetting('alerts', ALERT_DEFAULTS),
     notifyGroups: myGroups(),
     updates: updateInfo(),
+    backup: backupState(),
     homeassistant: (() => {
       const c = getSetting('homeassistant', HA_DEFAULTS);
       return { url: c.url, verifyTls: c.verifyTls, token: '', hasToken: Boolean(c.token) };
@@ -661,6 +664,7 @@ systemRouter.get('/backup', adminOnly, ah(async (req, res) => {
     clean();
     throw e;
   }
+  record('backup', 'Datenbanken heruntergeladen');
   res.download(path.join(dir, 'backup.tar.gz'), `nexus-backup-${isoDay()}.tar.gz`, clean);
 }));
 

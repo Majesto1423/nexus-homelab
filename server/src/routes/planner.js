@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import { db, getSetting, setSetting, ALERT_DEFAULTS, addColumn, allUsers, currentUser, runAs } from '../db.js';
+import { db, getSetting, setSetting, ALERT_DEFAULTS, addColumn, allUsers, currentUser, personalAlert, runAs } from '../db.js';
+import { can } from '../access.js';
 import { sendNtfy } from '../ntfy.js';
 import { sendMail, testMessage } from '../mailer.js';
 import { parseWindows } from '../maintenance.js';
@@ -81,6 +82,15 @@ addColumn('tasks', 'owner_id', 'INTEGER', () => {
   db.prepare("UPDATE tasks SET owner_id = (SELECT MIN(id) FROM users) WHERE link_type IN ('letter', 'trip', 'journal')").run();
 });
 const PRIVATE_LINKS = ['letter', 'trip', 'journal'];
+
+// An event with an owner is seen by that person and by whoever it is assigned to (see the views in db.js).
+addColumn('events', 'owner_id', 'INTEGER');
+db.exec(`CREATE TABLE IF NOT EXISTS event_people (
+  event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (event_id, user_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_event_people_user ON event_people(user_id);`);
 
 if (!db.prepare('SELECT id FROM task_lists LIMIT 1').get()) {
   db.prepare("INSERT INTO task_lists (name, color, icon, sort, created_at) VALUES ('Eingang', '#64748b', 'inbox', 0, ?)").run(Date.now());
@@ -476,7 +486,50 @@ function eventValues(b) {
   return v;
 }
 
-// item: { key, source, kind, date, end_date?, time?, end_time?, title, sub?, color?, url?, id?, done?, projected? }
+const plannerPeople = () => allUsers().filter((u) => can('planner', 'view', u));
+const nameOf = (id) => allUsers().find((u) => u.id === id)?.username || null;
+const peopleOf = (id) => db.prepare('SELECT user_id FROM event_people WHERE event_id = ? ORDER BY user_id').all(id).map((r) => r.user_id);
+
+function eventRow(id) {
+  const e = db.prepare('SELECT * FROM events WHERE id = ?').get(Number(id));
+  if (!e) throw new HttpError(404, 'Termin nicht gefunden');
+  const { owner_id, ...rest } = e;
+  return { ...rest, repeat: parseRepeat(e.repeat), private: owner_id != null, people: peopleOf(e.id), owner: owner_id ? nameOf(owner_id) : null, mayEdit: owner_id == null || owner_id === currentUser().id };
+}
+
+function editable(id) {
+  const e = eventRow(id);
+  if (!e.mayEdit) throw new HttpError(403, `Diesen Termin kann nur ${e.owner || 'die Person'} ändern, die ihn angelegt hat`);
+  return e;
+}
+
+function savePeople(id, input) {
+  const allowed = new Set(plannerPeople().map((u) => u.id));
+  const people = [...new Set((Array.isArray(input) ? input : []).map(Number))].filter((u) => allowed.has(u));
+  db.prepare('DELETE FROM shared.event_people WHERE event_id = ?').run(id);
+  const add = db.prepare('INSERT INTO shared.event_people (event_id, user_id) VALUES (?, ?)');
+  for (const u of people) add.run(id, u);
+}
+
+function eventWhen(e) {
+  const day = new Date(`${e.start_date}T00:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return `${day}${e.start_time ? `, ${e.start_time} Uhr` : ''}${e.location ? `, ${e.location}` : ''}`;
+}
+
+/** never for the person who made the change */
+function tellPeople(people, title, e) {
+  const me = currentUser();
+  for (const id of people.filter((p) => p !== me.id)) {
+    runAs(id, () => {
+      personalAlert('Planer', `${me.username}: ${title} „${e.title}“ (${eventWhen(e)})`);
+      const alerts = getSetting('alerts', ALERT_DEFAULTS);
+      if (!alerts.ntfy && !alerts.email) return;
+      push(`${title} „${e.title}“`, `${eventWhen(e)}\nvon ${me.username}`, { tags: ['calendar'], click: `homelab://open/planner?event=${e.id}&edate=${e.start_date}` }).catch((err) => console.error('Planer: Nachricht zum Termin', err.message));
+    });
+  }
+}
+
+// item: { key, source, kind, date, end_date?, time?, end_time?, title, sub?, color?, url?, id?, done?, projected?, people?, others? }
 
 const SOURCE_COLOR = {
   holidays: '#dc2626', waste: '#78716c', food: '#ea580c', warranty: '#d97706', trips: '#7c3aed', maintenance: '#64748b',
@@ -510,14 +563,20 @@ function taskItems(from, to, { projected = true } = {}) {
 
 function eventItems(from, to) {
   const items = [];
+  const me = currentUser()?.id;
+  const names = new Map(allUsers().map((u) => [u.id, u.username]));
+  const assigned = new Map();
+  for (const r of db.prepare('SELECT event_id, user_id FROM event_people ORDER BY user_id').all()) assigned.set(r.event_id, [...(assigned.get(r.event_id) || []), r.user_id]);
   for (const e of db.prepare('SELECT * FROM events WHERE start_date <= ? AND (repeat IS NOT NULL OR COALESCE(end_date, start_date) >= ?)').all(to, from)) {
     const rule = parseRepeat(e.repeat);
     const span = e.end_date ? diffDays(e.start_date, e.end_date) : 0;
+    const people = assigned.get(e.id) || [];
     for (const d of occurrences(e.start_date, rule, addDays(from, -span), to)) {
       items.push({
         key: `event:${e.id}:${d}`, source: 'event', kind: 'event', id: e.id, date: d, end_date: span ? addDays(d, span) : null,
         time: e.start_time, end_time: e.end_time, title: e.title, sub: e.location, color: e.color, url: `/planner/calendar?event=${e.id}&date=${d}`,
-        repeat: !!rule, remind: e.remind,
+        repeat: !!rule, remind: e.remind, private: e.owner_id != null, people: people.map((p) => names.get(p)).filter(Boolean),
+        others: people.length > 0 && !people.includes(me),
       });
     }
   }
@@ -708,41 +767,53 @@ plannerRouter.post('/planner/tasks/clear-done', (req, res) => {
   res.json({ deleted: info.changes });
 });
 
-plannerRouter.get('/planner/events/:id', (req, res) => {
-  const e = db.prepare('SELECT * FROM events WHERE id = ?').get(Number(req.params.id));
-  if (!e) throw new HttpError(404, 'Termin nicht gefunden');
-  res.json({ ...e, repeat: parseRepeat(e.repeat) });
-});
+plannerRouter.get('/planner/people', (req, res) => res.json(plannerPeople().map((u) => ({ id: u.id, name: u.username, me: u.id === req.user.id }))));
+
+plannerRouter.get('/planner/events/:id', (req, res) => res.json(eventRow(req.params.id)));
 
 plannerRouter.post('/planner/events', (req, res) => {
-  const v = eventValues(req.body);
-  const now = Date.now();
-  const { lastInsertRowid } = db.prepare(`INSERT INTO events (title, start_date, start_time, end_date, end_time, location, notes, color, repeat, remind, created_at, updated_at)
-    VALUES (@title, @start_date, @start_time, @end_date, @end_time, @location, @notes, @color, @repeat, @remind, @now, @now)`).run({ ...v, now });
-  const e = db.prepare('SELECT * FROM events WHERE id = ?').get(lastInsertRowid);
-  res.json({ ...e, repeat: parseRepeat(e.repeat) });
+  const b = req.body || {};
+  const v = eventValues(b);
+  const id = db.transaction(() => {
+    const { lastInsertRowid } = db.prepare(`INSERT INTO shared.events (title, start_date, start_time, end_date, end_time, location, notes, color, repeat, remind, owner_id, created_at, updated_at)
+      VALUES (@title, @start_date, @start_time, @end_date, @end_time, @location, @notes, @color, @repeat, @remind, @owner_id, @now, @now)`).run({ ...v, owner_id: b.private ? req.user.id : null, now: Date.now() });
+    savePeople(lastInsertRowid, b.people);
+    return Number(lastInsertRowid);
+  })();
+  const e = eventRow(id);
+  tellPeople(e.people, 'Neuer Termin', e);
+  res.json(e);
 });
 
 plannerRouter.put('/planner/events/:id', (req, res) => {
-  const id = Number(req.params.id);
-  const v = eventValues(req.body);
-  const info = db.prepare(`UPDATE events SET title = @title, start_date = @start_date, start_time = @start_time, end_date = @end_date, end_time = @end_time,
-    location = @location, notes = @notes, color = @color, repeat = @repeat, remind = @remind, updated_at = @now WHERE id = @id`).run({ ...v, now: Date.now(), id });
-  if (!info.changes) throw new HttpError(404, 'Termin nicht gefunden');
-  const e = db.prepare('SELECT * FROM events WHERE id = ?').get(id);
-  res.json({ ...e, repeat: parseRepeat(e.repeat) });
+  const prev = editable(req.params.id);
+  const b = req.body || {};
+  const v = eventValues(b);
+  const isPrivate = 'private' in b ? Boolean(b.private) : prev.private;
+  db.transaction(() => {
+    db.prepare(`UPDATE shared.events SET title = @title, start_date = @start_date, start_time = @start_time, end_date = @end_date, end_time = @end_time,
+      location = @location, notes = @notes, color = @color, repeat = @repeat, remind = @remind, owner_id = @owner_id, updated_at = @now WHERE id = @id`)
+      .run({ ...v, owner_id: isPrivate ? req.user.id : null, now: Date.now(), id: prev.id });
+    if ('people' in b) savePeople(prev.id, b.people);
+  })();
+  const e = eventRow(prev.id);
+  tellPeople(e.people.filter((p) => !prev.people.includes(p)), 'Neuer Termin', e);
+  if (['start_date', 'start_time', 'location'].some((k) => e[k] !== prev[k])) tellPeople(e.people.filter((p) => prev.people.includes(p)), 'Termin geändert:', e);
+  tellPeople(prev.people.filter((p) => !e.people.includes(p)), 'Du bist nicht mehr eingeplant für', prev);
+  res.json(e);
 });
 
 plannerRouter.delete('/planner/events/:id', (req, res) => {
-  const e = db.prepare('SELECT * FROM events WHERE id = ?').get(Number(req.params.id));
-  if (!e) return res.json({ ok: true });
-  const rule = parseRepeat(e.repeat);
-  if (rule && isDate(req.query.date)) {
-    rule.skip = [...(rule.skip || []), req.query.date];
-    db.prepare('UPDATE events SET repeat = ?, updated_at = ? WHERE id = ?').run(normalizeRepeat(rule), Date.now(), e.id);
+  if (!db.prepare('SELECT 1 FROM events WHERE id = ?').get(Number(req.params.id))) return res.json({ ok: true });
+  const e = editable(req.params.id);
+  if (e.repeat && isDate(req.query.date)) {
+    e.repeat.skip = [...(e.repeat.skip || []), req.query.date];
+    db.prepare('UPDATE shared.events SET repeat = ?, updated_at = ? WHERE id = ?').run(normalizeRepeat(e.repeat), Date.now(), e.id);
+    tellPeople(e.people, 'Termin fällt aus:', { ...e, start_date: req.query.date });
     return res.json({ ok: true, skipped: req.query.date });
   }
-  db.prepare('DELETE FROM events WHERE id = ?').run(e.id);
+  db.prepare('DELETE FROM shared.events WHERE id = ?').run(e.id);
+  tellPeople(e.people, 'Termin abgesagt:', e);
   res.json({ ok: true });
 });
 
@@ -919,10 +990,10 @@ export function icsFeed() {
     } else {
       lines.push(`DTSTART;VALUE=DATE:${icsDate(it.date)}`, `DTEND;VALUE=DATE:${icsDate(addDays(it.end_date || it.date, 1))}`, 'TRANSP:TRANSPARENT');
     }
-    const desc = [it.sub, it.kind === 'task' ? 'Aufgabe im Nexus-Planer' : null].filter(Boolean).join('\n');
+    const desc = [it.sub, it.people?.length ? `Für ${it.people.join(', ')}` : null, it.kind === 'task' ? 'Aufgabe im Nexus-Planer' : null].filter(Boolean).join('\n');
     if (desc) lines.push(`DESCRIPTION:${icsEscape(desc)}`);
     if (it.kind === 'event' && it.sub) lines.push(`LOCATION:${icsEscape(it.sub)}`);
-    if (it.kind === 'event' && it.remind != null && it.time) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEscape(it.title)}`, `TRIGGER:-PT${it.remind}M`, 'END:VALARM');
+    if (it.kind === 'event' && it.remind != null && it.time && !it.others) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEscape(it.title)}`, `TRIGGER:-PT${it.remind}M`, 'END:VALARM');
     lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');
@@ -958,7 +1029,7 @@ export function summaryText(now = new Date()) {
   const lines = [];
   const overdue = db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE done_at IS NULL AND parent_id IS NULL AND due_date < ?').get(today).n;
   if (overdue) lines.push(`⚠ ${overdue} ${overdue === 1 ? 'Aufgabe ist' : 'Aufgaben sind'} überfällig`);
-  const items = agenda(today, today, { projected: false }).filter((i) => !i.done);
+  const items = agenda(today, today, { projected: false }).filter((i) => !i.done && !i.others);
   const fmt = (i) => `${i.time ? `${i.time} ` : ''}${i.title}`;
   const events = items.filter((i) => i.kind === 'event' || ['trips', 'maintenance'].includes(i.source));
   const tasks = items.filter((i) => i.kind === 'task');
@@ -993,7 +1064,7 @@ export function dueReminders(now = new Date()) {
     if (window(at)) out.push({ key: `task:${task.id}:${task.due_date}:${task.due_time || ''}:${task.remind}`, title: task.title, message: `${dueText(task, today)}${task.notes ? `\n${task.notes.slice(0, 200)}` : ''}`, click: `homelab://open/planner/tasks?task=${task.id}` });
   }
   for (const e of eventItems(addDays(today, -1), addDays(today, MAX_REMIND_DAYS + 1))) {
-    if (e.remind == null) continue;
+    if (e.remind == null || e.others) continue;
     const at = atTime(e.date, e.time) - e.remind * 60000;
     if (window(at)) out.push({ key: `${e.key}:${e.time || ''}:${e.remind}`, title: e.title, message: `${e.time ? `${e.time}${e.end_time ? `–${e.end_time}` : ''} · ${remindLabel(Math.max(0, Math.round((atTime(e.date, e.time) - t) / 60000)))}` : 'Heute'}${e.sub ? `\n📍 ${e.sub}` : ''}`, click: `homelab://open${e.url}` });
   }

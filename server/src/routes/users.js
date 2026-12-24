@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { allUsers, db, dropPersonal, getSetting, runAs, setSetting } from '../db.js';
 import { EXTRA_AREAS, accountChanged, adminOnly } from '../access.js';
+import { record, rightsChanged } from '../audit.js';
 import { newInvite, validateCredentials } from '../auth.js';
 import { SMTP_DEFAULTS, mailAddress, mailReady, sendMail } from '../mailer.js';
 import { MODULES } from '../modules.js';
@@ -108,6 +109,8 @@ usersRouter.post('/users', ah(async (req, res) => {
   })();
   // opens the database of the account, so not before it exists
   if (email) setMail(id, email);
+  const made = find(id);
+  record('users', 'Konto angelegt', made.username, [...(made.admin ? [{ f: 'Admin' }] : rightsChanged({}, made.perms)), ...(b.invite ? [{ f: 'Einladung' }] : [])]);
   const invitation = b.invite ? await invite(req, id, origin) : undefined;
   res.json({ ...answer(req), invitation });
 }));
@@ -117,6 +120,7 @@ usersRouter.post('/users/:id(\\d+)/invite', ah(async (req, res) => {
   const origin = originOf(req.body?.url);
   if (db.prepare('SELECT joined_at FROM shared.users WHERE id = ?').get(user.id).joined_at) throw new HttpError(400, `${user.username} benutzt das Konto schon. Ein vergessenes Passwort setzt du zurück.`);
   if (!mailOf(user)) throw new HttpError(400, 'Für eine Einladung fehlt die E-Mail-Adresse');
+  record('users', 'Konto eingeladen', user.username);
   const invitation = await invite(req, user.id, origin);
   res.json({ ...answer(req), invitation });
 }));
@@ -135,6 +139,14 @@ usersRouter.put('/users/:id(\\d+)', (req, res) => {
     setMail(user.id, email);
     db.prepare('UPDATE shared.users SET invite_hash = NULL, invite_expires = NULL WHERE id = ?').run(user.id);
   }
+  const now = find(user.id);
+  const detail = [
+    ...(now.username !== user.username ? [{ f: 'Benutzername', a: user.username, b: now.username }] : []),
+    ...(now.admin !== user.admin ? [{ f: 'Admin', a: user.admin ? 'ja' : 'nein', b: now.admin ? 'ja' : 'nein' }] : []),
+    ...(email !== null ? [{ f: 'E-Mail-Adresse' }] : []),
+    ...rightsChanged(user.perms, now.perms),
+  ];
+  if (detail.length) record('users', 'Konto geändert', now.username, detail);
   if (admin !== user.admin || 'perms' in b) accountChanged(user.id);
   res.json(answer(req));
 });
@@ -151,6 +163,7 @@ usersRouter.post('/users/:id(\\d+)/reset', ah(async (req, res) => {
   if (twofactor) db.prepare('UPDATE shared.users SET totp_secret = NULL, totp_pending = NULL, totp_last = NULL, recovery_codes = NULL WHERE id = ?').run(user.id);
   db.prepare('DELETE FROM shared.sessions WHERE user_id = ?').run(user.id);
   accountChanged(user.id);
+  record('users', 'Zugang zurückgesetzt', user.username, [...(password ? [{ f: 'Passwort' }] : []), ...(twofactor ? [{ f: 'Zwei-Faktor-Anmeldung' }] : [])]);
   res.json(answer(req));
 }));
 
@@ -163,11 +176,13 @@ usersRouter.delete('/users/:id(\\d+)', (req, res) => {
   if (req.body?.username !== user.username) throw new HttpError(400, 'Der Benutzername stimmt nicht');
   db.transaction(() => {
     db.prepare('DELETE FROM shared.tasks WHERE owner_id = ?').run(user.id);
+    db.prepare('DELETE FROM shared.events WHERE owner_id = ?').run(user.id);
     db.prepare('DELETE FROM shared.alerts WHERE user_id = ?').run(user.id);
     db.prepare('DELETE FROM shared.sessions WHERE user_id = ?').run(user.id);
     db.prepare('DELETE FROM shared.users WHERE id = ?').run(user.id);
   })();
   accountChanged(user.id);
   dropPersonal(user.id);
+  record('users', 'Konto gelöscht', user.username);
   res.json(answer(req));
 });

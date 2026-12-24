@@ -2,10 +2,12 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
+import { finishRestore } from './restoreSwap.js';
 import { splitDatabase } from './split.js';
 
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || 'data');
 export const IMAGES_DIR = path.join(DATA_DIR, 'images');
+finishRestore(DATA_DIR);
 for (const dir of [DATA_DIR, IMAGES_DIR]) fs.mkdirSync(dir, { recursive: true });
 
 // homelab.db holds what everybody shares, users/<id>/personal.db what is private. Inside runAs(user, fn) `db` is the
@@ -181,6 +183,20 @@ export function addColumn(table, column, type, fill) {
   db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   fill?.();
 }
+// a deleted document stays in the trash for a while, everybody reads the view without them (personalDb)
+addColumn('docs', 'deleted_at', 'INTEGER');
+addColumn('docs', 'deleted_by', 'TEXT');
+addColumn('docs', 'updated_by', 'TEXT');
+db.exec(`CREATE TABLE IF NOT EXISTS doc_versions (
+  id INTEGER PRIMARY KEY,
+  doc_id INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE,
+  title TEXT,
+  content TEXT,
+  saved_at INTEGER,
+  saved_by TEXT,
+  kept_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_doc_versions ON doc_versions(doc_id, kept_at);`);
 addColumn('rack_devices', 'model', 'TEXT');
 addColumn('rack_devices', 'port_count', 'INTEGER');
 addColumn('net_devices', 'switch_device', 'INTEGER REFERENCES rack_devices(id) ON DELETE SET NULL');
@@ -478,6 +494,9 @@ function personalDb(id) {
     // Entries of somebody else do not exist here. Reading uses the plain name, writing shared.<name>.
     c.exec(`
       CREATE TEMP VIEW tasks AS SELECT * FROM shared.tasks WHERE owner_id IS NULL OR owner_id = ${Number(id)};
+      CREATE TEMP VIEW docs AS SELECT * FROM shared.docs WHERE deleted_at IS NULL;
+      CREATE TEMP VIEW events AS SELECT * FROM shared.events WHERE owner_id IS NULL OR owner_id = ${Number(id)}
+        OR id IN (SELECT event_id FROM shared.event_people WHERE user_id = ${Number(id)});
       CREATE TEMP VIEW alerts AS SELECT * FROM shared.alerts WHERE user_id = ${Number(id)} OR (user_id IS NULL AND sees_source(source));
     `);
     open.set(id, c);
@@ -503,7 +522,7 @@ export function dropPersonal(id) {
     writeShared('files_owner', { id: null });
   }
 }
-export const PRIVATE_DIRS = ['files', 'letters', 'drawings', 'travel-covers'];
+export const PRIVATE_DIRS = ['files', 'letters', 'drawings', 'travel-covers', 'trash', 'versions'];
 
 /** the personal ones first, they attach homelab.db */
 export function closeDatabases() {

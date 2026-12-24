@@ -1,5 +1,5 @@
 import express from 'express';
-import { allUsers, db, runAs } from '../db.js';
+import { allUsers, currentUser, db, runAs } from '../db.js';
 import { HttpError, isoDay, ownKey, toDb } from '../util.js';
 import { amount, changed, check, day, flag, host, int, inventoryId, ips, link, notes, oneOf, splitIps, string } from '../fields.js';
 import { plainText } from '../html.js';
@@ -11,6 +11,8 @@ import { dropLinksOf } from '../netplan.js';
 import { planById } from '../netplans.js';
 import { intToIp, ipToInt, parseCidr, parseRange } from '../ipam.js';
 import { checkBase, savedBy } from '../versions.js';
+import { TRASH_DAYS } from '../trash.js';
+import { adminOnly } from '../access.js';
 
 export const dataRouter = express.Router();
 
@@ -337,10 +339,77 @@ dataRouter.get('/docs', (req, res) => {
   res.json(list);
 });
 
-dataRouter.get('/docs/:id', (req, res) => {
-  const doc = db.prepare('SELECT * FROM docs WHERE id = ?').get(Number(req.params.id));
+const docById = (id) => {
+  const doc = db.prepare('SELECT * FROM docs WHERE id = ?').get(Number(id));
   if (!doc) throw new HttpError(404, 'Dokument nicht gefunden');
-  res.json(doc);
+  return doc;
+};
+const wordsIn = (html) => { const t = plainText(html); return t ? t.split(' ').length : 0; };
+
+dataRouter.get('/docs/trash', (req, res) => {
+  const rows = db.prepare('SELECT * FROM shared.docs WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC').all();
+  res.json({
+    days: TRASH_DAYS, mayPurge: req.user.admin,
+    items: rows.map((d) => ({ id: d.id, name: d.title, path: d.folder || '', at: d.deleted_at, by: d.deleted_by, note: `${wordsIn(d.content).toLocaleString('de-DE')} Wörter` })),
+  });
+});
+const inTrash = (id) => {
+  const doc = db.prepare('SELECT * FROM shared.docs WHERE id = ? AND deleted_at IS NOT NULL').get(Number(id));
+  if (!doc) throw new HttpError(404, 'Das ist nicht mehr im Papierkorb');
+  return doc;
+};
+dataRouter.post('/docs/trash/:id/restore', (req, res) => {
+  const { id } = inTrash(req.params.id);
+  db.prepare('UPDATE shared.docs SET deleted_at = NULL, deleted_by = NULL WHERE id = ?').run(id);
+  res.json({ ok: true, url: `/docs/${id}` });
+});
+// not for everybody who may edit, or deleting twice would get around the trash
+dataRouter.delete('/docs/trash/:id', adminOnly, (req, res) => {
+  db.prepare('DELETE FROM shared.docs WHERE id = ?').run(inTrash(req.params.id).id);
+  res.json({ ok: true });
+});
+dataRouter.delete('/docs/trash', adminOnly, (req, res) => {
+  res.json({ ok: true, removed: db.prepare('DELETE FROM shared.docs WHERE deleted_at IS NOT NULL').run().changes });
+});
+
+dataRouter.get('/docs/:id', (req, res) => res.json(docById(req.params.id)));
+
+const MAX_DOC_VERSIONS = 50;
+const DOC_VERSION_EVERY = 10 * 60000;
+// Nexus saves while somebody types: one version per ten minutes, and one whenever somebody else goes on writing
+function keepDoc(old, always = false) {
+  const last = db.prepare('SELECT kept_at FROM doc_versions WHERE doc_id = ? ORDER BY kept_at DESC, id DESC LIMIT 1').get(old.id);
+  const now = Date.now();
+  if (!always && last && now - last.kept_at < DOC_VERSION_EVERY && old.updated_by === currentUser().username) return;
+  if (!plainText(old.content) && !/<img\b/i.test(old.content)) return;
+  db.prepare('INSERT INTO shared.doc_versions (doc_id, title, content, saved_at, saved_by, kept_at) VALUES (?, ?, ?, ?, ?, ?)').run(old.id, old.title, old.content, old.updated_at, old.updated_by, now);
+  db.prepare('DELETE FROM shared.doc_versions WHERE doc_id = ? AND id NOT IN (SELECT id FROM shared.doc_versions WHERE doc_id = ? ORDER BY kept_at DESC, id DESC LIMIT ?)').run(old.id, old.id, MAX_DOC_VERSIONS);
+}
+
+dataRouter.get('/docs/:id/versions', (req, res) => {
+  const doc = docById(req.params.id);
+  res.json({
+    now: { at: doc.updated_at, by: doc.updated_by, words: wordsIn(doc.content) },
+    versions: db.prepare('SELECT id, title, content, saved_at, saved_by FROM doc_versions WHERE doc_id = ? ORDER BY kept_at DESC, id DESC').all(doc.id)
+      .map((v) => ({ id: v.id, title: v.title, at: v.saved_at, by: v.saved_by, words: wordsIn(v.content) })),
+  });
+});
+const versionOf = (doc, id) => {
+  const v = db.prepare('SELECT * FROM doc_versions WHERE doc_id = ? AND id = ?').get(doc.id, Number(id));
+  if (!v) throw new HttpError(404, 'Diese Fassung gibt es nicht mehr');
+  return v;
+};
+dataRouter.get('/docs/:id/versions/:version', (req, res) => {
+  const v = versionOf(docById(req.params.id), req.params.version);
+  res.json({ id: v.id, title: v.title, content: v.content, at: v.saved_at, by: v.saved_by });
+});
+dataRouter.post('/docs/:id/versions/:version/restore', (req, res) => {
+  const doc = docById(req.params.id);
+  const v = versionOf(doc, req.params.version);
+  res.json(db.transaction(() => {
+    keepDoc(doc, true);
+    return update('shared.docs', doc.id, { title: v.title, content: v.content, updated_at: Date.now(), updated_by: req.user.username });
+  })());
 });
 
 const DOC_FIELDS = {
@@ -353,24 +422,26 @@ dataRouter.post('/docs', (req, res) => {
   const v = pick(req.body, Object.keys(DOC_FIELDS));
   check(v, DOC_FIELDS);
   const now = Date.now();
-  res.json(insert('docs', { title: v.title || 'Neues Dokument', folder: v.folder || '', content: v.content || '', created_at: now, updated_at: now }));
+  res.json(insert('shared.docs', { title: v.title || 'Neues Dokument', folder: v.folder || '', content: v.content || '', created_at: now, updated_at: now, updated_by: req.user.username }));
 });
 
 dataRouter.put('/docs/:id', (req, res) => {
-  const old = db.prepare('SELECT * FROM docs WHERE id = ?').get(Number(req.params.id));
-  if (!old) throw new HttpError(404, 'Dokument nicht gefunden');
+  const old = docById(req.params.id);
   checkBase(`doc:${old.id}`, old.updated_at, req.body);
   const v = pick(req.body, Object.keys(DOC_FIELDS));
   check(v, DOC_FIELDS, old);
   if ('title' in v) v.title ||= 'Ohne Titel';
   for (const k of ['folder', 'content']) if (k in v) v[k] ??= '';
-  const doc = update('docs', old.id, { ...v, updated_at: Date.now() });
+  const doc = db.transaction(() => {
+    if (['title', 'content'].some((k) => k in v && v[k] !== old[k])) keepDoc(old);
+    return update('shared.docs', old.id, { ...v, updated_at: Date.now(), updated_by: req.user.username });
+  })();
   savedBy(`doc:${doc.id}`, doc.updated_at, req.body);
   res.json(doc);
 });
 
 dataRouter.delete('/docs/:id', (req, res) => {
-  db.prepare('DELETE FROM docs WHERE id = ?').run(Number(req.params.id));
+  db.prepare('UPDATE shared.docs SET deleted_at = ?, deleted_by = ? WHERE id = ? AND deleted_at IS NULL').run(Date.now(), req.user.username, Number(req.params.id));
   res.json({ ok: true });
 });
 
