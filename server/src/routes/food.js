@@ -8,10 +8,6 @@ import { decodeEntities, ldBlocks, lower, metaOf, stripTags, typeIs } from '../h
 import { bookExpense } from './finance.js';
 import { moduleOn } from '../modules.js';
 
-// Essen: recipes (with import from recipe sites), a weekly meal plan and shopping lists.
-// Shopping lists are rows in shopping_lists, their items live in shopping_items.
-// Finishing a shopping trip books it as an expense in Finanzen; "gekocht" adds a meal to the Tagebuch.
-
 personalSchema(() => {
   const newAccount = !db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'pantry_staples'").get();
   db.exec(`
@@ -108,14 +104,13 @@ personalSchema(() => {
   if (!db.prepare("SELECT id FROM shopping_lists LIMIT 1").get()) {
     db.prepare("INSERT INTO shopping_lists (name, color, icon, created_at) VALUES ('Einkaufsliste', '#16a34a', 'cart', ?)").run(Date.now());
   }
-  // the Vorrat (best-before tracking) was removed on 2026-12-15 at the user's request
+  // the pantry was removed on 2026-12-15
   db.exec('DROP TABLE IF EXISTS pantry_items; DROP TABLE IF EXISTS pantry_log; DROP TABLE IF EXISTS pantry_habits;');
   if (newAccount) { // only then: whoever empties the list wants to see salt and oil on the shopping list
     const ins = db.prepare('INSERT OR IGNORE INTO pantry_staples (key, name) VALUES (?, ?)');
     for (const n of ['Salz', 'Pfeffer', 'Wasser', 'Öl', 'Zucker']) ins.run(n.toLowerCase(), n);
   }
-  // recipe stars went from 1–5 whole to 0.5–10 in half steps (2026-11-08): double the old values once.
-  // The setting key guards it, never remove it.
+  // Stars went from 1–5 to 0.5–10 on 2026-11-08. The setting key guards the doubling, never remove it.
   if (getSetting('food').ratingScale !== 10) {
     db.transaction(() => {
       db.prepare('UPDATE recipes SET rating = MIN(10, rating * 2) WHERE rating > 0').run();
@@ -124,7 +119,7 @@ personalSchema(() => {
   }
 });
 
-// 0 = not rated, otherwise 0.5 to 10 in half steps
+// 0 = not rated
 const ratingValue = (v) => {
   const r = Math.round(Number(v) * 2) / 2;
   return r >= 0.5 ? Math.min(r, 10) : 0;
@@ -139,7 +134,7 @@ const num = (v, { min = 0, max = 1e6, label = 'Zahl' } = {}) => {
   return n;
 };
 
-// ---------- ingredients: "1 1/2 EL Olivenöl, kalt gepresst" → { amount: 1.5, unit: 'EL', name: 'Olivenöl', note: 'kalt gepresst' } ----------
+// "1 1/2 EL Olivenöl, kalt gepresst" → { amount: 1.5, unit: 'EL', name: 'Olivenöl', note: 'kalt gepresst' }
 
 const UNITS = [
   ['g', ['g', 'gr', 'gramm']], ['kg', ['kg', 'kilo', 'kilogramm']], ['mg', ['mg']], ['ml', ['ml', 'milliliter']], ['l', ['l', 'liter', 'ltr']],
@@ -156,7 +151,6 @@ const FRACTIONS = { '½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 0.25, '¾': 0.7
 
 function parseAmount(s) {
   const t = s.replace(/[½⅓⅔¼¾⅛]/g, (f) => ` ${FRACTIONS[f]}`).trim();
-  // ranges "2-3" use the upper value (better too much on the list than too little)
   const range = t.match(/^(\d+(?:[.,]\d+)?)\s*(?:-|–|bis)\s*(\d+(?:[.,]\d+)?)$/);
   if (range) return Number(range[2].replace(',', '.'));
   let total = 0;
@@ -171,7 +165,6 @@ export function parseIngredient(line) {
   let s = String(line || '').slice(0, 500).replace(/\s+/g, ' ').trim();
   if (!s) return null;
   const out = { amount: null, unit: null, name: '', note: null };
-  // "Milch x2" / "2x Milch"
   let m = s.match(/^(.*\S)\s+[x×]\s*(\d+)$/i) || s.match(/^(\d+)\s*[x×]\s+(.+)$/i);
   if (m) {
     const [count, rest] = /^\d+$/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]];
@@ -184,13 +177,12 @@ export function parseIngredient(line) {
       s = m[2];
     }
   }
-  // unit right after the amount ("500g", "2 EL", "1 Pck.")
   const u = s.match(/^([A-Za-zÄÖÜäöüß]+)(?:\/n|\/e|\/en|\(n\)|\(e\)|\(en\))?\.?(?=\s|$)\s*(.*)$/);
   if (u && UNIT_OF.has(u[1].toLowerCase()) && (out.amount !== null || /^(prise|msp|etwas|schuss|spritzer|handvoll)/i.test(u[1])) && u[2]) {
     out.unit = UNIT_OF.get(u[1].toLowerCase());
     s = u[2];
   } else {
-    // Chefkoch style "1 TL, gestr. Backpulver": the unit is followed by a comma and the rest is the ingredient
+    // Chefkoch style: "1 TL, gestr. Backpulver"
     const c = s.match(/^([A-Za-zÄÖÜäöüß]+)(?:\/n|\/e|\(n\))?\.?,\s*(.+)$/);
     if (c && UNIT_OF.has(c[1].toLowerCase()) && out.amount !== null) {
       out.unit = UNIT_OF.get(c[1].toLowerCase());
@@ -198,7 +190,6 @@ export function parseIngredient(line) {
     }
   }
   s = s.replace(/^(gestr\.?|gestrichene?r?|gehäufte?r?|gut gehäufte?r?|knapp|reichlich)\s+/i, (w) => { out.note = w.trim(); return ''; });
-  // "etwas Salz", "n. B. Pfeffer"
   s = s.replace(/^(etwas|evtl\.?|ca\.?|n\.\s?b\.?|nach belieben)\s+/i, (w) => { out.note = w.trim(); return ''; });
   const comma = s.indexOf(',');
   if (comma > 0) {
@@ -211,8 +202,7 @@ export function parseIngredient(line) {
   return out;
 }
 
-// the key two ingredients merge on: lower case, without "(n)" and similar plural hints
-// plus a light plural cut on the last word, so "Zwiebel" and "Zwiebeln", "Tomate" and "Tomaten" meet
+// light plural cut, so "Zwiebel" and "Zwiebeln" merge
 const stem = (w) => (w === 'eier' ? 'ei' : w.length > 4 && /(ln|rn)$/.test(w) ? w.slice(0, -1) : w.length > 5 && /en$/.test(w) ? w.slice(0, -1) : w.length > 4 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
 export const keyOf = (name) => {
   const words = String(name || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9äöüß ]/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
@@ -220,7 +210,6 @@ export const keyOf = (name) => {
   return words.join(' ');
 };
 
-// g/kg and ml/l add up; the result is shown in the bigger unit from 1000 on
 const BASE = { g: ['g', 1], kg: ['g', 1000], mg: ['g', 0.001], ml: ['ml', 1], cl: ['ml', 10], dl: ['ml', 100], l: ['ml', 1000] };
 export function toBase(amount, unit) {
   const b = BASE[unit];
@@ -231,8 +220,6 @@ export function fromBase(amount, unit) {
   if (unit === 'ml' && amount >= 1000) return [round(amount / 1000, 3), 'l'];
   return [round(amount, 2), unit || null];
 }
-
-// ---------- supermarket sections ----------
 
 export const SECTIONS = ['Obst & Gemüse', 'Brot & Backwaren', 'Kühlregal', 'Fleisch & Fisch', 'Tiefkühl', 'Trockenwaren', 'Konserven & Gläser', 'Gewürze & Backen', 'Süßes & Snacks', 'Getränke', 'Drogerie & Haushalt', 'Sonstiges'];
 const SECTION_WORDS = [
@@ -250,7 +237,6 @@ const SECTION_WORDS = [
 ].map(([section, words]) => [section, words.split(' ')]);
 
 const UNIT_SECTION = { Dose: 'Konserven & Gläser', Glas: 'Konserven & Gläser', Zehe: 'Obst & Gemüse', Bund: 'Obst & Gemüse', Knolle: 'Obst & Gemüse', Kopf: 'Obst & Gemüse' };
-// short words ("ei", "öl", "tee") only count as a whole word, longer ones also at the start or end of a compound
 const hits = (part, w) => (w.length <= 3 ? part === w || part === `${w}er` || part === `${w}n` : part.startsWith(w) || part.endsWith(w));
 export function sectionOf(name, unit) {
   const key = keyOf(name);
@@ -263,8 +249,6 @@ export function sectionOf(name, unit) {
   }
   return 'Sonstiges';
 }
-
-// ---------- recipes ----------
 
 const json = (v, fallback) => { try { return v ? JSON.parse(v) : fallback; } catch { return fallback; } };
 const recipeRow = (r) => (r ? { ...r, tags: json(r.tags, []), steps: json(r.steps, []), favorite: !!r.favorite } : r);
@@ -293,10 +277,8 @@ function recipeValues(b) {
   };
 }
 
-// steps are stored as a list of strings, "## Für den Teig" starts a group (the import writes HowToSections that way).
-// A short line of its own ending in ":" ("Für den Teig:") or "# Teig" starts one too, like with the ingredients;
-// sentences ("Ca. 10 Min. backen:") are not headings.
-// two expressions and trimming by hand: one combined expression took quadratic time on a long line of spaces
+// "## Für den Teig" or a short line ending in ":" starts a group; sentences ("Ca. 10 Min. backen:") do not. Two
+// expressions and trimming by hand: one combined expression took quadratic time.
 const HASH_HEAD = /^#+\s*([^#\s].*)$/;
 const COLON_HEAD = /^([^.!?:]{1,60}):$/;
 function stepHead(line) {
@@ -323,7 +305,6 @@ function stepValues(input) {
   return out.slice(0, 80);
 }
 
-// ingredients come as rows ({amount, unit, name, note, grp}) or as text lines; "Für die Soße:" starts a group
 function ingredientValues(input) {
   const out = [];
   let grp = null;
@@ -362,8 +343,6 @@ export function recipeFull(id) {
   const planned = db.prepare('SELECT date, meal FROM meal_plan WHERE recipe_id = ? AND date >= ? ORDER BY date LIMIT 5').all(id, isoDay());
   return { ...r, ingredients: ingredientsOf(id), planned };
 }
-
-// ---------- import from recipe websites (schema.org/Recipe in JSON-LD) ----------
 
 const decode = (s, max = 20000) => decodeEntities(stripTags(String(s ?? '').slice(0, max), ' ')).replace(/\s+/g, ' ').trim();
 const minutes = (iso) => {
@@ -404,7 +383,7 @@ export function recipeFromHtml(html, url) {
   if (!r) throw new HttpError(422, 'Auf der Seite wurde kein Rezept gefunden. Viele Seiten liefern ihre Rezepte maschinenlesbar mit; diese leider nicht – leg es von Hand an.');
   let image = Array.isArray(r.image) ? r.image[0] : r.image;
   image = typeof image === 'string' ? image : image?.url || image?.contentUrl || null;
-  // some sites only reference the image by @id; the page preview image is a good fallback
+  // some sites only reference the image by @id
   if (!image || !/^https?:/.test(image)) image = metaOf(html, low)['og:image'] || null;
   const yieldText = Array.isArray(r.recipeYield) ? r.recipeYield.find((y) => /\d/.test(String(y))) ?? r.recipeYield[0] : r.recipeYield;
   const servings = Number(String(yieldText ?? '').slice(0, 100).match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',', '.')) || 1;
@@ -431,13 +410,10 @@ export function recipeFromHtml(html, url) {
   };
 }
 
-// ---------- shopping ----------
-
 const shoppingList = (id) => db.prepare("SELECT * FROM shopping_lists WHERE id = ?").get(Number(id));
 const itemsOf = (listId) => db.prepare(`SELECT i.*, r.title AS recipe_title FROM shopping_items i LEFT JOIN recipes r ON r.id = i.recipe_id
   WHERE i.list_id = ? ORDER BY i.checked_at IS NOT NULL, i.checked_at DESC, i.sort, i.id`).all(listId);
 
-// adds to an open item with the same name and compatible unit, else creates one
 function addItem(listId, it) {
   const key = keyOf(it.name);
   const open = db.prepare('SELECT * FROM shopping_items WHERE list_id = ? AND checked_at IS NULL').all(listId).filter((x) => keyOf(x.name) === key);
@@ -459,8 +435,6 @@ function addItem(listId, it) {
   return lastInsertRowid;
 }
 
-// what to buy: spoonfuls and pinches are not bought by amount; pieces, tins and packs are bought whole;
-// grams and millilitres round up to a sensible step
 const NO_AMOUNT = new Set(['EL', 'TL', 'Prise', 'Msp.', 'Tropfen', 'Spritzer', 'Schuss', 'Handvoll', 'Blatt', 'Zweig', 'Tasse']);
 export function shoppingAmount(amount, unit) {
   if (amount == null) return { amount: null, unit: NO_AMOUNT.has(unit) ? null : unit };
@@ -473,7 +447,6 @@ export function shoppingAmount(amount, unit) {
   return { amount: Math.ceil(amount - 1e-9), unit };
 }
 
-// everything the planned meals between from and to need, scaled to the planned servings
 export function planIngredients(from, to) {
   const staples = new Set(db.prepare('SELECT key FROM pantry_staples').all().map((s) => s.key));
   const entries = db.prepare('SELECT p.*, r.title AS recipe_title, r.servings AS base FROM meal_plan p JOIN recipes r ON r.id = p.recipe_id WHERE p.date >= ? AND p.date <= ? AND p.cooked_at IS NULL ORDER BY p.date').all(from, to);
@@ -498,8 +471,6 @@ export function planIngredients(from, to) {
     };
   }).sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || a.name.localeCompare(b.name, 'de'));
 }
-
-// ---------- router ----------
 
 export const foodRouter = express.Router();
 
@@ -564,7 +535,6 @@ foodRouter.put('/food/recipes/:id', ah(async (req, res) => {
   res.json(recipeFull(id));
 }));
 
-// small changes from the recipe page (favourite, stars) without sending the whole recipe
 foodRouter.patch('/food/recipes/:id', (req, res) => {
   const id = Number(req.params.id);
   const b = req.body || {};
@@ -580,19 +550,16 @@ foodRouter.delete('/food/recipes/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// parses a recipe page without saving; the editor shows the result for review
 foodRouter.post('/food/recipes/import', ah(async (req, res) => {
   const { html, url } = await fetchPage(req.body?.url, { maxBytes: 5 * 1024 * 1024, blocked: 'leg das Rezept von Hand an' });
   res.json(recipeFromHtml(html, url));
 }));
 
-// ingredient lines → rows, for the live preview in the editor and the shopping list input
 foodRouter.post('/food/parse', (req, res) => {
   const lines = Array.isArray(req.body?.lines) ? req.body.lines.slice(0, 150) : [];
   res.json(lines.map((l) => { const p = parseIngredient(l); return p ? { ...p, section: sectionOf(p.name) } : null; }));
 });
 
-// ideas: favourites first, then what was not cooked for a long time
 foodRouter.get('/food/suggest', (req, res) => {
   const tag = String(req.query.tag || '');
   const planned = new Set(db.prepare('SELECT recipe_id FROM meal_plan WHERE recipe_id IS NOT NULL AND date >= ? AND date <= ?').all(isoDay(), isoDay(new Date(Date.now() + 7 * 864e5))).map((p) => p.recipe_id));
@@ -603,8 +570,6 @@ foodRouter.get('/food/suggest', (req, res) => {
   const score = (r) => (r.favorite ? 30 : 0) + r.rating * 2 + Math.min(60, r.last_cooked ? (today - Date.parse(r.last_cooked)) / 864e5 : 45) + Math.random() * 12;
   res.json(rows.map((r) => ({ ...r, score: score(r) })).sort((a, b) => b.score - a.score).slice(0, 8));
 });
-
-// ---------- meal plan ----------
 
 const planRows = (from, to) => db.prepare(`SELECT p.*, r.title AS recipe_title, r.image, r.prep_min, r.cook_min, r.prep_note, r.servings AS recipe_servings
   FROM meal_plan p LEFT JOIN recipes r ON r.id = p.recipe_id WHERE p.date >= ? AND p.date <= ? ORDER BY p.date, p.meal, p.sort, p.id`).all(from, to)
@@ -653,7 +618,6 @@ foodRouter.delete('/food/plan/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// cooked: counts for the recipe and (optionally) becomes a meal in the Tagebuch; undo takes both back
 foodRouter.post('/food/plan/:id/cooked', (req, res) => {
   const p = db.prepare('SELECT * FROM meal_plan WHERE id = ?').get(Number(req.params.id));
   if (!p) throw new HttpError(404, 'Eintrag nicht gefunden');
@@ -675,7 +639,7 @@ foodRouter.post('/food/plan/:id/cooked', (req, res) => {
       }
     } else if (!cooked && p.cooked_at) {
       if (p.journal_meal_id) {
-        // only remove the diary meal while it is still unbooked, so nothing in Finanzen goes missing
+        // only while it is still unbooked, so nothing in Finanzen goes missing
         try { db.prepare('DELETE FROM journal_meals WHERE id = ? AND fin_tx_id IS NULL').run(p.journal_meal_id); } catch {}
       }
       db.prepare('UPDATE meal_plan SET cooked_at = NULL, journal_meal_id = NULL WHERE id = ?').run(p.id);
@@ -696,15 +660,12 @@ foodRouter.get('/food/plan/ingredients', (req, res) => {
   res.json(planIngredients(from, to).map((i) => ({ ...i, on_list: onList.has(i.key) })));
 });
 
-// ---------- shopping lists ----------
-
 foodRouter.get('/food/lists/:id/items', (req, res) => {
   const list = shoppingList(req.params.id);
   if (!list) throw new HttpError(404, 'Liste nicht gefunden');
   res.json({ list, items: itemsOf(list.id), sections: SECTIONS });
 });
 
-// { text: "2 kg Kartoffeln" } or { items: [{ name, amount, unit, ... }] }
 foodRouter.post('/food/lists/:id/items', (req, res) => {
   const list = shoppingList(req.params.id);
   if (!list) throw new HttpError(404, 'Liste nicht gefunden');
@@ -717,7 +678,6 @@ foodRouter.post('/food/lists/:id/items', (req, res) => {
       if (!name) continue;
       let amount = num(r.amount, { max: 1e6, label: 'Menge' });
       let unit = text(r.unit, 20);
-      // straight from a recipe: buy whole pieces and drop spoonfuls
       if (r.recipe_id) ({ amount, unit } = shoppingAmount(amount, unit));
       addItem(list.id, {
         name, amount, unit, note: text(r.note, 160),
@@ -740,7 +700,6 @@ foodRouter.put('/food/items/:id', (req, res) => {
   if ('price' in b) v.price = optAmount(b.price, 'Preis', 100000);
   if ('section' in b && SECTIONS.includes(b.section)) {
     v.section = b.section;
-    // remember the correction for next time
     db.prepare('INSERT INTO food_sections (key, section) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET section = excluded.section').run(keyOf(v.name), b.section);
   }
   if ('checked' in b) v.checked_at = b.checked ? it.checked_at || Date.now() : null;
@@ -761,7 +720,6 @@ foodRouter.post('/food/lists/:id/clear', (req, res) => {
   res.json({ list, items: itemsOf(list.id) });
 });
 
-// finishing a trip: the checked items leave the list; with an amount it becomes an expense in Finanzen (unless book is false)
 foodRouter.post('/food/lists/:id/checkout', (req, res) => {
   const list = shoppingList(req.params.id);
   if (!list) throw new HttpError(404, 'Liste nicht gefunden');
@@ -771,7 +729,7 @@ foodRouter.post('/food/lists/:id/checkout', (req, res) => {
   const date = isDate(b.date) ? b.date : isoDay();
   const store = text(b.store, 120);
   if (!checked.length && !amount) throw new HttpError(400, 'Nichts abgehakt und kein Betrag – es gibt nichts abzuschließen');
-  // the browser still sees ticked articles: its first try did arrive, only the answer got lost, or someone else was faster
+  // the first try did arrive and only the answer got lost, or someone else was faster
   if (!checked.length && b.count > 0) throw new HttpError(409, 'Dieser Einkauf ist schon abgeschlossen. Auf der Liste ist nichts mehr abgehakt.');
   let txId = null;
   db.transaction(() => {
@@ -792,7 +750,6 @@ foodRouter.get('/food/trips', (req, res) => {
   res.json(rows.map((t) => ({ ...t, items: json(t.items, []) })));
 });
 
-// often bought, for one-tap re-adding: names from past trips not on the list right now
 foodRouter.get('/food/lists/:id/frequent', (req, res) => {
   const count = new Map();
   for (const t of db.prepare('SELECT items FROM shopping_trips ORDER BY id DESC LIMIT 40').all()) {

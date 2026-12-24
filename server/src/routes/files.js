@@ -15,8 +15,6 @@ function resolveInside(base, rel = '') {
   return full;
 }
 
-// Everybody has own files. The folder "Gemeinsam" in the root is the same for all; it is stored elsewhere.
-// Returns the full path and the root it lies in.
 export function locate(rel = '') {
   const parts = path.posix.normalize(`/${String(rel).replaceAll('\\', '/')}`).split('/').filter(Boolean);
   if (parts[0] === SHARED_FOLDER) return { root: SHARED_FILES_DIR, full: resolveInside(SHARED_FILES_DIR, parts.slice(1).join('/')) };
@@ -86,7 +84,7 @@ const fileUpload = multer({
       try {
         const dir = runAs(req.user, () => pathOf(req.query.path));
         const name = uniqueName(dir, runAs(req.user, () => reserved(dir, cleanName(path.basename(utf8Name(file.originalname))))));
-        // take the name at once: the next file of this upload may be called the same and arrives before this one is written
+        // take the name at once: the next file of this upload may have the same one
         if (!file.stream.destroyed) fs.closeSync(fs.openSync(path.join(dir, name), 'wx'));
         cb(null, name);
       } catch (e) {
@@ -106,9 +104,8 @@ filesRouter.get('/files/download', (req, res) => {
   res.download(file, path.basename(file), { dotfiles: 'allow' });
 });
 
-// inline view for the preview dialog. Uploaded files must never run as part of the portal: markup and scripts
-// are sent as plain text, and everything except PDFs (the browser's PDF viewer refuses to work in a sandbox)
-// opens in a script-free sandbox with its own origin, so even an XML or SVG file with a script in it stays inert.
+// Uploaded files must never run as part of the portal: markup and scripts are sent as plain text, the rest opens in a
+// script-free sandbox. Not PDFs, the browser's viewer refuses to work in one.
 const ACTIVE = /\.(html?|xht|xhtml|xml|xsl|xslt|js|mjs|cjs)$/i;
 const SANDBOX = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'";
 filesRouter.get('/files/raw', (req, res) => {
@@ -120,7 +117,6 @@ filesRouter.get('/files/raw', (req, res) => {
   res.sendFile(file, { dotfiles: 'allow', headers });
 });
 
-// size and number of the own files and the common ones
 filesRouter.get('/files/stats', (req, res) => {
   let size = 0;
   let files = 0;
@@ -145,7 +141,6 @@ filesRouter.post('/files/rename', (req, res) => {
   res.json({ ok: true });
 });
 
-// from the own files into "Gemeinsam", or from there to the own ones
 filesRouter.post('/files/share', (req, res) => {
   const { root, full: from } = locate(req.body?.path);
   if (from === root || !fs.existsSync(from)) throw new HttpError(404, 'Datei nicht gefunden');
@@ -161,8 +156,6 @@ filesRouter.delete('/files', (req, res) => {
   fs.rmSync(target, { recursive: true, force: true });
   res.json({ ok: true });
 });
-
-// ---------- Images embedded in docs ----------
 
 const IMAGE_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg' };
 
@@ -180,7 +173,6 @@ filesRouter.post('/images', keepUser(imageUpload.single('file')), (req, res) => 
   res.json({ url: `/api/images/${req.file.filename}` });
 });
 
-// copy an image from the web so it keeps working when the original goes away; only from the internet (webfetch.js)
 export async function importImage(raw) {
   const { buffer, type } = await fetchFile(raw, {
     types: Object.keys(IMAGE_EXT), maxBytes: 15 * 1024 * 1024,

@@ -1,5 +1,3 @@
-// Geräte sorted by topology (Geräte → „Sortiert nach Topologie“): the tree the device list builds from the network
-// plan, here with a stand-in UniFi controller whose uplinks say who hangs on whom.
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, before, test } from 'node:test';
@@ -20,7 +18,6 @@ const DEVICES = [
   { mac: mac(4), ip: '10.9.0.4', name: 'Büro AP', model: 'U6LR', type: 'uap', state: 1, uplink: up(3) },
   { mac: mac(5), ip: '10.9.0.5', name: 'Halle AP', model: 'U6M', type: 'uap', state: 1, uplink: { ...up(4), type: 'wireless' } },
   { mac: mac(6), ip: '10.9.0.6', name: 'Anderer AP', model: 'U6LR', type: 'uap', state: 0, uplink: up(3, 2) },
-  // in UniFi only, not taken over: devices behind it hang on the device in front of it
   { mac: mac(7), ip: '10.9.0.7', name: 'Nicht übernommen', model: 'USMINI', type: 'usw', state: 1, uplink: up(2, 3) },
   { mac: mac(8), ip: '10.9.0.8', name: 'Hinter Unbekanntem', model: 'USMINI', type: 'usw', state: 1, uplink: up(7) },
 ];

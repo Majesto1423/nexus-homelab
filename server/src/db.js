@@ -8,13 +8,9 @@ export const DATA_DIR = path.resolve(process.env.DATA_DIR || 'data');
 export const IMAGES_DIR = path.join(DATA_DIR, 'images');
 for (const dir of [DATA_DIR, IMAGES_DIR]) fs.mkdirSync(dir, { recursive: true });
 
-// Several people can use one Nexus. What they share (homelab, planner, documentation …) is in homelab.db. What is
-// private to a person (diary, finances, trips …) is in a database of their own: users/<id>/personal.db. A query
-// for private data therefore can only ever see the data of the person it runs for; forgetting a WHERE leaks nothing.
-//
-// Code runs "as" a person inside runAs(user, fn): every request does (index.js), and background jobs loop over the
-// accounts. There `db` is the personal database with homelab.db attached as `shared`, so plain table names find
-// both. Outside of runAs `db` is homelab.db alone and the private tables do not exist.
+// homelab.db holds what everybody shares, users/<id>/personal.db what is private. Inside runAs(user, fn) `db` is the
+// personal database with homelab.db attached as `shared`; outside of it `db` is homelab.db alone and the private tables
+// do not exist.
 const BASE_FILE = path.join(DATA_DIR, 'homelab.db');
 const base = new Database(BASE_FILE);
 base.pragma('journal_mode = WAL');
@@ -24,11 +20,9 @@ const als = new AsyncLocalStorage();
 export const currentUser = () => als.getStore() || null;
 const conn = () => { const u = currentUser(); return u ? personalDb(u.id) : base; };
 
-// statements are prepared on the connection that is current when they run, so they can be kept in constants
 const statements = new WeakMap();
 function statement(sql, fresh = false) {
   const c = conn();
-  // `shared.` names the common database explicitly, e.g. to write to a table that is shadowed by a view (see below)
   const text = c === base ? sql.replace(/\bshared\./g, 'main.') : sql;
   if (fresh) return c.prepare(text);
   let cache = statements.get(c);
@@ -181,7 +175,6 @@ CREATE TABLE IF NOT EXISTS rack_cables (
 );
 `);
 
-// Columns added after the first release; older databases get them here.
 // `fill` runs once, right after the column was added
 export function addColumn(table, column, type, fill) {
   if (db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${column}'`).get()) return;
@@ -190,10 +183,8 @@ export function addColumn(table, column, type, fill) {
 }
 addColumn('rack_devices', 'model', 'TEXT');
 addColumn('rack_devices', 'port_count', 'INTEGER');
-// a network device can sit on one switch port in the rack
 addColumn('net_devices', 'switch_device', 'INTEGER REFERENCES rack_devices(id) ON DELETE SET NULL');
 addColumn('net_devices', 'switch_port', 'INTEGER');
-// monitoring by ping or SNMP; status columns are written by the poller
 addColumn('net_devices', 'monitor', 'TEXT');
 addColumn('net_devices', 'snmp_community', 'TEXT');
 addColumn('net_devices', 'snmp_version', 'TEXT');
@@ -206,16 +197,13 @@ addColumn('net_devices', 'last_error', 'TEXT');
 addColumn('net_devices', 'snmp_info', 'TEXT');
 addColumn('net_devices', 'snmp_ports', 'TEXT');
 addColumn('inventory', 'image', 'TEXT');
-// service checks: expected HTTP status, keyword in the body, maintenance mode and TLS certificate expiry
 addColumn('services', 'expect_status', 'TEXT');
 addColumn('services', 'keyword', 'TEXT');
 addColumn('services', 'paused', 'INTEGER DEFAULT 0');
 addColumn('services', 'cert_expires', 'INTEGER');
 addColumn('services', 'cert_checked', 'INTEGER');
 addColumn('services', 'cert_alerted', 'INTEGER DEFAULT 0');
-// recurring maintenance windows as JSON, see maintenance.js
 addColumn('services', 'maintenance', 'TEXT');
-// two-factor login (TOTP) and session details for the security settings
 addColumn('users', 'totp_secret', 'TEXT');
 addColumn('users', 'totp_pending', 'TEXT');
 addColumn('users', 'totp_last', 'INTEGER');
@@ -224,12 +212,10 @@ addColumn('sessions', 'created_at', 'INTEGER');
 addColumn('sessions', 'last_seen', 'INTEGER');
 addColumn('sessions', 'ip', 'TEXT');
 addColumn('sessions', 'user_agent', 'TEXT');
-// several accounts: rights as JSON { area: 'view' | 'edit' }, see access.js; alerts of a person's own modules carry its id
 addColumn('users', 'is_admin', 'INTEGER DEFAULT 0');
 addColumn('users', 'permissions', 'TEXT');
 addColumn('users', 'created_at', 'INTEGER');
 addColumn('alerts', 'user_id', 'INTEGER');
-// every login attempt; the lockout counts failures from here so it survives restarts
 db.exec(`CREATE TABLE IF NOT EXISTS login_attempts (
   id INTEGER PRIMARY KEY,
   ts INTEGER NOT NULL,
@@ -239,14 +225,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS login_attempts (
   reason TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_login_attempts ON login_attempts(ts);`);
-// invitations by e-mail (routes/users.js): only the hash of the link is kept. joined_at: the first time the person
-// signed in; accounts from before this column count as used when there is a trace of it
+// joined_at: accounts from before this column count as used when there is a trace of it
 addColumn('users', 'invite_hash', 'TEXT');
 addColumn('users', 'invite_expires', 'INTEGER');
 addColumn('users', 'joined_at', 'INTEGER', () => db.prepare(`UPDATE users SET joined_at = COALESCE(created_at, ?) WHERE totp_secret IS NOT NULL
   OR EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = users.id) OR EXISTS (SELECT 1 FROM login_attempts l WHERE l.ok = 1 AND l.username = users.username)`).run(Date.now()));
 
-// inventory is split into boards (Hardware, Möbel, …) that are configured in the UI
 db.exec(`CREATE TABLE IF NOT EXISTS inventory_boards (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
@@ -259,7 +243,6 @@ db.exec(`CREATE TABLE IF NOT EXISTS inventory_boards (
 addColumn('inventory', 'board_id', 'INTEGER REFERENCES inventory_boards(id) ON DELETE SET NULL');
 addColumn('inventory', 'extra', 'TEXT');
 
-// port throughput per SNMP poll, for the traffic chart on the dashboard
 db.exec(`CREATE TABLE IF NOT EXISTS net_traffic (
   device_id INTEGER NOT NULL REFERENCES net_devices(id) ON DELETE CASCADE,
   ts INTEGER NOT NULL,
@@ -268,7 +251,6 @@ db.exec(`CREATE TABLE IF NOT EXISTS net_traffic (
   out_rate INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_net_traffic ON net_traffic(device_id, port, ts);`);
-// SNMP access data that several devices share; devices without a profile use their own community
 db.exec(`CREATE TABLE IF NOT EXISTS snmp_profiles (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
@@ -282,19 +264,13 @@ db.exec(`CREATE TABLE IF NOT EXISTS snmp_profiles (
   priv_key TEXT
 )`);
 addColumn('net_devices', 'snmp_profile', 'INTEGER REFERENCES snmp_profiles(id) ON DELETE SET NULL');
-// own thresholds as JSON { cpu, mem, temp, toner }: missing = global value, 0 = off
+// JSON { cpu, mem, temp, toner }: missing = global value, 0 = off
 addColumn('net_devices', 'limits', 'TEXT');
-// names of the ports that are watched, as a JSON list
 addColumn('net_devices', 'port_watch', 'TEXT');
-// recurring maintenance windows as JSON, see maintenance.js
 addColumn('net_devices', 'maintenance', 'TEXT');
-// printers and the like: being switched off is nothing to report
 addColumn('net_devices', 'may_be_off', 'INTEGER DEFAULT 0');
-// what the alert logic remembers between two checks, see netalerts.js
 addColumn('net_devices', 'alert_state', 'TEXT');
-// the entry an alert is about, e.g. "netdevice:3"
 addColumn('alerts', 'ref', 'TEXT');
-// one row per device check (kept 3 days) and the 15-minute averages of it (kept 90 days), see nethistory.js
 db.exec(`CREATE TABLE IF NOT EXISTS net_metrics (
   device_id INTEGER NOT NULL REFERENCES net_devices(id) ON DELETE CASCADE,
   ts INTEGER NOT NULL,
@@ -395,8 +371,7 @@ CREATE TABLE IF NOT EXISTS wan_speed (
   server TEXT,
   error TEXT
 );`);
-// network plans, see netplans.js: one per UniFi controller (unifi = its connection as JSON) or made by hand.
-// main = the network Nexus itself runs in, where its internet check belongs; pos = boxes moved by hand
+// unifi = connection of the controller as JSON, main = the network Nexus itself runs in, pos = boxes moved by hand
 db.exec(`CREATE TABLE IF NOT EXISTS net_plans (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
@@ -405,10 +380,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS net_plans (
   unifi TEXT,
   pos TEXT
 )`);
-// the plan a device or subnet belongs to when nothing else tells (empty = found out by the plan)
 addColumn('net_devices', 'plan_id', 'INTEGER REFERENCES net_plans(id) ON DELETE SET NULL');
 addColumn('subnets', 'plan_id', 'INTEGER REFERENCES net_plans(id) ON DELETE SET NULL');
-// notification groups, see notify.js: the people of a group get the messages about its devices
 db.exec(`CREATE TABLE IF NOT EXISTS notify_groups (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL
@@ -435,8 +408,6 @@ if (!db.prepare('SELECT COUNT(*) AS n FROM inventory_boards').get().n) {
   db.prepare('UPDATE inventory SET board_id = ? WHERE board_id IS NULL').run(lastInsertRowid);
 }
 
-// ---------- accounts ----------
-
 export function parseUser(row) {
   if (!row) return null;
   let perms = {};
@@ -448,18 +419,15 @@ const userRow = base.prepare(`SELECT ${USER_COLS} FROM users WHERE id = ?`);
 export const userById = (id) => parseUser(userRow.get(id));
 export const allUsers = () => base.prepare(`SELECT ${USER_COLS} FROM users ORDER BY id`).all().map(parseUser);
 
-/** run `fn` for this person (object from userById or its id); everything it starts keeps the person */
 export function runAs(user, fn) {
   const u = typeof user === 'object' ? user : userById(user);
   if (!u?.id) throw new Error('Unbekannter Benutzer');
   return als.run(u, fn);
 }
-/** for middleware that loses track of the person, like multer, which answers from stream events */
+/** multer answers from stream events and loses track of the person */
 export const keepUser = (middleware) => (req, res, next) => middleware(req, res, (e) => (e ? next(e) : runAs(req.user, next)));
-/** run `fn` for nobody: only the common tables and settings */
 export const runAsSystem = (fn) => als.run(null, fn);
 
-// state that modules keep in memory, separately for each person
 const stores = [];
 export function perUser(make) {
   const map = new Map();
@@ -472,7 +440,6 @@ export function perUser(make) {
   };
 }
 
-// folders: the first account keeps the ones from before there were several accounts (data/files, data/letters …)
 export const SHARED_FILES_DIR = path.join(DATA_DIR, 'shared');
 fs.mkdirSync(SHARED_FILES_DIR, { recursive: true });
 const homeDir = (id) => path.join(DATA_DIR, 'users', String(id));
@@ -481,7 +448,6 @@ export function userDir(name, id = currentUser()?.id) {
   if (!id) throw new Error('Kein Benutzer im Kontext');
   return firstOwner() === id ? path.join(DATA_DIR, name) : path.join(homeDir(id), name);
 }
-// the root of the own files; it shows the common folder as "Gemeinsam"
 export const SHARED_FOLDER = 'Gemeinsam';
 export function filesRoot() {
   const dir = userDir('files');
@@ -489,13 +455,9 @@ export function filesRoot() {
   return dir;
 }
 
-// ---------- the personal databases ----------
-
 const schemas = [];
-/** tables and data fixes of a private module; runs for every personal database when it is opened */
 export const personalSchema = (fn) => { schemas.push(fn); };
 
-// alerts of a common module are shown to those who may see that module
 let seesSource = () => false;
 export const setSourceCheck = (fn) => { seesSource = fn; };
 
@@ -513,7 +475,7 @@ function personalDb(id) {
     c.exec('CREATE TABLE IF NOT EXISTS user_settings (key TEXT PRIMARY KEY, value TEXT)');
     c.prepare('ATTACH DATABASE ? AS shared').run(BASE_FILE);
     c.function('sees_source', { deterministic: false }, (source) => (seesSource(source) ? 1 : 0));
-    // tasks and alerts that belong to somebody else do not exist here. Reading uses the plain name, writing shared.<name>
+    // Entries of somebody else do not exist here. Reading uses the plain name, writing shared.<name>.
     c.exec(`
       CREATE TEMP VIEW tasks AS SELECT * FROM shared.tasks WHERE owner_id IS NULL OR owner_id = ${Number(id)};
       CREATE TEMP VIEW alerts AS SELECT * FROM shared.alerts WHERE user_id = ${Number(id)} OR (user_id IS NULL AND sees_source(source));
@@ -528,11 +490,9 @@ function personalDb(id) {
   return c;
 }
 
-/** an entry under Meldungen that only this person sees */
 export const personalAlert = (source, message, level = 'ok') => db.prepare('INSERT INTO shared.alerts (ts, level, source, message, user_id) VALUES (?, ?, ?, ?, ?)')
   .run(Date.now(), level, source, message, currentUser().id);
 
-/** forget a deleted account: memory, database and folders */
 export function dropPersonal(id) {
   open.get(id)?.close();
   open.delete(id);
@@ -545,7 +505,7 @@ export function dropPersonal(id) {
 }
 export const PRIVATE_DIRS = ['files', 'letters', 'drawings', 'travel-covers'];
 
-/** on shutdown: write the WAL back into the database files and close them; the personal ones first, they attach homelab.db */
+/** the personal ones first, they attach homelab.db */
 export function closeDatabases() {
   for (const [id, c] of open) {
     try { c.pragma('wal_checkpoint(TRUNCATE)'); c.close(); } catch (e) { console.error(`Datenbank von Konto ${id}:`, e.message); }
@@ -555,7 +515,6 @@ export function closeDatabases() {
   base.close();
 }
 
-/** paths of all databases for the backup */
 export const databaseFiles = () => [
   { name: 'homelab.db', backup: (to) => base.backup(to) },
   ...allUsers().filter((u) => fs.existsSync(path.join(homeDir(u.id), 'personal.db')))
@@ -567,9 +526,7 @@ export const optimize = (first) => {
   for (const c of open.values()) c.pragma(`main.${how}`);
 };
 
-// ---------- settings ----------
-
-// Settings of a person, by key. `true`: the whole entry; a list: only these fields, the rest is common to all.
+// `true`: the whole entry; a list: only these fields, the rest is common to all
 export const PERSONAL_SETTINGS = {
   dashboard: true, appearance: true, dashboard_notes: true, dashboard_bookmarks: true, weather: true,
   steam: true, jellyfin_state: true, food: true,
@@ -579,7 +536,6 @@ export const PERSONAL_SETTINGS = {
   airtrail: ['apiKey'],
   jellyfin: ['userId', 'userName', 'importWatched', 'autoAdd', 'pushWatched'],
   planner: ['layers', 'summary', 'summaryHour', 'wasteReminder', 'wasteHour', 'icsToken'],
-  // everything but the registered app: tokens, account, playlist …
   spotify: { except: ['clientId', 'clientSecret', 'redirectUri'] },
 };
 const isPersonalField = (rule, field) => rule === true || (Array.isArray(rule) ? rule.includes(field) : !rule.except.includes(field));
@@ -607,7 +563,6 @@ export function getSetting(key, fallback = {}) {
   return { ...fallback, ...common, ...own };
 }
 
-// The common part is only written when it changes, and for a person without admin rights never
 export function setSetting(key, value) {
   const { common, own } = splitSetting(key, value);
   const user = currentUser();
@@ -630,18 +585,16 @@ export const ALERT_DEFAULTS = {
   guestDown: true,
   proxmoxDown: true,
   deviceDown: true,
-  // thresholds of network devices (0 = off) and what else is reported about them
+  // for all limits below: 0 = off
   deviceLimits: true,
   netCpu: 90,
   netMem: 90,
   netTemp: 80,
   deviceEvents: true,
-  // printers: supplies at or below netToner percent (0 = off), paper jam and other faults
   printerAlerts: true,
   netToner: 10,
   newDevices: false,
   diskThreshold: 90,
-  // Proxmox: failed, missing or too old backups (days, 0 = off) and disks with errors or little life left (percent)
   backupAlerts: true,
   backupDays: 8,
   diskHealth: true,
@@ -653,18 +606,16 @@ export const ALERT_DEFAULTS = {
   wanDown: true,
   newEpisodes: true,
   gameReleases: true,
-  // weekly reminder to enter bookings in Finanzen; weekday 0 = Sunday … 6 = Saturday
+  // weekday 0 = Sunday … 6 = Saturday
   financeReminder: true,
   financeReminderDay: 6,
   financeReminderHour: 10,
-  // evening push before travel days: departure, check-in, transport, open packing list
   travelReminders: true,
   travelReminderHour: 18,
 };
 
-// databases from before there were several accounts: move the private tables of the only account to its own file
 splitDatabase({ base, file: BASE_FILE, homeDir, splitSetting, PERSONAL_SETTINGS });
 
-// "Gemeinsam" is the common folder now; an own folder that already had this name gets another one
+// an own folder that already has the name of the common one gets another
 const clash = firstOwner() && path.join(DATA_DIR, 'files', SHARED_FOLDER);
 if (clash && fs.existsSync(clash)) fs.renameSync(clash, `${clash} (privat ${new Date().toISOString().slice(0, 10)})`);

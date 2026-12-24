@@ -1,4 +1,3 @@
-// „Today“ is the day on the clock at home, not the one in Greenwich: in the first hours after midnight they differ.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setupAdmin, startServer } from './helpers.js';

@@ -23,15 +23,12 @@ export function alertSettings() {
   return getSetting('alerts', ALERT_DEFAULTS);
 }
 
-// `ref` names the entry the alert is about, e.g. "netdevice:3", so its page can list it
 export function alert(level, source, message, ref = null) {
   db.prepare('INSERT INTO shared.alerts (ts, level, source, message, ref) VALUES (?, ?, ?, ?, ?)').run(Date.now(), level, source, message, ref);
   console.log(logLine(`[alert:${level}] ${source}: ${message}`));
-  // a network device also has groups of people who want to know, and its mail describes it
   const device = Number(/^netdevice:(\d+)$/.exec(ref || '')?.[1]);
   if (device) { notifyDevice(level, source, message, device); return; }
   const prefix = prefixOf(level);
-  // alerts about the homelab go to every admin, through the channels each of them has switched on
   for (const admin of allUsers().filter((u) => u.admin)) {
     runAs(admin, () => {
       const settings = alertSettings();
@@ -46,8 +43,6 @@ export function alert(level, source, message, ref = null) {
     });
   }
 }
-
-// ---------- Service checks ----------
 
 function hostFromUrl(url) {
   try {
@@ -69,7 +64,7 @@ export function statusAccepted(code, spec) {
   });
 }
 
-// the keyword is looked for in the first 2 MB, so a service that streams something huge can't fill the memory
+// only the first 2 MB, so a service that streams something huge can't fill the memory
 async function firstBytes(body, max = 2 * 1024 * 1024) {
   const chunks = [];
   let size = 0;
@@ -98,7 +93,6 @@ async function checkHttp(url, s = {}) {
   return latency;
 }
 
-// expiry of the TLS certificate, also for self-signed ones
 function certExpiry(url) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
@@ -131,7 +125,6 @@ export async function checkPing(host, wait = 2) {
   return Math.round(await pingOnce(host, wait));
 }
 
-// response time in ms with decimals; in a home network most devices answer in less than one
 export function pingOnce(host, wait = 2) {
   return new Promise((resolve, reject) => {
     if (!/^[\w.\-:]+$/.test(host) || host.startsWith('-')) return reject(new Error('Ungültiger Host'));
@@ -147,7 +140,6 @@ export function pingOnce(host, wait = 2) {
   });
 }
 
-// several pings at once with every single reply, for the manual ping tool
 export function pingHost(host, count = 4) {
   return new Promise((resolve, reject) => {
     host = String(host || '').trim();
@@ -218,7 +210,7 @@ export async function checkService(s) {
   const now = Date.now();
   db.prepare('INSERT INTO service_checks (service_id, ts, ok, latency) VALUES (?, ?, ?, ?)').run(s.id, now, ok ? 1 : 0, latency);
 
-  // Require two failures in a row before marking an online service as down, to avoid flapping.
+  // two failures in a row, to avoid flapping
   let status = 'up';
   if (!ok) {
     const n = (failures.get(s.id) || 0) + 1;
@@ -232,7 +224,6 @@ export async function checkService(s) {
     last_change = CASE WHEN ? THEN ? ELSE last_change END WHERE id = ?`)
     .run(status, latency, now, error, changed ? 1 : 0, now, s.id);
 
-  // a manual check during a maintenance window updates the status but stays quiet
   const quiet = s.paused || inMaintenance(s, now) || !!serviceNodeWindow(s, now);
   if (changed && s.status !== 'unknown' && s.notify && !quiet && alertSettings().serviceDown) {
     if (status === 'down') alert('error', 'Dienst', `"${s.name}" ist nicht erreichbar (${error})`);
@@ -241,7 +232,6 @@ export async function checkService(s) {
   await checkCert(s);
 }
 
-// HTTPS services: read the certificate every 6 hours and warn before it expires
 async function checkCert(s) {
   if (s.check_type !== 'http') return;
   const url = (s.check_target || '').trim() || s.url;
@@ -272,7 +262,6 @@ async function checkCert(s) {
   db.prepare('UPDATE services SET cert_expires = ?, cert_checked = ?, cert_alerted = ? WHERE id = ?').run(expires, Date.now(), alerted, s.id);
 }
 
-// 24 hourly buckets per service for the uptime strips
 export function hourlyBuckets() {
   const now = Date.now();
   const rows = db.prepare(`SELECT service_id, CAST((? - ts) / 3600000 AS INTEGER) AS age, SUM(ok) AS ok, COUNT(*) AS n
@@ -292,8 +281,7 @@ async function checkAllServices() {
   if (checking) return;
   checking = true;
   try {
-    // inside a maintenance window (of the service or of the Proxmox node it runs on) nothing is checked,
-    // so the status from before the window stays and an outage that outlasts the window is reported as usual
+    // Nothing is checked inside a maintenance window, so an outage that outlasts it is reported as usual.
     const now = Date.now();
     const services = db.prepare("SELECT * FROM services WHERE check_type IS NOT NULL AND check_type != 'none' AND NOT COALESCE(paused, 0)").all()
       .filter((s) => !inMaintenance(s, now) && !serviceNodeWindow(s, now));
@@ -303,19 +291,16 @@ async function checkAllServices() {
   }
 }
 
-// ---------- Proxmox watch ----------
-
 const intentional = new Map();
 export function markIntentional(vmid) {
   const now = Date.now();
-  // only the last ten minutes count (recentAction below); older marks are dropped so the map can't keep growing
   for (const [id, at] of intentional) if (now - at >= 10 * 60 * 1000) intentional.delete(id);
   intentional.set(Number(vmid), now);
 }
 
-let lastGuests = null; // vmid -> { status, node }
-let proxmoxDown = false; // the "not reachable" alert went out
-let apiNode = null; // the node behind the configured address
+let lastGuests = null;
+let proxmoxDown = false;
+let apiNode = null;
 const nodeDown = new Set();
 const diskAlerted = new Set();
 
@@ -331,8 +316,7 @@ function checkUsage(key, label, used, total, threshold) {
   }
 }
 
-// Inside a node's maintenance window nothing about the node or its guests is reported, and the
-// guest states from before the window are kept: a VM that is still down afterwards is reported then.
+// The guest states from before a maintenance window are kept: a VM that is still down afterwards is reported then.
 async function watchProxmox() {
   if (!isConfigured()) return;
   const settings = alertSettings();
@@ -341,7 +325,6 @@ async function watchProxmox() {
   try {
     ov = await overview();
   } catch (e) {
-    // the host the portal talks to is being maintained: expected, unless it outlasts the window
     if (!proxmoxDown && !(apiNode && nodeInMaintenance(apiNode, now))) {
       if (settings.proxmoxDown) alert('error', 'Proxmox', e.message);
       proxmoxDown = true;
@@ -363,13 +346,11 @@ async function watchProxmox() {
       if (settings.proxmoxDown) alert('ok', 'Proxmox', `Node ${n.node} ist wieder erreichbar`);
     }
   }
-  // maintained or offline node: its guests are not judged (an offline node is reported once above)
   const quiet = (name) => { const n = nodes.get(name); return !n || !!n.in_maintenance || !n.online || !n.status; };
 
   const next = new Map();
   for (const g of ov.guests) {
     const prev = lastGuests?.get(g.vmid);
-    // shut down from the portal during the window: that is the new expected state
     const recentAction = now - (intentional.get(g.vmid) || 0) < 10 * 60 * 1000;
     if (prev && !recentAction && (quiet(g.node) || quiet(prev.node))) {
       next.set(g.vmid, prev);
@@ -392,8 +373,6 @@ async function watchProxmox() {
   }
 }
 
-// ---------- Public IP ----------
-
 export async function publicIp() {
   const r = await fetch('https://1.1.1.1/cdn-cgi/trace', { signal: AbortSignal.timeout(6000) });
   const text = await r.text();
@@ -401,7 +380,6 @@ export async function publicIp() {
   return { ip: field('ip'), colo: field('colo') };
 }
 
-// remember the public address and report a change (the very first detection stays quiet)
 export function recordPublicIp(ip) {
   const known = getSetting('public_ip', { ip: null, since: null, previous: null });
   if (ip) rememberIp(ip, known);
@@ -414,7 +392,6 @@ export function recordPublicIp(ip) {
   return next;
 }
 
-// every address the line had, with first and last time seen; the very first entry starts when the setting did
 function rememberIp(ip, known) {
   const now = Date.now();
   const last = db.prepare('SELECT * FROM wan_ips ORDER BY first_seen DESC, id DESC LIMIT 1').get();
@@ -431,12 +408,10 @@ async function watchPublicIp() {
   try {
     ip = (await publicIp()).ip;
   } catch {
-    return; // offline: keep the last known address
+    return;
   }
   recordPublicIp(ip);
 }
-
-// ---------- Warranty & housekeeping ----------
 
 function checkWarranty() {
   const days = Number(alertSettings().warrantyDays) || 30;
@@ -462,7 +437,6 @@ function housekeeping() {
   db.prepare('DELETE FROM alerts WHERE ts < ?').run(now - 90 * 86400000);
   if (db.prepare('DELETE FROM sessions WHERE expires < ?').run(now).changes) sessionsEnded();
   db.prepare('DELETE FROM login_attempts WHERE ts < ?').run(now - 90 * 86400000);
-  // keeps SQLite's table statistics current so it picks the right index (all tables once after start, then as needed)
   optimize(!optimized);
   optimized = true;
 }

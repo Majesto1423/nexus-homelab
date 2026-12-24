@@ -1,4 +1,3 @@
-// What a person learns when something goes wrong: a sentence, never paths, SQL or the texts of libraries.
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import { after, before, test } from 'node:test';

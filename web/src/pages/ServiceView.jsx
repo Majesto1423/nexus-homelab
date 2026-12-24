@@ -12,7 +12,6 @@ export default function ServiceView() {
 
   if (!service) return <PageSkeleton error={list ? { status: 404, message: 'Dienst nicht gefunden' } : error} onRetry={reload}><Link className="btn sm" to="/services">Zurück zu den Diensten</Link></PageSkeleton>;
 
-  // browsers block http pages inside an https page; the Android app allows it
   const mixed = window.location.protocol === 'https:' && service.url?.startsWith('http:') && !window.HomelabApp;
 
   return (

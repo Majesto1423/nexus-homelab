@@ -4,8 +4,6 @@ import { testMessage } from '../mailer.js';
 import { deleteGroup, groupList, saveGroup, testGroup } from '../notify.js';
 import { ah } from '../util.js';
 
-// Notification groups (Einstellungen → Meldungen). Admins decide who is in them; which devices they are about can also be
-// changed by those who may edit the network (routes/network.js), so they see the groups, but not the people.
 export const notifyRouter = express.Router();
 
 const all = () => groupList({ people: isAdmin() });

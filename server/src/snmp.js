@@ -2,9 +2,6 @@ import snmp from 'net-snmp';
 import { db } from './db.js';
 import { PRT, printerInfo } from './printer.js';
 
-// Everything that speaks SNMP: sessions for v1, v2c and v3, and reading system data, ports, CPU, memory,
-// sensors and the neighbour table (ARP) of a device.
-
 const SYS = {
   descr: '1.3.6.1.2.1.1.1.0',
   objectId: '1.3.6.1.2.1.1.2.0',
@@ -48,9 +45,6 @@ export const AUTH_PROTOCOLS = ['sha', 'sha224', 'sha256', 'sha384', 'sha512', 'm
 // no DES: the OpenSSL of current Node versions refuses it
 export const PRIV_PROTOCOLS = ['aes', 'aes256b', 'aes256r'];
 
-// ---------- Sessions ----------
-
-// access data of a device: its profile, or the community stored with the device
 export function accessOf(d) {
   const p = d.snmp_profile ? db.prepare('SELECT * FROM snmp_profiles WHERE id = ?').get(d.snmp_profile) : null;
   return p || { version: d.snmp_version === '1' ? '1' : '2c', community: d.snmp_community || 'public', port: 161 };
@@ -72,13 +66,12 @@ export function openSession(host, access, { timeout = 2000, retries = 1 } = {}) 
   const s = access.version === '3'
     ? snmp.createV3Session(host, v3User(access), { ...options, version: snmp.Version3 })
     : snmp.createSession(host, access.community || 'public', { ...options, version: access.version === '1' ? snmp.Version1 : snmp.Version2c });
-  // net-snmp emits "error" for a reply it can't parse; without a listener that would end the whole process
-  // (one odd device during a network scan was enough). The request then simply times out.
+  // Without a listener an "error" for a reply net-snmp can't parse would end the whole process; the request simply
+  // times out.
   s.on('error', () => {});
   return s;
 }
 
-// what went wrong, in words that say what to check
 export function snmpError(e, access = {}) {
   const t = String(e?.message || e || '');
   if (/unknown user/i.test(t)) return 'Der Benutzername ist am Gerät nicht bekannt';
@@ -95,8 +88,6 @@ export function snmpError(e, access = {}) {
   }
   return t || 'Unbekannter Fehler';
 }
-
-// ---------- Values ----------
 
 const str = (v) => (Buffer.isBuffer(v) ? v.toString('utf8').replace(/\0+$/, '').trim() : v === undefined || v === null ? null : String(v));
 // Counter64 arrives as a big-endian Buffer
@@ -121,7 +112,7 @@ function get(s, oids) {
   });
 }
 
-// named values that a device may not know; SNMPv1 fails the whole request for one unknown value, so ask one by one then
+// SNMPv1 fails the whole request for one unknown value, so ask one by one then
 async function getSome(s, names) {
   const oids = Object.values(names);
   let r = await get(s, oids).catch((e) => (e instanceof snmp.RequestFailedError ? null : {}));
@@ -132,7 +123,6 @@ async function getSome(s, names) {
   return Object.fromEntries(Object.entries(names).map(([k, o]) => [k, num(r[o])]));
 }
 
-// true when oid a comes after oid b
 function after(a, b) {
   const x = a.split('.');
   const y = b.split('.');
@@ -140,8 +130,7 @@ function after(a, b) {
   return x.length > y.length;
 }
 
-// Reads everything below an oid. Some devices answer "what comes next" with the same or an earlier entry, which
-// the library would follow for ever, so the walk ends as soon as it makes no progress.
+// Some devices answer "what comes next" with the same or an earlier entry, so the walk ends when it makes no progress.
 const MAX_VALUES = 20000;
 function walk(s, oid, onValue) {
   return new Promise((resolve) => {
@@ -158,7 +147,7 @@ function walk(s, oid, onValue) {
   });
 }
 
-// rows as { index: { column: value } }; empty when the device stopped answering halfway
+// { index: { column: value } }, empty when the device stopped answering halfway
 async function table(s, oid) {
   const rows = {};
   const err = await walk(s, `${oid}.1`, (rest, value) => {
@@ -168,7 +157,6 @@ async function table(s, oid) {
   return err ? {} : rows;
 }
 
-// one column as Map of index -> value
 async function column(s, oid) {
   const out = new Map();
   await walk(s, oid, (index, value) => out.set(index, value));
@@ -189,12 +177,11 @@ export async function systemInfo(s) {
 
 const STATUS = { 1: 'up', 2: 'down', 3: 'testing', 5: 'dormant', 6: 'notPresent', 7: 'lowerLayerDown' };
 
-// interface list with traffic rates computed against the previous poll
 async function interfaces(s, previous, now) {
   const [base, ext] = await Promise.all([table(s, IF_TABLE), table(s, IFX_TABLE)]);
   const prev = new Map((previous?.ports || []).map((p) => [p.index, p]));
   const dt = previous?.ts ? (now - previous.ts) / 1000 : 0;
-  // a counter that went backwards was reset or ran over: no rate for this one poll
+  // a counter that went backwards was reset or ran over
   const rate = (cur, old) => (dt > 0 && cur !== null && old !== null && old !== undefined && cur >= old ? Math.round(((cur - old) * 8) / dt) : null);
 
   return Object.entries(base).map(([idx, row]) => {
@@ -225,7 +212,7 @@ async function interfaces(s, previous, now) {
   }).sort((a, b) => a.index - b.index);
 }
 
-// busy share between two readings of the tick counters (32 bit, they run over after some months)
+// 32 bit counters, they run over after some months
 function cpuFromTicks(now, before) {
   if (!before) return null;
   const d = (k) => ((now[k] ?? 0) - (before[k] ?? 0) + 2 ** 32) % 2 ** 32;
@@ -270,7 +257,7 @@ async function resources(s, previous) {
   return out;
 }
 
-// temperatures in °C and fans in rpm; unused sensors report 0 and are left out
+// unused sensors report 0
 async function sensors(s) {
   const [tNames, tValues, fNames, fValues, entity] = await Promise.all([
     column(s, `${LM_TEMP}.2`), column(s, `${LM_TEMP}.3`), column(s, `${LM_FAN}.2`), column(s, `${LM_FAN}.3`), table(s, ENTITY_SENSOR.replace(/\.1$/, '')),
@@ -293,7 +280,6 @@ async function sensors(s) {
   };
 }
 
-// supplies, paper, page counter and faults; one cheap question tells whether the device is a printer at all
 async function readPrinter(s) {
   const [pages, supplies] = await Promise.all([column(s, PRT.pages), table(s, PRT.supplies)]);
   if (!pages.size && !Object.keys(supplies).length) return null;
@@ -303,7 +289,6 @@ async function readPrinter(s) {
   return printerInfo({ supplies, colorant, input, pages, serial, status, errors });
 }
 
-// `previous` is { info, ports } of the last poll, for rates and to notice a restart
 export async function pollSnmp(host, access, previous = {}) {
   const s = openSession(host, access);
   const t0 = Date.now();
@@ -321,7 +306,6 @@ export async function pollSnmp(host, access, previous = {}) {
     const { ticksRestarted: byTicks, ...values } = res;
     const info = { ...system, ...values, ...sens, sysUptime: system.uptime, hrUptime: hr.uptime };
     if (hr.uptime !== null) info.uptime = hr.uptime;
-    // a printer that skipped an answer keeps its last values
     info.printer = printer || previous.info?.printer || undefined;
     // Prefer proof of a real boot: the SNMP service alone restarts often, e.g. when UniFi applies settings.
     // Uptimes run over after 497 days, so a drop from near the top is none.
@@ -336,7 +320,6 @@ export async function pollSnmp(host, access, previous = {}) {
   }
 }
 
-// name and description only, for the network scan; null when the device does not answer
 export async function probeSnmp(ip, access) {
   const s = openSession(ip, access, { timeout: 1200, retries: 0 });
   try {
@@ -349,9 +332,6 @@ export async function probeSnmp(ip, access) {
   }
 }
 
-// ---------- Neighbours (ARP) ----------
-
-// IPv4 neighbours the device has talked to: [{ ip, mac }]
 export async function readNeighbors(host, access) {
   const s = openSession(host, access);
   try {

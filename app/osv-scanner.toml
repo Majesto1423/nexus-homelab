@@ -1,4 +1,4 @@
-# For the vulnerability check of OpenSSF Scorecard (.github/workflows/scorecard.yml), which reads package-lock.json here.
+# read by OpenSSF Scorecard (.github/workflows/scorecard.yml)
 
 [[IgnoredVulns]]
 id = "GHSA-rwwr-mcmf-whxp"

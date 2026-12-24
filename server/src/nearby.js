@@ -1,19 +1,13 @@
 import { HttpError, ownKey } from './util.js';
 
-// "In der Nähe" on the trip map: suggestions for places around the visible map area.
-// - OpenStreetMap places come from Nominatim special-phrase searches ("[tourism=museum]") bounded to the map view.
-//   Nominatim ranks them by importance (derived from Wikipedia links), so the best known places come first.
-//   Overpass would be the classic tool, but the public instances took 30–40 s per query when this was built.
-// - "Bekannt" are Wikipedia articles with coordinates near the view centre (geosearch, at most 10 km radius).
-// - Wikidata sitelink counts (number of Wikipedia languages) mark well-known places in every category.
-// Everything is cached for a day; Nominatim calls go through the shared one-request-per-second queue.
+// Nominatim searches by special phrase ("[tourism=museum]") and ranks by importance. Not Overpass: its public instances
+// took 30–40 s per query.
 
 const UA = 'Nexus-Homelab-Portal/1.0 (self-hosted travel planner)';
 const DAY = 24 * 3600 * 1000;
 const PER_PHRASE = 40;
-export const FAMOUS = 25; // Wikipedia languages from which a place counts as well known
+export const FAMOUS = 25;
 
-// category → Nominatim phrases [key, value] (key=value pairs are also the allowed result types)
 export const CATEGORIES = {
   sight: [['tourism', 'attraction'], ['tourism', 'museum'], ['tourism', 'viewpoint'], ['historic', 'castle']],
   activity: [['tourism', 'zoo'], ['tourism', 'theme_park'], ['tourism', 'aquarium'], ['amenity', 'theatre'], ['leisure', 'water_park']],
@@ -29,8 +23,6 @@ const TYPE_LABELS = {
   'amenity=restaurant': 'Restaurant', 'amenity=cafe': 'Café', 'amenity=pub': 'Pub', 'amenity=bar': 'Bar',
   'amenity=marketplace': 'Markt', 'shop=mall': 'Einkaufszentrum', 'shop=department_store': 'Kaufhaus', 'shop=souvenir': 'Souvenirs',
 };
-
-// ---------- small fetch helpers ----------
 
 async function getJson(url, what) {
   let r;
@@ -53,9 +45,7 @@ function cached(map, key, max, fn) {
   return value;
 }
 
-// ---------- Wikidata: how well known a place is, and its German/English article ----------
-
-const wdCache = new Map(); // qid → { links, de, en }
+const wdCache = new Map();
 
 async function wikidata(qids) {
   const want = [...new Set(qids.filter((q) => /^Q\d{1,12}$/.test(q)))];
@@ -73,8 +63,6 @@ async function wikidata(qids) {
   return new Map(want.map((q) => [q, wdCache.get(q)]));
 }
 
-// ---------- bounding box ----------
-
 export function parseBox(q) {
   const n = ['s', 'w', 'n', 'e'].map((k) => Number(q[k]));
   if (n.some((x) => !Number.isFinite(x))) throw new HttpError(400, 'Kartenausschnitt fehlt');
@@ -88,8 +76,6 @@ export function parseBox(q) {
 }
 
 const wrapLng = (x) => ((((x + 180) % 360) + 360) % 360) - 180;
-
-// ---------- OpenStreetMap places via Nominatim ----------
 
 const osmCache = new Map();
 
@@ -150,12 +136,10 @@ async function osmCategory(cat, box, nominatim) {
   return [...found.values()];
 }
 
-// ---------- Wikipedia articles near the view ----------
-
 const wikiCache = new Map();
 
-// articles with coordinates include towns, companies, stations and streets: the first group never counts,
-// the second only when the place is well known anyway (Temple Bar is a district, Grafton Street a street)
+// The first group never counts, the second only when the place is well known anyway (Temple Bar is a district, Grafton
+// Street a street).
 const NEVER = /\b(hauptstadt|gemeinde|kommune|stadt in|stadt im|dorf|village|town in|city in|wahlkreis|unternehmen|firma|company|konzern|bank|ministerium|behörde|botschaft|embassy|verein|club|organisation|organization|partei|bistum|diözese|erzbistum|pfarrei|dekanat|schule|school|gymnasium|hochschule|krankenhaus|klinik|hospital|gefängnis|kaserne|kraftwerk|zeitung|radiosender|fernsehsender|wohngebäude|bürogebäude|bürohaus|geschäftshaus|autobahn|motorway|bahnstrecke|buslinie)\b/i;
 const UNLESS_FAMOUS = /\b(bahnhof|haltestelle|u-bahnhof|s-bahnhof|station|straße|strasse|street|road|avenue|allee|platz in|stadtteil|ortsteil|stadtbezirk|bezirk|vorort|suburb|neighbourhood|hotel|flughafen|airport|brücke|bridge|stadion|stadium|brauerei)\b/i;
 
@@ -200,7 +184,7 @@ async function wikiCategory(box, destination) {
       id: `wp:${p.qid || `${p.lang}:${p.title}`}`,
       cat: 'wiki',
       kind: guessCat(`${p.desc} ${p.title}`),
-      name: p.title.replace(/\s+\([^)]*\)$/, ''), // "Christ Church Cathedral (Dublin)" → without the disambiguation
+      name: p.title.replace(/\s+\([^)]*\)$/, ''),
       type: p.desc,
       lat: p.lat,
       lng: p.lng,
@@ -211,8 +195,6 @@ async function wikiCategory(box, destination) {
     .sort((a, b) => b.langs - a.langs)
     .slice(0, 40);
 }
-
-// ---------- public API ----------
 
 export async function nearby(cat, box, { nominatim, destination }) {
   const key = `${cat}|${box.s},${box.w},${box.n},${box.e}|${cat === 'wiki' ? destination || '' : ''}`;
@@ -226,7 +208,6 @@ export async function nearby(cat, box, { nominatim, destination }) {
   });
 }
 
-// short German (else English, else whatever OSM names) Wikipedia summary for the suggestion card
 export async function wikiInfo({ qid, wiki }) {
   const key = `${qid || ''}|${wiki || ''}`;
   return cached(wikiCache, key, 1000, async () => {

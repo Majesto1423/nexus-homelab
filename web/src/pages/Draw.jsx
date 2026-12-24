@@ -4,9 +4,6 @@ import { Brush, Camera, Copy, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } fr
 import { api } from '../api.js';
 import { Modal, PageSkeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 
-// Zeichnen: own drawings with layers, pictures to place, stretch and turn. The editor is its own chunk.
-// CSS prefix `dr-`.
-
 const Editor = lazy(() => import('../draw/Editor.jsx'));
 
 const PRESETS = [
@@ -25,8 +22,8 @@ function NewDrawing({ onClose }) {
   const [h, setH] = useState(2048);
   const [bg, setBg] = useState('white');
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState('blank'); // blank | photo
-  const [photo, setPhoto] = useState(null); // { url, w, h }
+  const [mode, setMode] = useState('blank');
+  const [photo, setPhoto] = useState(null);
   const own = preset === PRESETS.length;
   const MAX_PHOTO = 3000;
 
@@ -47,7 +44,6 @@ function NewDrawing({ onClose }) {
     }
   };
 
-  // canvas in the photo's proportions (at most 3000 px), photo as locked bottom layer, an empty layer on top
   const createFromPhoto = async () => {
     const k = Math.min(1, MAX_PHOTO / Math.max(photo.w, photo.h));
     const width = Math.max(16, Math.round(photo.w * k));
@@ -66,7 +62,7 @@ function NewDrawing({ onClose }) {
     try {
       await api.put(`/api/drawings/${d.id}`, fd);
     } catch (e) {
-      await api.del(`/api/drawings/${d.id}`).catch(() => {}); // without its photo it would only be an empty sheet in the gallery
+      await api.del(`/api/drawings/${d.id}`).catch(() => {});
       throw e;
     }
     navigate(`/draw/${d.id}`);

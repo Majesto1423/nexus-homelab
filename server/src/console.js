@@ -4,8 +4,7 @@ import { can, whileAllowed } from './access.js';
 import { sessionUser } from './auth.js';
 import { consoleTicket, consoleUpstream } from './proxmox.js';
 
-// Browser console (noVNC) <-> portal <-> Proxmox. The browser can't talk to Proxmox itself:
-// the API token stays on the server and is added to the upstream connection here.
+// The API token stays on the server: it is added to the upstream connection here.
 
 const pending = new Map();
 const TTL = 30000;
@@ -22,15 +21,14 @@ export async function openConsole(type, vmid, user) {
 export function attachConsole(server) {
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
-    // Node drops its own error handler before 'upgrade'; anything thrown or emitted here would end the process,
-    // and this runs before any login check
+    // Node drops its own error handler before 'upgrade'; anything thrown here would end the process, even without a
+    // login.
     socket.on('error', () => {});
     try {
       const m = /^\/api\/proxmox\/console\/ws\/([a-f0-9]{32})$/.exec(String(req.url || '').split('?')[0]);
       if (!m) return socket.destroy();
       const user = sessionUser(req);
       const session = pending.get(m[1]);
-      // same-origin only, so another site can't open a console with the user's cookie
       let sameOrigin = false;
       try { sameOrigin = Boolean(req.headers.origin) && new URL(req.headers.origin).host === req.headers.host; } catch {}
       if (!user || !can('proxmox', 'edit', user) || !session || session.user !== user.id || session.expires < Date.now() || !sameOrigin) {

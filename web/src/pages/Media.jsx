@@ -55,15 +55,12 @@ function Poster({ path, title, kind, size }) {
   return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />;
 }
 
-/* ---------- streaming services ---------- */
-
 function ServiceLogo({ p, size = 22 }) {
   return p.logo
     ? <img className="mv-logo" src={img(p.logo, 'w92')} width={size} height={size} alt={p.name} title={p.name} loading="lazy" />
     : <span className="mv-logo txt" style={{ width: size, height: size }} title={p.name}>{p.name.slice(0, 1)}</span>;
 }
 
-// Jellyfin's mark: a small gradient triangle in its colors, drawn here instead of loading the logo
 function JellyfinMark({ size = 22 }) {
   const g = `mv-jf-${useId().replace(/:/g, '')}`;
   return (
@@ -80,7 +77,6 @@ function JellyfinMark({ size = 22 }) {
   );
 }
 
-// small logos of the own services on a poster; Jellyfin first, it is the own library
 function OnMine({ list, jellyfin }) {
   if (!list?.length && !jellyfin) return null;
   const names = [jellyfin && 'Jellyfin', ...(list || []).map((p) => p.name)].filter(Boolean);
@@ -149,8 +145,6 @@ function WhereToWatch({ kind, tmdbId, jellyfin }) {
   );
 }
 
-/* ---------- cards ---------- */
-
 function sub(m) {
   const kind = m.kind === 'tv' ? 'Serie' : 'Film';
   if (m.kind === 'tv' && m.progress) {
@@ -196,8 +190,6 @@ function MediaResult({ r, onOpen, onAdd, busy }) {
   );
 }
 
-/* ---------- suggestions ---------- */
-
 function MediaSuggestions({ onOpen, onAdded, version, services }) {
   const [kind, setKind] = usePref(pref, 'sugKind', 'movie');
   const [onlyMine, setOnlyMine] = usePref(pref, 'sugMine', '0');
@@ -240,8 +232,6 @@ function MediaSuggestions({ onOpen, onAdded, version, services }) {
       )} />
   );
 }
-
-/* ---------- detail ---------- */
 
 function Season({ item, s, watched, onMark, busy }) {
   const [open, setOpen] = useState(false);
@@ -415,8 +405,6 @@ function Detail({ id, preview, onClose, onChanged }) {
   );
 }
 
-/* ---------- statistics ---------- */
-
 function StatTip({ active, payload }) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
@@ -482,8 +470,6 @@ function MediaStats({ onClose }) {
   );
 }
 
-/* ---------- page ---------- */
-
 export default function Media() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -501,7 +487,6 @@ export default function Media() {
   const setOnlyMine = (v) => setOnlyMinePref(v ? '1' : '0');
 
 
-  // TMDB search, debounced
   const term = q.trim();
   const { results, setResults, searching, searchErr } = useSearch(term.length >= 2 ? `/api/media/search?q=${encodeURIComponent(term)}${kind !== 'all' ? `&kind=${kind}` : ''}` : null);
 
@@ -544,7 +529,6 @@ export default function Media() {
     toast(`„${r.title}“ gemerkt`);
   });
 
-  // ratings may have changed in the detail view; new suggestions once it closes
   const closeDetail = () => { setPreview(null); setSugVersion((v) => v + 1); if (id) navigate('/media'); };
   const configured = data?.configured;
 

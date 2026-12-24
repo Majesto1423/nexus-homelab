@@ -6,8 +6,6 @@ import { Skeleton, opens, toast, usePolled } from './ui.jsx';
 import { CardHead, FitList } from './DashWidgets.jsx';
 import { addDays, fmtDay, relDay, todayIso } from '../planner.js';
 
-// Dashboard card: overdue tasks, today (and tomorrow on wider cards), bins to put out.
-
 function Row({ it, onToggle, onCheck }) {
   const navigate = useNavigate();
   const open = () => navigate(it.kind === 'task' ? `/planner/tasks?task=${it.id}` : it.kind === 'event' ? `/planner?event=${it.id}&edate=${it.date}` : it.url || '/planner');
@@ -53,7 +51,7 @@ export default function PlannerWidget({ size }) {
   const todayItems = day(today);
   const tomorrowItems = day(tomorrow);
   const binsTomorrow = tomorrowItems.filter((i) => i.source === 'waste');
-  const limit = size === 'l' ? Infinity : wide ? 7 : 6; // 'l' = enlarged over the dashboard
+  const limit = size === 'l' ? Infinity : wide ? 7 : 6;
 
   const column = (iso, list, label) => {
     const to = `/planner${iso === today ? '' : `?date=${iso}`}`;

@@ -1,5 +1,4 @@
-// Printers: the standard Printer-MIB (RFC 3805) and the printer part of HOST-RESOURCES-MIB, which nearly every
-// network printer answers. Reading is done by snmp.js, this file only makes sense of the values.
+// Printer-MIB (RFC 3805) and the printer part of HOST-RESOURCES-MIB
 
 export const PRT = {
   supplies: '1.3.6.1.2.1.43.11.1',
@@ -50,12 +49,10 @@ function text(v) {
   if (v === undefined || v === null) return '';
   if (!Buffer.isBuffer(v)) return String(v).trim();
   const utf = v.toString('utf8');
-  // eslint-disable-next-line no-control-regex
   return (utf.includes('\ufffd') ? v.toString('latin1') : utf).replace(/[\x00-\x1f]+/g, ' ').trim();
 }
 
-// Levels below zero are codes: -3 = something is left, -2 = unknown, -1 = no limit. Without a usable capacity
-// the level is only a share when the printer says that it counts in percent.
+// Levels below zero are codes: -3 = something is left, -2 = unknown, -1 = no limit.
 function share(level, max, unit) {
   if (level === null || level < 0) return null;
   const p = max > 0 ? (level / max) * 100 : unit === PERCENT ? level : null;
@@ -77,19 +74,16 @@ function readSupplies(rows, colorants) {
       descr: descr || null,
       color: color?.[0] || null,
       ink: INK.has(type),
-      // a waste container reports the space that is left
       waste: num(r[4]) === 4 || WASTE.has(type),
       percent: share(level, num(r[8]), num(r[7])),
       some: level === -3,
     };
   });
-  // two black cartridges, a photo black: the generic name is not enough then
   const count = new Map();
   for (const s of list) count.set(s.name, (count.get(s.name) || 0) + 1);
   return list.map((s) => (count.get(s.name) > 1 ? { ...s, name: s.descr && s.descr !== s.name ? `${s.name} (${s.descr})` : `${s.name} ${s.id.split('.').pop()}` } : s));
 }
 
-// "iso_a4_210x297mm" and "na_letter_8.5x11in" are the standard's own names for A4 and Letter
 function mediaName(v) {
   const m = /^(?:iso|na|jis|jpn|om|prc|roc|oe)[_-]([a-z0-9-]+)/i.exec(v);
   const name = m ? m[1].replace(/-(white|transparent|colored)$/i, '') : v;
@@ -121,7 +115,6 @@ function readFaults(values) {
   return [...on];
 }
 
-// raw tables and columns from snmp.js; null when the device is no printer
 export function printerInfo({ supplies, colorant, input, pages, serial, status, errors }) {
   const counts = [...pages.values()].map(num).filter((v) => v !== null && v >= 0);
   const info = {

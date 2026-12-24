@@ -19,15 +19,11 @@ export const LINK_KINDS = [['cable', 'Kabel'], ['fiber', 'Glasfaser'], ['wifi', 
 const KIND_TEXT = Object.fromEntries(LINK_KINDS);
 const SOURCE_TEXT = { manual: 'selbst gezogen', rack: 'aus dem Serverschrank', proxmox: 'aus Proxmox', unifi: 'aus UniFi', auto: 'automatisch' };
 const STATE_TEXT = { up: 'online', down: 'offline', warn: 'gestört', off: 'ausgeschaltet', unknown: 'wird geprüft', none: 'nicht überwacht' };
-// marks for VLANs and subnets; mid tones that read on light and dark ground
 const COLORS = ['#3a78c2', '#2e9468', '#c27a2c', '#9257b0', '#c4483f', '#5f7f99', '#a88f12', '#1f9aa0', '#b0507e', '#6d8f3a'];
 const STORE = 'hl-netplan';
-// the plan last looked at: an id, 'all', or 'main' (the server answers with the main plan)
 const PLAN_STORE = 'hl-netplan-plan';
 const readPlan = () => localStorage.getItem(PLAN_STORE) || 'main';
-// how a node came into its plan
 const PLAN_BY = { fixed: 'am Gerät festgelegt', unifi: 'laut UniFi', subnet: 'über das Subnetz', link: 'über seine Verbindungen', main: 'Hauptnetz' };
-// the kind a new connection starts with
 const kindFor = (a, b) => (a?.type === 'guest' || b?.type === 'guest' ? 'virtual' : a && b && a.plan !== b.plan ? 'vpn' : 'cable');
 const ICONS = { ...KIND_ICONS, Internet: Globe, Patchfeld: Cable, USV: BatteryCharging };
 const iconOf = (n) => ICONS[n.kind] || CircleHelp;
@@ -63,10 +59,8 @@ function rackPort(racks, ref) {
   return /^\d+$/.test(label) ? `Port ${label}` : label;
 }
 
-// the port of a link at one of its ends, as text
 export const portAt = (l, key, racks) => (l.a === key ? l.a_port || rackPort(racks, l.a_rack) : l.b_port || rackPort(racks, l.b_rack));
 
-// traffic from `from` towards the other end, from whichever end measures it (bit/s)
 function flow(l, from) {
   const mine = l.a === from ? l.a_live : l.b_live;
   const theirs = l.a === from ? l.b_live : l.a_live;
@@ -165,7 +159,6 @@ function LinkForm({ form, nodes, racks, onClose, onSaved }) {
   );
 }
 
-// a plan made by hand, or the name of a controller's plan; `plan` null = a new one
 function PlanForm({ plan, count, onClose, onSaved }) {
   const [v, setV] = useState({ name: plan?.name || '', main: !!plan?.main });
   const [busy, setBusy] = useState(false);
@@ -241,7 +234,7 @@ function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChang
       onChanged();
     } catch (e) { toast(e.message, true); }
   };
-  // a function and no component: as one it would be a new one with every refresh, and its buttons would lose the focus
+  // a function and no component: as one it would be new with every refresh, and its buttons would lose the focus
   const linkActions = (l) => (editable ? (
     <span className="np-actions">
       <button className="btn sm icon ghost" title="Bearbeiten" aria-label="Verbindung bearbeiten"
@@ -303,7 +296,6 @@ function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChang
     ['Ursache', n.wan?.reason],
     ['Proxmox', n.pve ? `Node ${n.pve.node}${n.pve.online ? '' : ' (offline)'}` : n.guest ? `${n.guest.type === 'qemu' ? 'VM' : 'Container'} ${n.guest.vmid} auf ${n.guest.node}` : null],
     ['UniFi', n.unifi && [n.unifi.model, n.unifi.essid, n.unifi.signal != null && `${n.unifi.signal} dBm`].filter(Boolean).join(' · ')],
-    // in the view of all plans, and for the far end of a line into another plan
     ['Netzplan', (data.plan === 'all' || n.foreign) && data.plans.length > 1 && (
       <>
         <button className="np-ref" onClick={() => onPlan?.(n.plan)}>{data.plans.find((p) => p.id === n.plan)?.name}</button>
@@ -381,8 +373,8 @@ function Panel({ sel, data, byKey, links, onClose, onSelect, onLinkForm, onChang
   );
 }
 
-// `mini`: the whole plan, fitted to its box, without tools (dashboard). `explore` (with mini, the enlarged
-// dashboard module): still read-only, but it can be moved and zoomed and a click shows the device.
+// `mini`: the whole plan, fitted to its box, without tools. `explore` (with mini): still read-only, but it can be moved
+// and zoomed.
 export default function NetPlan({ mini = false, explore = false, subnets = [], version = 0, onAddDevice, onPlans }) {
   const [data, setData] = useState(null);
   const [want, setWant] = useState(readPlan);
@@ -410,7 +402,6 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
   const load = () => {
     const asked = want;
     return api.get(`/api/net-plan?plan=${encodeURIComponent(asked)}`).then((d) => {
-      // switched to another plan meanwhile
       if (wantRef.current !== asked) return;
       setData(d);
       setError(null);
@@ -425,24 +416,22 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     setWant(v);
   };
   const plansJson = JSON.stringify(data?.plans || null);
-  useEffect(() => { if (data?.plans) onPlans?.(data.plans); }, [plansJson]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (data?.plans) onPlans?.(data.plans); }, [plansJson]);
   useEffect(() => { if (!mini) localStorage.setItem(STORE, JSON.stringify(opts)); }, [opts, mini]);
   useEffect(() => { document.fonts?.ready.then(() => setFontsReady((x) => x + 1)); }, []);
 
   const fonts = useMemo(() => {
     const family = getComputedStyle(document.documentElement).getPropertyValue('--font').trim() || 'sans-serif';
     return { name: `600 13px ${family}`, sub: `400 11.5px ${family}` };
-  }, [fontsReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fontsReady]);
 
-  // ---- what is shown and where
-  // clients the controller knows but nobody documented: many phones and plugs, so only on request
   const nodes = useMemo(() => (data ? data.nodes.filter((n) => (opts.vms || n.layer !== 'vm') && (opts.clients || n.layer !== 'client')) : []), [data, opts.vms, opts.clients]);
   const hasClients = !!data?.nodes.some((n) => n.layer === 'client');
   const byKey = useMemo(() => new Map(nodes.map((n) => [n.key, n])), [nodes]);
   const links = useMemo(() => (data ? data.links.filter((l) => byKey.has(l.a) && byKey.has(l.b)) : []), [data, byKey]);
   const linkById = useMemo(() => new Map(links.map((l) => [l.id, l])), [links]);
   const shape = useMemo(() => `${nodes.map((n) => n.key).join(',')}|${links.map((l) => l.id).join(',')}`, [nodes, links]);
-  const auto = useMemo(() => layoutPlan(nodes, links), [shape]); // eslint-disable-line react-hooks/exhaustive-deps
+  const auto = useMemo(() => layoutPlan(nodes, links), [shape]);
   const saved = data?.pos || {};
   const posOf = (k) => {
     if (moving?.key === k) return moving;
@@ -458,7 +447,6 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     const s = subnetOf(n.ip);
     return v == null && !s ? null : [v != null && v !== '' ? `VLAN ${v}` : null, s?.name].filter(Boolean).join(' · ');
   };
-  // marking by plan only makes sense where several plans are shown
   const all = data?.plan === 'all';
   const planName = (id) => data?.plans?.find((p) => p.id === id)?.name || '';
   const color = opts.color === 'plan' && !all ? 'status' : opts.color;
@@ -475,13 +463,12 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     }
     return [...keys.values()].sort((a, b) => String(a.key).localeCompare(String(b.key), 'de', { numeric: true }))
       .map((g, i) => ({ ...g, color: COLORS[i % COLORS.length] }));
-  }, [nodes, subnets, color, plansJson]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [nodes, subnets, color, plansJson]);
   const markOf = (n) => {
     if (color === 'status') return null;
     return groups.find((g) => g.key === groupOf(n))?.color || null;
   };
 
-  // the port a device hangs on, shown under its address
   const uplinkPort = (k) => {
     const p = auto.parent.get(k);
     const l = p && linkById.get(p.link.id);
@@ -491,7 +478,6 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
   const q = query.trim().toLowerCase();
   const matches = (n) => !q || [n.label, n.ip, n.mac, n.kind].some((x) => x && String(x).toLowerCase().includes(q));
 
-  // ---- view: pan and zoom
   const box = () => {
     let x1 = Infinity; let y1 = Infinity; let x2 = -Infinity; let y2 = -Infinity;
     for (const n of nodes) {
@@ -506,22 +492,19 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
   const fit = (readable = false) => {
     const el = stageRef.current;
     if (!el || !nodes.length) return;
-    // the box's own size: while the enlarged dashboard module grows, it is still scaled
+    // not getBoundingClientRect: while the enlarged dashboard module grows, it is still scaled
     const r = { width: el.clientWidth, height: el.clientHeight };
     const b = box();
-    // the miniature always shows everything, however small
     let k = clamp(Math.min(r.width / b.w, r.height / b.h), mini ? 0.02 : 0.2, mini ? 1 : 1.1);
-    // explored on a small screen the whole plan would be dots: start readable there too
     if (readable && (!mini || (explore && k < 0.4)) && k < 0.75) {
       k = 0.75;
       const root = auto.roots[0] ? posOf(auto.roots[0]) : null;
       const cx = root ? root.x + W / 2 : b.x + b.w / 2;
-      setView({ k, x: clamp(r.width / 2 - cx * k, r.width - (b.x + b.w) * k, -b.x * k), y: (explore ? 52 : 12) - b.y * k }); // below the zoom buttons
+      setView({ k, x: clamp(r.width / 2 - cx * k, r.width - (b.x + b.w) * k, -b.x * k), y: (explore ? 52 : 12) - b.y * k });
       return;
     }
     setView({ k, x: (r.width - b.w * k) / 2 - b.x * k, y: (r.height - b.h * k) / 2 - b.y * k });
   };
-  // a plan of its own: shown anew from the top
   const fittedPlan = useRef(null);
   useLayoutEffect(() => {
     if (!data) return;
@@ -529,13 +512,13 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
       fittedPlan.current = data.plan;
       fit(true);
     }
-  }, [data, shape]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, shape]);
   // the miniature follows its box; explored, only a new size fits again (not every reload)
   const fitted = useRef('');
   useEffect(() => {
     if (!mini || !stageRef.current) return undefined;
     const el = stageRef.current;
-    if (explore) fitted.current = `${el.clientWidth}x${el.clientHeight}`; // the first fit (readable) is done
+    if (explore) fitted.current = `${el.clientWidth}x${el.clientHeight}`;
     const ro = new ResizeObserver(() => {
       const size = `${el.clientWidth}x${el.clientHeight}`;
       if (explore && size === fitted.current) return;
@@ -544,7 +527,7 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [mini, explore, explore ? data !== null : data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mini, explore, explore ? data !== null : data]);
 
   const zoomAt = (base, factor, cx, cy) => {
     const r = svgRef.current.getBoundingClientRect();
@@ -566,7 +549,7 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [interactive, data !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [interactive, data !== null]);
 
   const centerOn = (k) => {
     const r = stageRef.current.getBoundingClientRect();
@@ -575,7 +558,6 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     setView({ k: z, x: r.width / 2 - (p.x + W / 2) * z, y: r.height / 2 - (p.y + H / 2) * z });
   };
 
-  // a box the side panel would cover moves to the left
   const reveal = (k) => {
     const el = stageRef.current;
     const v0 = viewRef.current;
@@ -591,7 +573,6 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     }
   };
 
-  // ---- pointer: pan, move a box, draw a connection
   const toWorld = (e) => {
     const r = svgRef.current.getBoundingClientRect();
     const v = viewRef.current;
@@ -677,12 +658,11 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     }
   };
 
-  useLayer(() => setSel(null), '', !!sel); // its details lie above the plan
-  // the selection disappears with its node, e.g. after hiding the VMs
+  useLayer(() => setSel(null), '', !!sel);
   useEffect(() => {
     if (sel?.type === 'node' && !byKey.has(sel.key)) setSel(null);
     if (sel?.type === 'link' && !links.some((l) => l.id === sel.key)) setSel(null);
-  }, [byKey, links]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [byKey, links]);
 
   const rearrange = async () => {
     if (!window.confirm(`Alle Geräte${data.plans.length > 1 ? (all ? ' in der Ansicht „Alle“' : ` in „${planName(data.plan)}“`) : ''} wieder automatisch anordnen? Selbst verschobene Plätze gehen dabei verloren.`)) return;
@@ -740,7 +720,6 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
       <g key={l.id} data-link={l.id} className={`np-link k-${l.kind} ${child?.status === 'down' ? 'down' : ''} ${selLinks.has(l.id) ? 'hl' : ''} ${dim ? 'dim' : ''}`}>
         <path className="np-hit" d={pathOf(pts)} data-export="skip" />
         <path className="np-line" d={pathOf(pts)} />
-        {/* a slow trickle from the parent down to a device that answers; skipped in exports */}
         {child?.status === 'up' && byKey.get(parentKey)?.status !== 'down' && <path className="np-flow" d={pathOf(pts)} data-export="skip" />}
         {at && rate && v.k >= 0.6 && <text className="np-rate" x={at.x} y={at.y} textAnchor={at.anchor}>{rate}</text>}
         <title>{[`${byKey.get(l.a)?.label} ↔ ${byKey.get(l.b)?.label}`, KIND_TEXT[l.kind], rate].filter(Boolean).join(' · ')}</title>
@@ -776,7 +755,6 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     </svg>
   );
 
-  // several plans: which one the dashboard module shows
   const planPick = data.plans.length > 1 && (
     <select className="np-plan-pick" value={String(data.plan)} onChange={(e) => choosePlan(e.target.value)} aria-label="Netzplan">
       {data.plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

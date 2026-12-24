@@ -1,5 +1,3 @@
-// The dashboard layout (version 5): several boards, each a grid of boxes { id, x, y, w, h, own } in 24 columns.
-// The server keeps what the client sends within bounds and leaves the older layout (version 4) readable.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setupAdmin, startServer } from './helpers.js';
@@ -32,7 +30,6 @@ test('boards are saved with their boxes and kept within the grid', async () => {
   assert.equal(r.status, 200);
   assert.equal(r.data.version, 5);
   assert.deepEqual(r.data.boards, [
-    // a box keeps inside the 24 columns, at most 40 rows high, each module once per board
     { id: 'main', label: 'Übersicht', items: [{ id: 'kpi-cpu', x: 0, y: 0, w: 4, h: 4 }, { id: 'today', x: 15, y: 4, w: 9, h: 40 }] },
     { id: 'd-abc', label: 'Dashboard', items: [{ id: 'notes', x: 0, y: 0, w: 1, h: 1 }] },
   ]);

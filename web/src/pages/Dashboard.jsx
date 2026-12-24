@@ -36,18 +36,15 @@ function greeting(h) {
   return 'Guten Abend';
 }
 
-// Every module the dashboard can show, with its size on a fresh board (w of 24 columns × h rows of about 40 px)
-// and, for a few, the smallest size that still makes sense. The group only orders the picker.
+// Size on a fresh board: w of 24 columns × h rows of about 40 px; min = the smallest that still makes sense.
 const GROUPS = ['Kennzahlen', 'Alltag', 'Medien', 'Homelab', 'Allgemein'];
 const WIDGETS = [
-  // Kennzahlen
   { id: 'kpi-services', group: 'Kennzahlen', label: 'Dienste erreichbar', w: 4, h: 4, icon: Activity, text: 'Wie viele Dienste erreichbar sind, mit einem Feld je Dienst' },
   { id: 'kpi-guests', group: 'Kennzahlen', label: 'VMs & Container laufen', w: 4, h: 4, icon: Boxes, text: 'Laufende VMs und Container, ein Feld je Gast' },
   { id: 'kpi-cpu', group: 'Kennzahlen', label: 'CPU-Last', w: 4, h: 4, icon: Cpu, text: 'CPU-Last von Proxmox als Messuhr oder Zahl, mit Verlauf der letzten Stunde' },
   { id: 'kpi-ram', group: 'Kennzahlen', label: 'Arbeitsspeicher', w: 4, h: 4, icon: MemoryStick, text: 'Belegter Arbeitsspeicher als Messuhr oder Zahl, mit Verlauf der letzten Stunde' },
   { id: 'kpi-storage', group: 'Kennzahlen', label: 'Speicherbelegung', w: 4, h: 4, icon: HardDrive, text: 'Der vollste Proxmox-Speicher als Messuhr, darunter alle weiteren' },
   { id: 'kpi-network', group: 'Kennzahlen', label: 'Netzwerkgeräte', w: 4, h: 4, icon: Router, text: 'Erreichbare Netzwerkgeräte und mittlere Antwortzeit, ein Feld je Gerät' },
-  // Alltag
   { id: 'today', group: 'Alltag', label: 'Heute', w: 9, h: 10, min: [4, 4], icon: CalendarDays, text: 'Der Tag als Ablauf: Termine und Aufgaben zum Abhaken, Müll, morgen – daneben Essen, Fristen, Reise und Tagebuch' },
   { id: 'planner', group: 'Alltag', label: 'Planer', w: 8, h: 9, min: [4, 4], icon: CalendarCheck, text: 'Heute und morgen: Aufgaben zum Abhaken, Termine, Müllabfuhr und Überfälliges' },
   { id: 'food', group: 'Alltag', label: 'Essen', w: 6, h: 8, icon: CookingPot, text: 'Was heute (und morgen) auf dem Plan steht, mit Haken für „gekocht“, und die Einkaufsliste' },
@@ -58,13 +55,11 @@ const WIDGETS = [
   { id: 'travel', group: 'Alltag', label: 'Reise', w: 6, h: 8, icon: Plane, text: 'Während einer Reise: Tagesplan, nächster Flug oder Check-in, Wetter vor Ort und Ausgaben; sonst die nächste Reise' },
   { id: 'weather', group: 'Alltag', label: 'Wetter', w: 6, h: 8, icon: Sun, text: 'Aktuelles Wetter und Vorhersage für deinen Ort' },
   { id: 'ha', group: 'Alltag', label: 'Home Assistant', w: 8, h: 7, icon: House, text: 'Ausgewählte Geräte aus Home Assistant schalten' },
-  // Medien
   { id: 'watching', group: 'Medien', label: 'Schaue ich gerade', w: 6, h: 8, icon: Clapperboard, text: 'Serien, die du gerade schaust, mit der nächsten Folge zum Abhaken' },
   { id: 'games-playing', group: 'Medien', label: 'Spiele ich gerade', w: 6, h: 8, icon: Gamepad2, text: 'Spiele, die du gerade spielst, mit Spielzeit und zuletzt gespielt' },
   { id: 'now-playing', group: 'Medien', label: 'Läuft gerade', w: 6, h: 7, icon: Music, text: 'Aktueller Spotify-Song mit Steuerung und Sternen zum Bewerten' },
   { id: 'photos', group: 'Medien', label: 'Fotos', w: 8, h: 8, icon: Images, text: 'Diashow mit zufälligen Fotos aus Immich' },
   { id: 'immich', group: 'Medien', label: 'Immich-Statistik', w: 6, h: 6, icon: Images, text: 'Anzahl der Fotos, Videos und Favoriten und belegter Speicher' },
-  // Homelab
   { id: 'cluster', group: 'Homelab', label: 'Proxmox-Cluster', w: 9, h: 6, icon: Server, text: 'Alle Nodes mit CPU, Arbeitsspeicher, Systemplatte und Wartungsfenster' },
   { id: 'launch', group: 'Homelab', label: 'Schnellstart', w: 24, h: 4, icon: Rocket, text: 'Alle Dienste als Kacheln zum direkten Öffnen' },
   { id: 'guests', group: 'Homelab', label: 'VMs & Container', w: 6, h: 8, icon: Boxes, text: 'Laufende VMs und Container mit CPU und Speicher, nach Node' },
@@ -80,7 +75,6 @@ const WIDGETS = [
   { id: 'certs', group: 'Homelab', label: 'Zertifikate', w: 6, h: 7, icon: ShieldCheck, text: 'Ablaufdaten der TLS-Zertifikate aller HTTPS-Dienste' },
   { id: 'ping', group: 'Homelab', label: 'Ping', w: 6, h: 6, icon: Radar, text: 'Eine IP-Adresse oder einen Hostnamen anpingen' },
   { id: 'security', group: 'Homelab', label: 'Sicherheit', w: 6, h: 6, icon: LockKeyhole, text: 'Zwei-Faktor-Anmeldung, Fehlversuche und angemeldete Geräte' },
-  // Allgemein
   { id: 'notes', group: 'Allgemein', label: 'Notizen', w: 6, h: 6, icon: StickyNote, text: 'Freies Notizfeld direkt auf dem Dashboard' },
   { id: 'bookmarks', group: 'Allgemein', label: 'Lesezeichen', w: 6, h: 6, icon: Bookmark, text: 'Eigene Links, z. B. zur Router-Oberfläche' },
   { id: 'recent-docs', group: 'Allgemein', label: 'Zuletzt bearbeitet', w: 6, h: 7, icon: FileClock, text: 'Die zuletzt geänderten Dokumente' },
@@ -92,7 +86,7 @@ const minOf = (id) => {
   const m = WIDGET[id]?.min;
   return m ? { w: m[0], h: m[1] } : { w: 2, h: 2 };
 };
-// modules that belong to a tab disappear with it (Einstellungen → Module); the saved board keeps them
+// the saved board keeps modules whose tab is switched off
 const WIDGET_TAB = {
   today: 'planner', planner: 'planner', food: 'food', journal: 'journal', finance: 'finance', wishlist: 'wishlist', letters: 'letters', travel: 'travel',
   watching: 'media', 'games-playing': 'games', 'now-playing': 'music', photos: 'photos', immich: 'photos',
@@ -102,7 +96,7 @@ const WIDGET_TAB = {
 };
 const widgetOn = (id) => !WIDGET_TAB[id] || moduleOn(WIDGET_TAB[id]);
 
-// ---- boards (Unter-Dashboards): { id, label, items: [{ id, x, y, w, h, own }] }, see dashLayout.js ----
+// { id, label, items: [{ id, x, y, w, h, own }] }, see dashLayout.js
 const at = (id, x, y, w, h) => ({ id, x, y, w, h });
 const overview = () => [
   at('kpi-services', 0, 0, 4, 4), at('kpi-guests', 4, 0, 4, 4), at('kpi-cpu', 8, 0, 4, 4), at('kpi-ram', 12, 0, 4, 4), at('kpi-storage', 16, 0, 4, 4), at('kpi-network', 20, 0, 4, 4),
@@ -124,7 +118,6 @@ const defaultBoards = () => [
     at('network', 0, 0, 6, 8), at('updates', 0, 0, 6, 8), at('uptime', 0, 0, 12, 6), at('launch', 0, 0, 24, 4),
   ]) },
 ];
-// modules in rows of four equal cells; a shorter last row is shared evenly across the width
 const rows = (ids, per = 4, h = 8) => ids.map((id, i) => {
   const r = Math.floor(i / per);
   const n = Math.min(per, ids.length - r * per);
@@ -138,8 +131,7 @@ const cleanItems = (list) => {
     .map((w) => ({ id: w.id, x: +w.x || 0, y: +w.y || 0, w: +w.w || WIDGET[w.id].w, h: +w.h || WIDGET[w.id].h, own: w.own === true })));
 };
 
-// Version 5 (2026-12-21) holds the boards. A version 4 dashboard (one page with groups) becomes the new
-// overview plus one board per group, holding that group's modules in their order.
+// A version 4 dashboard (one page with groups) becomes the new overview plus one board per group.
 function readBoards(saved) {
   if (saved?.version === 5 && Array.isArray(saved.boards) && saved.boards.length) {
     const ids = new Set();
@@ -151,7 +143,6 @@ function readBoards(saved) {
     return [
       { id: 'main', label: 'Übersicht', items: overview() },
       ...sections.filter((s) => s?.id && s.id !== 'main').map((s) => ({
-        // the group's modules keep the look they had: equal cells, four in a row, the last row shared evenly
         id: s.id, label: s.label || 'Gruppe', items: rows(saved.widgets.filter((w) => w.section === s.id && WIDGET[w.id]).map((w) => w.id)),
       })),
     ];
@@ -159,7 +150,7 @@ function readBoards(saved) {
   return defaultBoards();
 }
 
-// a module whose content depends on the room it gets: the wide form from about 620 px
+// the wide form from about 620 px
 function Sized({ render }) {
   const ref = useRef(null);
   const [wide, setWide] = useState(false);
@@ -173,7 +164,6 @@ function Sized({ render }) {
   return <div ref={ref} className="dash-sized">{render(wide ? 'm' : 's')}</div>;
 }
 
-// width × height a module has on a wide screen, for the picture in the picker
 const previewBox = (w, h) => {
   const fs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs')) || 1;
   const col = (1600 - 23 * 10) / COLS;
@@ -192,7 +182,6 @@ function ScaledPreview({ w, h, children }) {
     measure();
     return () => ro.disconnect();
   }, [natural]);
-  // the preview is a picture of the module: no clicks, no typing, no focus
   useEffect(() => { if (inner.current) inner.current.inert = true; }, []);
   return (
     <div ref={outer} className="card-preview-stage" style={{ height: natural.height * scale }}>
@@ -272,7 +261,6 @@ function AddCardModal({ board, render, onAdd, onClose }) {
   );
 }
 
-// one module in its cell: the panel, the zoom button and the content
 function DashCell({ id, editing, onZoom, children }) {
   const zoom = useMemo(() => (editing || id.startsWith('kpi-') ? null : { open: false, toggle: () => onZoom(id) }), [editing, onZoom, id]);
   return (
@@ -285,8 +273,6 @@ function DashCell({ id, editing, onZoom, children }) {
   );
 }
 
-// How big a module gets when enlarged: the plan and the photos take the screen, wide modules a wide sheet,
-// lists a readable column. The sheet grows out of the cell and shrinks back into it.
 const ZOOM_FILL = new Set(['netplan', 'photos']);
 const ZOOM_WIDE = new Set(['today', 'planner', 'food', 'finance', 'cluster', 'launch', 'uptime', 'traffic', 'ha', 'weather', 'travel', 'now-playing']);
 const zoomKind = (id) => (ZOOM_FILL.has(id) ? 'fill' : ZOOM_WIDE.has(id) ? 'wide' : 'list');
@@ -299,7 +285,6 @@ function ZoomLayer({ id, label, onClose, onClosed, closing, children }) {
   useFocusInside(sheet);
   const [phase, setPhase] = useState('from'); // from → open → closing
   const zoom = useMemo(() => ({ open: true, toggle: onClose }), [onClose]);
-  // the transform that lays the sheet exactly over the module's cell
   const toCell = () => {
     const el = sheet.current;
     const cell = document.getElementById(`dash-${id}`)?.getBoundingClientRect();
@@ -318,16 +303,16 @@ function ZoomLayer({ id, label, onClose, onClosed, closing, children }) {
       setPhase('open');
     });
     return () => cancelAnimationFrame(raf);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (!closing) return undefined;
     const el = sheet.current;
     el.style.transform = toCell();
-    // with motion switched off (Einstellungen → Design) there is nothing to wait for
+    // with motion switched off there is nothing to wait for
     const css = getComputedStyle(el).transitionDuration.split(',').map((x) => parseFloat(x) * (x.trim().endsWith('ms') ? 1 : 1000));
     const t = setTimeout(onClosed, Math.min(ZOOM_OUT_MS, Math.max(0, ...css)));
     return () => clearTimeout(t);
-  }, [closing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [closing]);
   return createPortal(
     <div className={`dash-zoom is-${closing ? 'closing' : phase} k-${zoomKind(id)}`} onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="dash-zoom-back" aria-hidden="true" />
@@ -360,7 +345,7 @@ export default function Dashboard() {
   const [boards, setBoards] = useState(null);
   const [saved, setSaved] = useState(null);
   const [editing, setEditing] = useState(false);
-  const [zoom, setZoom] = useState(null); // { id, closing }
+  const [zoom, setZoom] = useState(null);
   const openZoom = useCallback((id) => setZoom({ id, closing: false }), []);
   const closeZoom = useCallback(() => setZoom((z) => (z && !z.closing ? { ...z, closing: true } : z)), []);
   const endZoom = useCallback(() => setZoom(null), []);
@@ -368,7 +353,6 @@ export default function Dashboard() {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState(null);
 
-  // without the saved boards nothing can be changed here: saving always writes all of them
   const [boardsError, setBoardsError] = useState(null);
   const loadBoards = useCallback(() => api.get('/api/dashboard/layout').then((d) => {
     const b = readBoards(d);
@@ -377,7 +361,6 @@ export default function Dashboard() {
     setBoardsError(null);
   }).catch(setBoardsError), []);
   useEffect(() => { loadBoards(); }, [loadBoards]);
-  // mostly Nexus is just restarting
   useEffect(() => {
     if (!boardsError) return undefined;
     const t = setTimeout(loadBoards, 10000);
@@ -389,7 +372,6 @@ export default function Dashboard() {
     return () => clearInterval(id);
   }, []);
 
-  // the board on screen: from the address, else the last one opened, else the first
   const wanted = params.get('d') || (() => { try { return localStorage.getItem(BOARD_KEY); } catch { return null; } })();
   const board = boards?.find((b) => b.id === wanted) || boards?.[0] || null;
   const openBoard = (id) => {
@@ -408,11 +390,9 @@ export default function Dashboard() {
       return { ...b, items: [...b.items, { id, w, h, ...freeSpot(b.items, w, h) }] };
     });
     setAdding(false);
-    // bring the new module into view once it is rendered
     setTimeout(() => document.getElementById(`dash-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
   };
 
-  // ---- the boards themselves ----
   const addBoard = () => {
     const id = `d-${Date.now().toString(36)}`;
     setBoards((list) => [...list, { id, label: 'Neues Dashboard', items: [] }]);
@@ -575,7 +555,6 @@ export default function Dashboard() {
       </div>
     ),
 
-    // the alerts as an event stream: time, level, message
     alerts: () => (
       <div className="card">
         <CardHead icon={Bell} title="Meldungen">
@@ -657,7 +636,6 @@ export default function Dashboard() {
     food: (size) => <FoodWidget size={size} />,
     travel: () => <TravelTodayWidget />,
   };
-  // these pick their wide form when the cell is wide enough
   const SIZED = new Set(['today', 'planner', 'food', 'finance']);
   const content = (id) => {
     if (SIZED.has(id)) return <Sized render={(size) => widgets[id](size) || null} />;
@@ -726,7 +704,6 @@ export default function Dashboard() {
         </div>
       ) : (dataError || problems.length > 0) && (
         <div className="dash-problems">
-          {/* what is on screen gets old then */}
           {dataError && <button className="dash-problem" onClick={() => { reloadData(); reloadPve(); }} title="Erneut versuchen"><AlertTriangle size={14} /> {dataError.message}</button>}
           {problems.map((p, i) => (
             <Link key={i} to={p.to} className="dash-problem"><AlertTriangle size={14} /> {p.text}</Link>

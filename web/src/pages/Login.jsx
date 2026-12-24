@@ -4,7 +4,6 @@ import { SOURCE_URL } from '../source.js';
 import NexusLogo from '../components/NexusLogo.jsx';
 import { api } from '../api.js';
 
-// again: the name of the person whose page is still open underneath, their session ended
 export default function Login({ setup, offline, again, onDone }) {
   const [username, setUsername] = useState(setup ? 'admin' : again || '');
   const [password, setPassword] = useState('');
@@ -38,7 +37,6 @@ export default function Login({ setup, offline, again, onDone }) {
       }
     } catch (err) {
       setError(err.message);
-      // expired ticket or too many wrong codes: back to the password step
       if (ticket && err.status === 401 && /Passwort/.test(err.message)) { setTicket(null); setCode(''); }
     } finally {
       setBusy(false);

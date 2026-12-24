@@ -1,10 +1,7 @@
-// Device library for the rack view. Each model describes the front face: port groups (in port order),
-// drive bays, outlets and an optional display. Ports are numbered across groups starting at 0.
+// Port groups are in port order; ports are numbered across groups starting at 0.
 
 const P = (type, count, opts = {}) => ({ type, count, rows: count > 12 ? 2 : 1, ...opts });
 
-// Front-panel finishes: realistic metal colours instead of signal colours. The kind is shown by the
-// label tape and the accent colour in lists, not by painting the whole device.
 const UNIFI = '#e4e7eb';
 const BLACK = '#1c1f24';
 const GRAPHITE = '#2a2e35';
@@ -255,7 +252,6 @@ export const LEGACY_COLORS = new Set([
 
 export const MODELS = Object.fromEntries(MODEL_GROUPS.flatMap((g) => g.models.map((m) => [m.key, { ...m, vendor: g.name }])));
 
-// Devices without a library model get plain RJ45 ports by type (the count can be changed per device).
 export const DEFAULT_PORTS = { switch: 24, patchpanel: 24, router: 5, firewall: 6, server: 2, nas: 2 };
 
 export function portGroups(device) {

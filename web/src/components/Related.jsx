@@ -4,7 +4,6 @@ import {
 import { api } from '../api.js';
 import { LoadError, useLoad } from './ui.jsx';
 
-// icon and label per kind of entry, shared with the global search
 export const TYPE_META = {
   service: { icon: Globe, label: 'Dienst', group: 'Dienste' },
   guest: { icon: Monitor, label: 'VM / Container', group: 'VMs & Container' },
@@ -34,7 +33,6 @@ export const TYPE_META = {
 
 const statusDot = (s) => ({ up: 'up', running: 'running', down: 'down', stopped: 'stopped', paused: 'paused', warn: 'warn' }[s] || null);
 
-// `refresh` reloads quietly (keeps the old list on screen), a new type/id starts over
 export function useRelated(type, id, refresh) {
   const url = type && id != null ? `/api/links?type=${type}&id=${encodeURIComponent(id)}` : null;
   const { data, stale, error, reload } = useLoad(url, (signal) => (url ? api.get(url, signal) : null), [refresh]);
@@ -63,7 +61,6 @@ export function RelatedList({ list, error, onRetry, compact }) {
   );
 }
 
-// card with everything connected to one entry: same IP, same inventory item, rack port, doc mentions
 export default function Related({ type, id, title = 'Verknüpft mit', refresh }) {
   const related = useRelated(type, id, refresh);
   return (

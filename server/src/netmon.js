@@ -14,15 +14,12 @@ import { wanSummary } from './wan.js';
 import { pveOverview } from './graph.js';
 import { isConfigured as pveConfigured } from './proxmox.js';
 
-// ---------- Device checks ----------
-
 const CHECK_INTERVAL = 60 * 1000;
 
-// how a device can be monitored: ping, ping and SNMP, or its status in UniFi (when a firewall drops ping and SNMP)
 export const WATCHED = ['ping', 'snmp', 'unifi'];
 export const isWatched = (d) => WATCHED.includes(d?.monitor);
 
-// ethernetCsmacd, fastEther, gigabitEthernet, ieee80211 – the ports people actually plug things into
+// ethernetCsmacd, fastEther, gigabitEthernet, ieee80211
 const PHYSICAL = new Set([6, 62, 117, 71]);
 
 function recordTraffic(deviceId, { ts, ports }) {
@@ -34,9 +31,8 @@ function recordTraffic(deviceId, { ts, ports }) {
   })();
 }
 
-// Without SNMP the byte counters of UniFi tell how much goes through a device, if it is one of UniFi's or hangs on one.
-// They are taken from the last answer of the controller, so this costs no request.
-const counted = new Map(); // device id -> the counters of the check before
+// taken from the last answer of the controller, so this costs no request
+const counted = new Map();
 function recordUnifiTraffic(d) {
   const next = unifiCounters(d.mac);
   const before = counted.get(d.id);
@@ -47,7 +43,6 @@ function recordUnifiTraffic(d) {
   const old = new Map(before.ports.map((p) => [p.port, p]));
   const ports = next.ports.map((p) => {
     const b = old.get(p.port);
-    // a counter that went backwards started over
     const rate = (k) => (b && p[k] >= b[k] ? Math.round(((p[k] - b[k]) * 8) / seconds) : null);
     return { index: p.port, type: 6, oper: 'up', inRate: rate('in'), outRate: rate('out') };
   });
@@ -56,10 +51,9 @@ function recordUnifiTraffic(d) {
 
 const failures = new Map();
 const running = new Map();
-const seenAt = new Map(); // device id -> time of the UniFi answer its last check used
+const seenAt = new Map();
 
-// one check at a time per device; a second request waits and then checks with the current settings.
-// `fresh`: asked for by someone, so UniFi is asked again instead of using its answer from a moment ago
+// `fresh`: ask UniFi again instead of using its answer from a moment ago
 export function checkNetDevice({ id }, { fresh = false } = {}) {
   const next = (running.get(id) || Promise.resolve()).catch(() => {}).then(() => check(id, fresh));
   running.set(id, next);
@@ -83,26 +77,23 @@ async function check(id, fresh) {
       .catch((e) => ({ error: snmpError(e, access) })) : null,
   ]);
 
-  // deleted or set up differently while the check was running: the next one counts
   const current = load.get(id);
   if (!current || setupOf(current) !== setupOf(d)) return;
 
   const snmpOk = !!poll && !poll.error;
-  // a device that answers SNMP but not ping is up as well
   const ok = ping.ms !== undefined || snmpOk;
   const latency = ping.ms ?? (snmpOk ? poll.latency : null);
   const error = isSnmp && poll.error ? `SNMP: ${poll.error}` : ok ? null : ping.error;
   save(d, current, { ok, latency, error, status: isSnmp && !snmpOk ? 'warn' : 'up', poll: snmpOk ? poll : null, snmpFailed: isSnmp && !snmpOk ? poll.error : null });
 }
 
-// Asks the UniFi controllers instead of the device. Their answer may be up to 20 s old; one that a check has used
-// already does not count as a second failure.
+// An answer that a check has used already does not count as a second failure.
 async function checkUnifi(d, fresh) {
   const r = await unifiSeen(d, fresh ? { maxAge: 0 } : undefined);
   const current = load.get(d.id);
   if (!current || setupOf(current) !== setupOf(d)) return;
   if (r.unknown) {
-    // nobody to ask: the status from before stays (netalerts.js treats it as unknown once it is old)
+    // nobody to ask: the status stays (netalerts.js treats it as unknown once it is old)
     db.prepare('UPDATE net_devices SET last_error = ? WHERE id = ?').run(r.unknown, d.id);
     return;
   }
@@ -111,7 +102,6 @@ async function checkUnifi(d, fresh) {
   save(d, current, { ok: r.online, latency: null, error: r.text, status: 'up', again });
 }
 
-// the result of a check: status, history, alerts. `r`: { ok, latency, error, status (when ok), poll, snmpFailed, again }
 function save(d, current, r) {
   const { id } = d;
   const { ok, latency, error, poll } = r;
@@ -142,7 +132,7 @@ function save(d, current, r) {
     recordTraffic(id, poll.ports);
   }
   if (current.monitor !== 'snmp') recordUnifiTraffic(current);
-  // `current` carries edits to notifications, thresholds and watched ports made during the check
+  // `current` carries edits made during the check
   patch.alert_state = JSON.stringify(evaluate(current, {
     status, sample, ports: snmpOk ? poll.ports.ports : null, rebooted: snmpOk && poll.rebooted, printer: snmpOk ? poll.printer : null,
     uptime: sys.uptime, snmpFailed: r.snmpFailed || null,
@@ -166,8 +156,6 @@ export async function checkAllNetDevices() {
   if (checking) return;
   checking = true;
   try {
-    // inside a maintenance window nothing is checked, so the status from before stays and an outage that
-    // outlasts the window is reported as usual
     const now = Date.now();
     const list = db.prepare(`SELECT id, maintenance FROM net_devices WHERE monitor IN (${WATCHED.map((m) => `'${m}'`).join(', ')})`).all().filter((d) => !inMaintenance(d, now));
     await pool(list, 16, checkNetDevice);
@@ -178,13 +166,9 @@ export async function checkAllNetDevices() {
   }
 }
 
-// ---------- Outages behind outages ----------
-
-// The plan as it was when every source answered. When the router goes down, the UniFi controller on it may go with
-// it, and its links are needed most just then.
+// When the router goes down, the UniFi controller may go with it, just when its links are needed.
 let known = { links: [], pve: [] };
 
-/** the network plan with what UniFi and Proxmox know; `complete`: all of them answered */
 export async function loadPlan() {
   const { unifi, ...extra } = await unifiPlan();
   const plan = await buildPlan({ wan: wanSummary(), ...extra });
@@ -199,13 +183,11 @@ async function outagePlan() {
     known = { links, pve: plan.nodes.filter((n) => n.pve && n.type !== 'device').map(({ key, label }) => ({ key, label })) };
     return { nodes: plan.nodes, links };
   }
-  // a Proxmox node that no longer answers counts as down, together with its guests
   const here = new Set(plan.nodes.map((n) => n.key));
   const lost = pveLost ? known.pve.filter((n) => !here.has(n.key)).map((n) => ({ ...n, type: 'node', pve: { online: false } })) : [];
   return { nodes: [...plan.nodes, ...lost], links: [...links, ...known.links] };
 }
 
-// after a round: decide about the devices that went down (netalerts.js reportOutages)
 async function reportRound() {
   const states = db.prepare('SELECT status, alert_state FROM net_devices WHERE alert_state IS NOT NULL').all().map((d) => ({ status: d.status, ...parseJson(d.alert_state, {}) }));
   const undecided = states.some(({ status, outage: o }) => status === 'down' && o && !o.sent && !o.quiet);
@@ -229,8 +211,6 @@ export function startNetMonitor() {
   startNeighbors();
 }
 
-// ---------- Network scan ----------
-
 function ipToInt(ip) {
   const p = ip.split('.').map(Number);
   if (p.length !== 4 || p.some((x) => !Number.isInteger(x) || x < 0 || x > 255)) return null;
@@ -252,7 +232,6 @@ export function hostsOf(cidr) {
   return Array.from({ length: size - 2 }, (_, i) => intToIp(net + 1 + i));
 }
 
-// rough device type from what SNMP tells us
 function guessKind(sys) {
   if (sys?.printer) return 'Drucker';
   const t = `${sys?.descr || ''} ${sys?.name || ''}`;

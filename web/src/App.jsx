@@ -8,7 +8,6 @@ import Login from './pages/Login.jsx';
 import Invite from './pages/Invite.jsx';
 import Welcome from './pages/Welcome.jsx';
 
-// every page is its own chunk, so the first load only fetches the shell and the current page
 const RELOADED = 'hl-chunk-reload';
 const page = (load) => lazy(() => load().then((m) => {
   try { sessionStorage.removeItem(RELOADED); } catch {}
@@ -69,7 +68,7 @@ export default function App() {
   }
   if (!auth.user) return <Login setup={auth.setupRequired} offline={auth.offline} onDone={refresh} />;
 
-  // signed out while a page is open: it stays underneath, so nothing typed is lost, and goes on after signing in again
+  // the page stays underneath, so nothing typed is lost
   return (
     <>
       {auth.expired && <Login again={auth.user.username} offline={auth.offline} onDone={refresh} />}

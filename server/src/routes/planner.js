@@ -8,11 +8,6 @@ import { allNodeWindows } from '../pvemaint.js';
 import { HttpError, ah, isDate, isoDay, ownKey, text, optDate } from '../util.js';
 import { moduleJob, moduleOn, urlFilter } from '../modules.js';
 
-// Planer: tasks in lists, own calendar events, and read-only calendar layers built from what the
-// portal already knows (fixed costs, saving goals, warranties, trips, maintenance windows), plus
-// public holidays and waste collection dates (MyMuell/Jumomind API). Dates are ISO strings (YYYY-MM-DD),
-// times HH:MM in the server's local time zone (TZ in docker-compose.yml).
-
 db.exec(`
 CREATE TABLE IF NOT EXISTS task_lists (
   id INTEGER PRIMARY KEY,
@@ -80,8 +75,8 @@ CREATE TABLE IF NOT EXISTS planner_checks (
 );
 `);
 
-// The planner is common to all accounts. Tasks with an owner are the exception: only that person sees them. That is
-// so for everything linked to private data (letters, trips, diary) and for what is marked "Nur für mich".
+// A task with an owner is seen only by that person: everything linked to private data, and what is marked "Nur für
+// mich".
 addColumn('tasks', 'owner_id', 'INTEGER', () => {
   db.prepare("UPDATE tasks SET owner_id = (SELECT MIN(id) FROM users) WHERE link_type IN ('letter', 'trip', 'journal')").run();
 });
@@ -116,13 +111,12 @@ export const plannerSettings = () => {
   return {
     ...PLANNER_DEFAULTS,
     ...s,
-    // only known layers: removed ones (Fixkosten, Sparziele, Vorrat, Verträge) may still sit in the stored settings
     layers: Object.fromEntries(Object.keys(LAYERS).map((k) => [k, s.layers && k in s.layers ? !!s.layers[k] : PLANNER_DEFAULTS.layers[k]])),
     waste: { ...PLANNER_DEFAULTS.waste, ...(s.waste || {}) },
   };
 };
 
-// ---------- date helpers (UTC math on ISO dates, so DST never shifts a day) ----------
+// UTC math on ISO dates, so DST never shifts a day
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const toUtc = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
@@ -131,7 +125,7 @@ export const addDays = (iso, n) => fromUtc(toUtc(iso) + n * 86400000);
 const weekday = (iso) => new Date(toUtc(iso)).getUTCDay();
 const diffDays = (a, b) => Math.round((toUtc(b) - toUtc(a)) / 86400000);
 
-// same day of month n months later; the 31st becomes the 30th/28th and returns to the 31st later
+// the 31st becomes the 30th/28th and returns to the 31st later
 export function addMonths(iso, months, day) {
   const y = +iso.slice(0, 4);
   const m = +iso.slice(5, 7) - 1 + months;
@@ -157,8 +151,8 @@ const optMinutes = (v) => {
   return n;
 };
 
-// ---------- repetition ----------
-// { every: n, unit: 'day'|'week'|'month'|'year', days: [0..6] (weekly only), from: 'due'|'done', until: date, skip: [dates] }
+// { every: n, unit: 'day'|'week'|'month'|'year', days: [0..6] (weekly only), from: 'due'|'done', until: date, skip:
+// [dates] }
 
 const UNITS = ['day', 'week', 'month', 'year'];
 
@@ -175,7 +169,6 @@ export function normalizeRepeat(input) {
     const days = [...new Set(r.days.map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
     if (days.length) out.days = days;
   }
-  // day of month a monthly/yearly series sticks to (the 31st stays the 31st after February)
   if ((r.unit === 'month' || r.unit === 'year') && Number.isInteger(Number(r.day)) && r.day >= 1 && r.day <= 31) out.day = Number(r.day);
   if (r.from === 'done') out.from = 'done';
   if (r.until) out.until = optDate(r.until, 'Wiederholen bis');
@@ -191,21 +184,19 @@ export const parseRepeat = (json) => {
   try { return typeof json === 'string' ? JSON.parse(json) : json; } catch { return null; }
 };
 
-// Monday of the week, as the anchor for "every n weeks on Mon/Thu"
 const monday = (iso) => addDays(iso, -((weekday(iso) + 6) % 7));
 
-// the first occurrence strictly after `iso`; `anchor` is the series start (keeps the day of month and the week rhythm)
+// `anchor` is the series start: it keeps the day of month and the week rhythm
 export function nextOccurrence(rule, iso, anchor = iso) {
   const n = rule.every || 1;
   switch (rule.unit) {
     case 'day': return addDays(iso, n);
     case 'week': {
       if (!rule.days?.length) return addDays(iso, 7 * n);
-      const order = (d) => (d + 6) % 7; // Monday first
+      const order = (d) => (d + 6) % 7;
       const days = [...rule.days].sort((a, b) => order(a) - order(b));
       const later = days.find((d) => order(d) > order(weekday(iso)));
       if (later !== undefined) return addDays(iso, order(later) - order(weekday(iso)));
-      // first chosen day in the next week of the rhythm
       const weeks = Math.floor(diffDays(monday(anchor), monday(iso)) / 7);
       const skipWeeks = n - (((weeks % n) + n) % n);
       return addDays(monday(iso), 7 * (skipWeeks || n) + order(days[0]));
@@ -216,15 +207,13 @@ export function nextOccurrence(rule, iso, anchor = iso) {
   }
 }
 
-// all occurrences of a series starting at `start` that fall into [from, to]
 export function occurrences(start, rule, from, to, limit = 800) {
   if (!rule) return start >= from && start <= to ? [start] : [];
   const out = [];
   const skip = new Set(rule.skip || []);
   let d = start;
-  // weekly series with chosen days: the start itself only counts when it is one of them
   if (rule.unit === 'week' && rule.days?.length && !rule.days.includes(weekday(d))) d = nextOccurrence(rule, d, start);
-  // jump close to `from` for long-running daily/weekly series; weekly ones a round early, so that no chosen day is missed
+  // weekly ones a round early, so that no chosen day is missed
   if (rule.unit === 'day' && d < from) d = addDays(d, Math.floor(diffDays(d, from) / rule.every) * rule.every);
   if (rule.unit === 'week' && d < from) d = addDays(d, Math.max(0, Math.floor(diffDays(d, from) / 7 / rule.every) - 1) * 7 * rule.every);
   for (let i = 0; d && d <= to && i < 5000; i++) {
@@ -237,8 +226,6 @@ export function occurrences(start, rule, from, to, limit = 800) {
   }
   return out;
 }
-
-// ---------- public holidays ----------
 
 function easter(year) {
   const a = year % 19, b = Math.floor(year / 100), c = year % 100, d = Math.floor(b / 4), e = b % 4;
@@ -281,8 +268,6 @@ export function holidays(year, state = '') {
   return list.map(([date, name]) => ({ date, name })).sort((a, b) => a.date.localeCompare(b.date));
 }
 
-// ---------- waste collection (MyMuell / Jumomind app API, as used by hacs_waste_collection_schedule) ----------
-
 const WASTE_SERVICES = new Set(['mymuell']);
 const wasteUrl = (service) => process.env.WASTE_API_URL || `https://${service}.jumomind.com/mmapp/api.php`;
 const wasteCache = new Map();
@@ -297,7 +282,7 @@ async function wasteGet(service, params, ttl = 0) {
   if (!res.ok) throw new HttpError(502, `Abfallkalender antwortet mit ${res.status}`);
   const value = await res.json().catch(() => { throw new HttpError(502, 'Abfallkalender liefert keine gültigen Daten'); });
   if (ttl) {
-    // the address holds values from the request (city_id …), so the cache must not grow without end
+    // the address holds values from the request, so the cache must not grow without end
     if (wasteCache.size >= 200) {
       for (const [k, v] of wasteCache) if (Date.now() - v.at >= DAY) wasteCache.delete(k);
       if (wasteCache.size >= 200) wasteCache.clear();
@@ -315,7 +300,6 @@ export const wasteStreets = (service, cityId) => wasteGet(service, { r: 'streets
 export const wasteTypes = (service, cityId, areaId) => wasteGet(service, { r: 'trash', city_id: cityId, area_id: areaId }, DAY)
   .then((list) => list.map((t) => ({ type: t.name, title: t.title, color: t.color ? `#${String(t.color).replace(/^#/, '')}` : null })));
 
-// fetches the dates of the configured area and replaces everything from today on; past dates stay as history
 export async function refreshWaste() {
   const w = plannerSettings().waste;
   if (!w.city_id || !w.area_id) return { configured: false, count: 0 };
@@ -340,13 +324,10 @@ export async function refreshWaste() {
 }
 
 const wasteBins = () => plannerSettings().waste.bins || {};
-// bins switched off in the settings are hidden; new bin types are shown until switched off
 export function wasteOn(from, to) {
   const bins = wasteBins();
   return db.prepare('SELECT * FROM waste_dates WHERE day >= ? AND day <= ? ORDER BY day, title').all(from, to).filter((r) => bins[r.type] !== false);
 }
-
-// ---------- tasks ----------
 
 function listValues(b) {
   const name = text(b?.name, 60);
@@ -383,7 +364,6 @@ function taskValues(b, prev = {}) {
   if ('priority' in b) v.priority = Math.min(Math.max(Math.round(Number(b.priority) || 0), 0), 3);
   if ('repeat' in b) v.repeat = normalizeRepeat(b.repeat);
   if (v.repeat && !v.due_date) throw new HttpError(400, 'Für eine Wiederholung bitte ein Fälligkeitsdatum angeben');
-  // a newly set date or rule anchors monthly/yearly repetition on that day of month
   if (v.repeat && ('due_date' in b || 'repeat' in b)) {
     const r = JSON.parse(v.repeat);
     if (r.unit === 'month' || r.unit === 'year') v.repeat = normalizeRepeat({ ...r, day: +v.due_date.slice(8, 10) });
@@ -394,7 +374,6 @@ function taskValues(b, prev = {}) {
     v.link_id = v.link_type ? text(b.link_id, 40) : null;
     if (!v.link_id) v.link_type = null;
   }
-  // subtasks follow their parent
   if (!v.parent_id) {
     if ('private' in b) v.owner_id = b.private ? currentUser().id : null;
     if (PRIVATE_LINKS.includes(v.link_type)) v.owner_id = currentUser().id;
@@ -431,7 +410,6 @@ export function listsWithCounts() {
     FROM task_lists l WHERE l.kind = 'tasks' ORDER BY l.archived, l.sort, l.id`).all(today);
 }
 
-// a deadline task of a letter (Dokumente → Briefe) finishes the letter as well, and undoing reopens it
 function setDone(task, done) {
   setDoneInner(task, done);
   if (task.link_type !== 'letter') return;
@@ -450,7 +428,6 @@ function setDoneInner(task, done) {
     if (task.done_at) return;
     if (rule && task.due_date) {
       db.prepare('INSERT INTO task_log (task_id, due_date, done_at) VALUES (?, ?, ?)').run(task.id, task.due_date, now);
-      // "after completion" counts from today (or from the due date when finished early)
       const today = isoDay();
       const base = rule.from === 'done' && today > task.due_date ? today : task.due_date;
       let next = nextOccurrence(rule, base, task.due_date);
@@ -464,7 +441,6 @@ function setDoneInner(task, done) {
     db.prepare('UPDATE shared.tasks SET done_at = ?, updated_at = ? WHERE id = ?').run(now, now, task.id);
     return;
   }
-  // undo: a repeating task goes back to the date that was just completed
   if (rule && !task.done_at) {
     const last = db.prepare('SELECT * FROM task_log WHERE task_id = ? ORDER BY done_at DESC, id DESC LIMIT 1').get(task.id);
     if (!last) return;
@@ -475,8 +451,6 @@ function setDoneInner(task, done) {
   if (rule && task.done_at) db.prepare('DELETE FROM task_log WHERE id = (SELECT id FROM task_log WHERE task_id = ? ORDER BY done_at DESC, id DESC LIMIT 1)').run(task.id);
   db.prepare('UPDATE shared.tasks SET done_at = NULL, updated_at = ? WHERE id = ?').run(now, task.id);
 }
-
-// ---------- events ----------
 
 function eventValues(b) {
   const title = text(b?.title, 300);
@@ -502,7 +476,6 @@ function eventValues(b) {
   return v;
 }
 
-// ---------- agenda: tasks, events and layers in one list ----------
 // item: { key, source, kind, date, end_date?, time?, end_time?, title, sub?, color?, url?, id?, done?, projected? }
 
 const SOURCE_COLOR = {
@@ -521,14 +494,12 @@ function taskItems(from, to, { projected = true } = {}) {
     if (t.due_date >= from && t.due_date <= to) items.push({ ...base, key: `task:${t.id}`, date: t.due_date, done: !!t.done_at });
     const rule = parseRepeat(t.repeat);
     if (projected && rule && !t.done_at) {
-      // upcoming repetitions, shown as previews
-      // upcoming repetitions only: an overdue repeating task does not fill the past with copies
+      // an overdue repeating task does not fill the past with copies
       const start = [addDays(t.due_date, 1), from, isoDay()].sort().pop();
       const later = occurrences(t.due_date, rule, start, to, 120).filter((d) => d > t.due_date);
       for (const d of later) items.push({ ...base, key: `task:${t.id}:${d}`, date: d, projected: true });
     }
   }
-  // completed occurrences of repeating tasks
   for (const l of db.prepare(`SELECT g.due_date, g.done_at, t.id, t.title, t.list_id, t.due_time FROM task_log g JOIN tasks t ON t.id = g.task_id
       WHERE g.due_date >= ? AND g.due_date <= ? AND t.parent_id IS NULL`).all(from, to)) {
     const list = lists.get(l.list_id);
@@ -542,7 +513,6 @@ function eventItems(from, to) {
   for (const e of db.prepare('SELECT * FROM events WHERE start_date <= ? AND (repeat IS NOT NULL OR COALESCE(end_date, start_date) >= ?)').all(to, from)) {
     const rule = parseRepeat(e.repeat);
     const span = e.end_date ? diffDays(e.start_date, e.end_date) : 0;
-    // a multi-day event that started before `from` still shows
     for (const d of occurrences(e.start_date, rule, addDays(from, -span), to)) {
       items.push({
         key: `event:${e.id}:${d}`, source: 'event', kind: 'event', id: e.id, date: d, end_date: span ? addDays(d, span) : null,
@@ -621,17 +591,13 @@ export function agenda(from, to, { layers, projected = true } = {}) {
   }
   const checks = new Set(db.prepare('SELECT key FROM planner_checks').all().map((c) => c.key));
   for (const it of items) if (it.source === 'waste') it.done = checks.has(`waste:${it.date}`);
-  // food prep the day before ("Hähnchen auftauen") shows up as a hint on the evening before
   if (on.food) {
     for (const p of safe(() => db.prepare("SELECT p.date, r.title, r.prep_note FROM meal_plan p JOIN recipes r ON r.id = p.recipe_id WHERE r.prep_note IS NOT NULL AND r.prep_note != '' AND p.cooked_at IS NULL AND p.date > ? AND p.date <= ?").all(from, addDays(to, 1)))) {
       items.push({ key: `prep:${p.date}:${p.title}`, source: 'food', kind: 'layer', date: addDays(p.date, -1), title: `Vorbereiten: ${p.prep_note}`, sub: `für ${p.title}`, color: SOURCE_COLOR.food, url: `/food?date=${p.date}` });
     }
   }
-  // layers of modules that are switched off (trips, meals, warranties …) stay out, also of the calendar feed
   return items.filter(urlFilter()).sort((a, b) => a.date.localeCompare(b.date) || (a.time ? 1 : 0) - (b.time ? 1 : 0) || (a.time || '').localeCompare(b.time || '') || (a.order || '').localeCompare(b.order || '') || a.title.localeCompare(b.title, 'de'));
 }
-
-// ---------- router ----------
 
 export const plannerRouter = express.Router();
 
@@ -656,14 +622,12 @@ plannerRouter.delete('/planner/lists/:id', (req, res) => {
   const other = db.prepare('SELECT id FROM task_lists WHERE id != ? ORDER BY archived, sort, id LIMIT 1').get(id);
   if (!other) throw new HttpError(409, 'Die letzte Liste kann nicht gelöscht werden');
   db.transaction(() => {
-    // private tasks of other people are not deleted along, they move to the first remaining list
     db.prepare('UPDATE shared.tasks SET list_id = ? WHERE list_id = ? AND owner_id IS NOT NULL AND owner_id != ?').run(other.id, id, currentUser().id);
     db.prepare('DELETE FROM task_lists WHERE id = ?').run(id);
   })();
   res.json({ ok: true });
 });
 
-// open tasks of all lists plus what was finished in the last 30 days
 plannerRouter.get('/planner/tasks', (req, res) => {
   const since = Date.now() - 30 * DAY;
   const rows = db.prepare('SELECT * FROM tasks WHERE done_at IS NULL OR done_at >= ? ORDER BY sort, id').all(since);
@@ -683,7 +647,6 @@ plannerRouter.get('/planner/tasks/:id', (req, res) => {
 plannerRouter.post('/planner/tasks', (req, res) => {
   const v = taskValues(req.body || {});
   const now = Date.now();
-  // new tasks go to the top of their list
   v.sort = (db.prepare('SELECT MIN(sort) AS m FROM tasks WHERE list_id = ? AND parent_id IS ?').get(v.list_id, v.parent_id ?? null).m ?? 1) - 1;
   if (v.parent_id) v.sort = (db.prepare('SELECT MAX(sort) AS m FROM tasks WHERE parent_id = ?').get(v.parent_id).m ?? -1) + 1;
   const row = {
@@ -703,15 +666,14 @@ plannerRouter.put('/planner/tasks/:id', (req, res) => {
   db.transaction(() => {
     db.prepare(`UPDATE shared.tasks SET list_id = @list_id, parent_id = @parent_id, title = @title, notes = @notes, due_date = @due_date, due_time = @due_time,
       priority = @priority, repeat = @repeat, remind = @remind, link_type = @link_type, link_id = @link_id, owner_id = @owner_id, updated_at = @updated_at WHERE id = @id`).run({ ...v, updated_at: Date.now() });
-    // subtasks follow their parent into another list and stay as private as it is
     db.prepare('UPDATE shared.tasks SET list_id = ?, owner_id = ? WHERE parent_id = ?').run(v.list_id, v.owner_id ?? null, prev.id);
     if ('done' in b) setDone(db.prepare('SELECT * FROM tasks WHERE id = ?').get(prev.id), !!b.done);
   })();
   res.json(withLink(taskRow(db.prepare('SELECT * FROM tasks WHERE id = ?').get(prev.id))));
 });
 
-// A repeating task moves on to its next date when it is ticked off. The same click may arrive twice (double click, a second
-// device, an answer that got lost), and then the next date must not be ticked off too. `due` is the date the browser showed.
+// The same click may arrive twice (double click, a second device, a lost answer), and then the next date must not be
+// ticked off too. `due` is the date the browser showed.
 function handled(t, done, due) {
   if (!due || !t.repeat || t.done_at) return false;
   const logged = !!db.prepare('SELECT 1 FROM task_log WHERE task_id = ? AND due_date = ?').get(t.id, String(due));
@@ -738,7 +700,6 @@ plannerRouter.delete('/planner/tasks/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// clears finished tasks of a list (or all lists)
 plannerRouter.post('/planner/tasks/clear-done', (req, res) => {
   const list = Number(req.body?.list_id) || null;
   const info = list
@@ -772,7 +733,6 @@ plannerRouter.put('/planner/events/:id', (req, res) => {
   res.json({ ...e, repeat: parseRepeat(e.repeat) });
 });
 
-// a single date of a repeating event is left out; without `date` the whole event goes
 plannerRouter.delete('/planner/events/:id', (req, res) => {
   const e = db.prepare('SELECT * FROM events WHERE id = ?').get(Number(req.params.id));
   if (!e) return res.json({ ok: true });
@@ -794,7 +754,6 @@ plannerRouter.get('/planner/agenda', (req, res) => {
   res.json(agenda(from, to));
 });
 
-// "Heute": overdue tasks, then everything from today for `days` days
 plannerRouter.get('/planner/overview', (req, res) => {
   const today = isoDay();
   const days = Math.min(Math.max(Number(req.query.days) || 7, 1), 31);
@@ -817,8 +776,6 @@ plannerRouter.post('/planner/check', (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- settings ----------
-
 function publicSettings() {
   const s = plannerSettings();
   const state = getSetting('planner_waste_state', {});
@@ -829,7 +786,6 @@ plannerRouter.get('/planner/settings', (req, res) => res.json(publicSettings()))
 
 plannerRouter.put('/planner/settings', ah(async (req, res) => {
   const b = { ...req.body };
-  // holidays and waste collection are the same for everybody, so they are set by an admin
   if (!currentUser().admin) { delete b.state; delete b.waste; }
   const prev = plannerSettings();
   const hour = (v, d) => Math.min(Math.max(Math.round(Number(v ?? d)), 0), 23);
@@ -914,16 +870,13 @@ plannerRouter.post('/planner/ics/token', (req, res) => {
   res.json(publicSettings());
 });
 
-// summary preview, as text, without sending anything
 plannerRouter.get('/planner/summary/preview', (req, res) => res.json({ text: summaryText() }));
 plannerRouter.post('/planner/summary/test', ah(async (req, res) => {
   await testMessage((failed) => push('Nexus · Heute', summaryText() || 'Heute steht nichts an.', { tags: ['spiral_calendar_pad'], click: 'homelab://open/planner' }, failed));
   res.json({ ok: true });
 }));
 
-// ---------- ICS feed (no login; the token in the address is the key) ----------
-
-// a lone \r ends the line for many calendar programs as well, so it is escaped like \n (no forged ICS lines)
+// a lone \r ends the line for many calendar programs as well
 const icsEscape = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
 // lines longer than 75 octets are folded
 const fold = (line) => {
@@ -979,7 +932,6 @@ export function icsFeed() {
 export const icsRouter = express.Router();
 icsRouter.get('/ics/:token.ics', (req, res) => {
   const given = Buffer.from(String(req.params.token || ''));
-  // every person has an own feed
   const user = allUsers().find((u) => runAs(u, () => {
     const token = Buffer.from(plannerSettings().icsToken || '');
     return token.length > 0 && given.length === token.length && crypto.timingSafeEqual(given, token) && moduleOn('planner');
@@ -988,8 +940,6 @@ icsRouter.get('/ics/:token.ics', (req, res) => {
   res.set({ 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': 'inline; filename="nexus.ics"' });
   res.send(runAs(user, icsFeed));
 });
-
-// ---------- reminders ----------
 
 async function push(title, message, extra, failed = []) {
   const alerts = getSetting('alerts', ALERT_DEFAULTS);
@@ -1025,7 +975,6 @@ export function summaryText(now = new Date()) {
 const sentState = () => new Set(getSetting('planner_sent', { sent: [] }).sent);
 const saveSent = (set) => setSetting('planner_sent', { sent: [...set].slice(-500) });
 
-// "Heute fällig", "Fällig Mi., 12.11. um 9:00", "Fällig Mo., 24.11. (in 14 Tagen)"
 function dueText(task, today) {
   const day = task.due_date === today ? 'heute' : new Date(`${task.due_date}T00:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
   if (task.due_time) return `Fällig ${day} um ${task.due_time}`;

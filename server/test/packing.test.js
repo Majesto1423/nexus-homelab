@@ -1,4 +1,3 @@
-// Long answers of the API are sent packed (index.js).
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, before, test } from 'node:test';

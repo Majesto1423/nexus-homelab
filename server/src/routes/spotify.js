@@ -7,7 +7,6 @@ export const spotifyRouter = express.Router();
 spotifyRouter.get('/spotify/status', (req, res) => res.json({ ...sp.publicConfig(), playlist: sp.playlistInfo() }));
 spotifyRouter.get('/spotify/login', (req, res) => res.json({ url: sp.authUrl() }));
 spotifyRouter.post('/spotify/connect', ah(async (req, res) => res.json(await sp.connect(req.body?.url))));
-// Spotify sends the browser back here after the login (redirect URI https://<portal>/api/spotify/callback);
 // the state from authUrl() ties the code to a login started in this portal
 spotifyRouter.get('/spotify/callback', async (req, res) => {
   const back = (q) => res.redirect(303, `/settings/spotify?${new URLSearchParams(q)}`);
@@ -57,6 +56,6 @@ spotifyRouter.put('/spotify/ratings/:id', ah(async (req, res) => res.json(await 
 spotifyRouter.put('/spotify/best-playlist', (req, res) => res.json(sp.setPlaylistOptions(req.body || {})));
 spotifyRouter.post('/spotify/best-playlist/sync', ah(async (req, res) => res.json(await sp.syncPlaylist(req.body || {}))));
 
-// cover images through the portal, so the browser may read their pixels (accent color)
+// through the portal, so the browser may read their pixels (accent color)
 const IMG_HOSTS = /^https:\/\/(i\.scdn\.co|mosaic\.scdn\.co|image-cdn-[a-z0-9-]+\.spotifycdn\.com|[a-z0-9-]+\.spotifycdn\.com)\//;
 spotifyRouter.get('/spotify/img', imageProxy(IMG_HOSTS));

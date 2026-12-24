@@ -5,9 +5,6 @@ import { accessOf, readNeighbors } from './snmp.js';
 import { moduleJob } from './modules.js';
 import { HttpError } from './util.js';
 
-// "Neu im Netz": the router knows every device that talks to it. Its neighbour table (ARP) is read every
-// 5 minutes; whatever is not among the documented devices is listed to be added or ignored.
-
 const INTERVAL = 5 * 60000;
 const KEEP = 30 * 86400000;
 
@@ -16,7 +13,6 @@ export const normalizeMac = (v) => {
   return hex.length === 12 ? hex.match(/../g).join(':') : null;
 };
 const isPrivate = (ip) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
-// group addresses and empty entries are no devices
 const isDevice = (mac) => mac !== '00:00:00:00:00:00' && !(parseInt(mac.slice(0, 2), 16) & 1);
 
 export async function reverse(ip) {
@@ -28,14 +24,12 @@ export async function reverse(ip) {
   }
 }
 
-// routers and firewalls see the whole network; without one, every SNMP device may help
 export function neighborSources() {
   const all = db.prepare("SELECT * FROM net_devices WHERE monitor = 'snmp' AND COALESCE(ip, hostname) IS NOT NULL").all();
   const routers = all.filter((d) => /router|firewall|gateway/i.test(d.kind || ''));
   return routers.length ? routers : all;
 }
 
-// documented devices by MAC and IP; `ownMacs` are the ports of the SNMP devices themselves
 function documented() {
   const macs = new Set();
   const ips = new Map();
@@ -51,7 +45,6 @@ function documented() {
 export function listNeighbors() {
   const { macs, ips } = documented();
   return db.prepare('SELECT * FROM net_neighbors ORDER BY first_seen DESC').all()
-    // a device without a MAC in the documentation is recognised by its address
     .filter((n) => !macs.has(n.mac) && !(ips.has(n.ip) && !ips.get(n.ip).mac))
     .map((n) => ({
       ...n,
@@ -89,7 +82,6 @@ async function run() {
   last = { ts: now, error: found.size ? null : errors[0] || `${names.join(', ')} liefert keine Nachbarn`, sources: names };
   if (!found.size) return;
 
-  // complete the documentation where only the MAC is missing
   const fill = db.prepare("UPDATE net_devices SET mac = ? WHERE TRIM(ip) = ? AND (mac IS NULL OR mac = '')");
   const known = new Map(db.prepare('SELECT mac, ip FROM net_neighbors').all().map((n) => [n.mac, n.ip]));
   const first = known.size === 0;
@@ -105,7 +97,6 @@ async function run() {
     db.prepare('DELETE FROM net_neighbors WHERE ignored = 0 AND last_seen < ?').run(now - KEEP);
   })();
 
-  // the first reading is the inventory, not news
   if (first || !fresh.length || !alertSettings().newDevices) return;
   const unknown = new Map(listNeighbors().map((n) => [n.mac, n]));
   for (const { mac } of fresh) {

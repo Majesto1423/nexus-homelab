@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Aktualisiert Nexus: holt die neue Version und startet sie. data/ und .env bleiben, wie sie sind.
-# Aufruf: ./update.sh
+# Updates Nexus and restarts it; data/ and .env stay as they are.
 set -euo pipefail
 
-# All in one function: bash reads a script while it runs, and `git pull` may replace this very file.
+# all in one function: bash reads a script while it runs, and `git pull` may replace this very file
 main() {
-  # readlink: also works through a link such as /usr/local/bin/nexus-update
+  # also works through a link such as /usr/local/bin/nexus-update
   cd "$(dirname "$(readlink -f "$0")")"
 
   if ! docker version >/dev/null 2>&1; then
@@ -19,7 +18,7 @@ main() {
 
   echo "==> Hole die neuen Dateien von GitHub …"
   if [ "$(id -u)" -eq 0 ] && [ "$owner" != root ]; then
-    # with sudo: fetch as the owner of the folder, or files owned by root block the next update without sudo
+    # as the owner of the folder, or files owned by root block the next update without sudo
     su "$owner" -s /bin/sh -c 'git pull'
   else
     git pull
@@ -29,7 +28,7 @@ main() {
   docker compose pull
 
   echo "==> Starte Nexus …"
-  # --build does nothing with the finished image; with docker-compose.build.yml it builds the new version
+  # --build only matters with docker-compose.build.yml
   if ! docker compose up -d --build --wait --wait-timeout 180; then
     echo "Nexus meldet sich nicht als bereit. Den Grund zeigt: docker compose logs --tail 50" >&2
     exit 1
@@ -37,7 +36,6 @@ main() {
   # Caddy reads its file only when it starts
   [ "$caddyfile" = "$(cksum caddy/Caddyfile)" ] || docker compose restart caddy
 
-  # the replaced images of Nexus (several hundred MB each), nothing from other projects
   docker image prune -f --filter label=org.opencontainers.image.source=https://github.com/Majesto1423/nexus-homelab >/dev/null || true
 
   version="$(docker compose exec -T homelab node -p 'require("/app/server/package.json").version')"

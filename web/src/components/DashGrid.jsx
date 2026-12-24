@@ -2,14 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { GripVertical, Trash2 } from 'lucide-react';
 import { clamp, COLS, forMode, MAX_H, place, resize, tidy } from '../dashLayout.js';
 
-// The dashboard grid on screen: draws the boxes, moves and resizes them by pointer or keyboard. Where a box ends up
-// and what its neighbours do is worked out in dashLayout.js.
 const MIN = { w: 2, h: 2 };
 const modeOf = (width) => (width >= 960 ? 'full' : width >= 600 ? 'mid' : 'phone');
 
 const fsNow = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fs')) || 1;
 
-// the element that scrolls the page (the window or a scrolling ancestor)
 function scroller(el) {
   for (let p = el?.parentElement; p; p = p.parentElement) {
     const oy = getComputedStyle(p).overflowY;
@@ -45,14 +42,11 @@ export function useGridMetrics(ref) {
   return { width: m.width, mode, gap, rowH, colW, box };
 }
 
-/**
- * items: the board's boxes; cells: { [id]: element } made by the dashboard (kept between renders, so moving one
- * box does not render every module again); label(id) for the edit frame; min(id) the smallest size of a module.
- */
+/** cells are kept between renders, so moving one box does not render every module again */
 export default function DashGrid({ items, cells, editing, onChange, onRemove, label, min = () => MIN, small, zoomed }) {
   const ref = useRef(null);
   const g = useGridMetrics(ref);
-  const [drag, setDrag] = useState(null); // { id, item, kind, axis, startRel, fromY, gridH, start, raw, preview }
+  const [drag, setDrag] = useState(null);
   const dragRef = useRef(null);
   dragRef.current = drag;
   const pointer = useRef(null);
@@ -65,7 +59,6 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
 
-  // from the pointer to the box it would snap to
   const track = useCallback((clientX, clientY) => {
     const d = dragRef.current;
     if (!d || !ref.current) return;
@@ -94,8 +87,8 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
     setDrag((o) => (o ? { ...o, raw, preview } : o));
   }, [items, g.colW, g.rowH, g.gap, min]);
 
-  // Near the top or bottom edge the page scrolls along, but only when pulled that way: a corner held down there and
-  // pulled sideways would otherwise make the module taller by itself.
+  // Only scrolls when pulled that way: a corner held at the edge and pulled sideways would make the module taller by
+  // itself.
   useEffect(() => {
     if (!drag || drag.axis === 'x') return undefined;
     const sc = scroller(ref.current);
@@ -116,7 +109,7 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [!!drag]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!drag]);
 
   const end = useCallback(() => {
     const d = dragRef.current;
@@ -125,7 +118,7 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
     if (d?.preview && d.preview !== items) onChange(d.preview);
   }, [items, onChange]);
 
-  // while a box is held, the window follows the pointer (the cell under it may change)
+  // the cell under the pointer may change, so the window follows it
   useEffect(() => {
     if (!drag) return undefined;
     const move = (e) => { pointer.current = { x: e.clientX, y: e.clientY }; track(e.clientX, e.clientY); };
@@ -137,7 +130,7 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
     };
-  }, [!!drag, track, end]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!drag, track, end]);
 
   const start = (e, it, kind, axis = 'xy') => {
     if (!canArrange || e.button > 0) return;
@@ -149,7 +142,6 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
     setDrag({ id: it.id, item: it, kind, axis, startRel: rel(e), fromY: e.clientY, gridH: ref.current.offsetHeight, start: b, raw: b, preview: items });
   };
 
-  // keyboard: arrows move, Shift + arrows change the size, Delete removes
   const onKey = (e, it) => {
     if (!editing) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onRemove(it.id); return; }
@@ -163,7 +155,6 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
       onChange(resize(items, it.id, clamp(it.w + step[0], lim.w, COLS - it.x), clamp(it.h + step[1], lim.h, MAX_H), (id) => min(id).w));
       return;
     }
-    // sideways in a full row: change places with the neighbour of the same height
     if (step[0]) {
       const nb = items.find((o) => o.id !== it.id && o.y === it.y && o.h === it.h && (step[0] < 0 ? o.x + o.w === it.x : o.x === it.x + it.w));
       if (nb) {
@@ -174,7 +165,6 @@ export default function DashGrid({ items, cells, editing, onChange, onRemove, la
     }
     onChange(place(items, { ...it, x: clamp(it.x + step[0], 0, COLS - it.w), y: Math.max(0, it.y + step[1]) }));
   };
-  // the boxes are drawn in reading order, so a moved box may change its place in the page: keep the focus on it
   useLayoutEffect(() => {
     if (!refocus.current) return;
     ref.current?.querySelector(`#dash-${CSS.escape(refocus.current)} .dg-frame`)?.focus({ preventScroll: true });

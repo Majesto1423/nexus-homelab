@@ -5,8 +5,6 @@ import { Skeleton, opens, toast, usePolled } from './ui.jsx';
 import { CardHead } from './DashWidgets.jsx';
 import { addDays, todayIso } from '../planner.js';
 
-// Dashboard card: what is planned today (and tomorrow), open items on the shopping list.
-
 const MEAL = { breakfast: 'Frühstück', lunch: 'Mittag', dinner: 'Abend', snack: 'Snack' };
 const ORDER = ['breakfast', 'lunch', 'snack', 'dinner'];
 

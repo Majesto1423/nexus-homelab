@@ -23,11 +23,10 @@ const monthKey = (t) => (t ? t.slice(0, 7) : 'unknown');
 const monthLabel = (t) => (t ? new Date(t).toLocaleDateString('de-DE', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : 'Ohne Datum');
 const fullDate = (t) => (t ? new Date(t).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }) : '');
 
-// row heights of the photo grid per size, a bit smaller on phones
 const SIZES = [['s', 'S', 'Klein', 120], ['m', 'M', 'Mittel', 180], ['l', 'L', 'Groß', 260]];
 const GAP = 4;
 
-// Immich sends "0:01:05.123" or, in newer versions, milliseconds -> "1:05"
+// Immich sends "0:01:05.123" or, in newer versions, milliseconds
 function videoLength(d) {
   if (!d) return '';
   let h; let m; let s;
@@ -43,7 +42,6 @@ function videoLength(d) {
 
 const ratio = (p) => (p.w && p.h ? Math.min(3, Math.max(0.4, p.w / p.h)) : 1);
 
-// justified rows: fill each row until it would get lower than the target height, then scale it to the full width
 function justify(entries, width, target) {
   const rows = [];
   let row = [];
@@ -85,8 +83,6 @@ function PhotoRows({ entries, width, target, onOpen }) {
     </div>
   );
 }
-
-// ---------- Viewer ----------
 
 function exposureText(d) {
   return [
@@ -156,14 +152,12 @@ export function Viewer({ items, index, webUrl, onClose, onIndex, autoplay, slide
     return () => window.removeEventListener('keydown', onKey);
   }, [prev, next, info]);
 
-  // slideshow: photos advance on a timer, videos when they end
   useEffect(() => {
     if (!playing || !p || p.type === 'VIDEO') return undefined;
     const id = setTimeout(() => next(true), slideMs);
     return () => clearTimeout(id);
   }, [playing, p, slideMs, next]);
 
-  // warm the cache for the neighbours so paging feels instant
   useEffect(() => {
     [items[index - 1], items[index + 1]].forEach((n) => { if (n) new Image().src = thumb(n.id, 'preview'); });
   }, [items, index]);
@@ -212,8 +206,6 @@ export function Viewer({ items, index, webUrl, onClose, onIndex, autoplay, slide
   );
 }
 
-// ---------- Page ----------
-
 export default function Photos() {
   const { data: ov, error: overviewError, reload: reloadOverview } = useLoad('overview', (signal) => api.get('/api/immich/overview', signal));
   const [kind, setKind] = useState('');
@@ -244,7 +236,6 @@ export default function Photos() {
     return () => ro.disconnect();
   }, []);
 
-  // search as you type, a moment after the last key
   useEffect(() => {
     const id = setTimeout(() => setQuery(input.trim()), 600);
     return () => clearTimeout(id);
@@ -289,7 +280,6 @@ export default function Photos() {
     load(1, true);
   }, [load]);
 
-  // infinite scroll: fetch the next page when the sentinel gets close to the viewport
   useEffect(() => {
     if (!sentinel.current || !nextPage || loading || error) return undefined;
     const io = new IntersectionObserver(([e]) => e.isIntersecting && load(nextPage, false), { rootMargin: '1200px' });
@@ -297,7 +287,6 @@ export default function Photos() {
     return () => io.disconnect();
   }, [nextPage, loading, error, load]);
 
-  // paging through the viewer near the end loads more
   useEffect(() => {
     if (open && open.mem === undefined && open.index >= items.length - 3 && nextPage && !loading && !error) load(nextPage, false);
   }, [open, items.length, nextPage, loading, error, load]);

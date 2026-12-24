@@ -1,8 +1,5 @@
-// The boxes of the dashboard grid (2026-12-21): 24 columns of fluid width and rows of fixed height. Every module is
-// a box { id, x, y, w, h } in grid units. Boxes never overlap and rise to the top like in a column of type: moving
-// or resizing one pushes what it covers down, the rest closes the gaps. Every row goes across the whole width, with
-// one exception: a box somebody pulled narrower keeps that width (`own: true`) while there is free room beside it.
-// Plain calculations without React, so the tests can use them; components/DashGrid.jsx draws the boxes.
+// Boxes { id, x, y, w, h } in grid units never overlap and rise to the top. Every row goes across the whole width; only
+// a box pulled narrower by hand (`own: true`) keeps free room beside it. No React here, so the tests can use it.
 export const COLS = 24;
 export const MAX_H = 40;
 
@@ -12,7 +9,6 @@ const overlapsAny = (list) => list.some((a, i) => list.some((b, j) => i < j && h
 const byYX = (a, b) => a.y - b.y || a.x - b.x;
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-// the first free spot for a w×h box: row by row, left to right
 export function freeSpot(items, w, h, cols = COLS) {
   const ww = Math.min(w, cols);
   for (let y = 0; y < 10000; y++) {
@@ -24,7 +20,6 @@ export function freeSpot(items, w, h, cols = COLS) {
   return { x: 0, y: 0 };
 }
 
-// boxes in their order, each in the first spot where it fits
 export function pack(list, cols = COLS) {
   const out = [];
   for (const it of list) {
@@ -34,7 +29,6 @@ export function pack(list, cols = COLS) {
   return out;
 }
 
-// every box rises until it touches the one above
 function compact(items) {
   const out = [];
   for (const it of [...items].sort(byYX)) {
@@ -45,7 +39,6 @@ function compact(items) {
   return out;
 }
 
-// a saved layout made safe: sizes within the grid, overlaps pushed apart, gaps closed
 export function tidy(items) {
   const placed = [];
   for (const it of [...items].sort(byYX)) {
@@ -63,8 +56,8 @@ const hasRoom = (items, it, side) => {
   return box.x >= 0 && box.x + box.w <= COLS && !items.some((o) => o.id !== it.id && hit(o, box));
 };
 
-// every row goes across the whole width (2026-12-21): a box grows to the right into free columns up to the
-// next box or the edge, a gap at the start of a row goes to the box after it. Boxes with their own width stay.
+// a box grows to the right up to the next box or the edge, a gap at the start of a row goes to the box after it; boxes
+// with their own width stay
 function fill(items) {
   const out = items.map((i) => ({ ...i }));
   // a plain row (boxes of the same top and height, nothing else in those rows) shares the width in proportion
@@ -90,8 +83,7 @@ function fill(items) {
   return out;
 }
 
-// everything rises and the rows fill up. Sharing a row can move a box under free room, where it rises once more.
-// Once something stands in the free room beside a box, that box is one of a full row again.
+// sharing a row can move a box under free room, where it rises once more
 function settle(items) {
   const out = fill(compact(items));
   const up = compact(out);
@@ -99,14 +91,14 @@ function settle(items) {
   return out.map(({ own, ...it }) => (own && (hasRoom(out, it, 'right') || hasRoom(out, it, 'left')) ? { ...it, own } : it));
 }
 
-// `from` and every box that hangs on it: next(a, b) says whether b, in the same rows as a, belongs to it
+// `next(a, b)` says whether b, in the same rows as a, belongs to it
 function joined(items, from, next) {
   const set = new Set(from);
-  for (const a of set) for (const b of items) if (sameRows(a, b) && next(a, b)) set.add(b); // also walks what it adds
+  for (const a of set) for (const b of items) if (sameRows(a, b) && next(a, b)) set.add(b);
   return set;
 }
 
-// the right edge of a box one column out (dir 1) or in (-1); null when there is no room to get wider
+// the right edge one column out (dir 1) or in (-1); null when there is no room to get wider
 function step(items, id, dir, minW) {
   const it = items.find((o) => o.id === id);
   const edge = it.x + it.w;
@@ -116,10 +108,8 @@ function step(items, id, dir, minW) {
   const behind = joined(items, right, (a, b) => b.x === a.x + a.w);
   const wider = (o) => ({ ...o, w: o.w + dir });
   const ways = [
-    // free room at the end of the row: what stands on the right keeps its width and slides along
     right.length > 0 && [...behind].every((o) => o.x + o.w < COLS)
       && ((o) => (behind.has(o) ? { ...o, x: o.x + dir } : line.has(o) ? wider(o) : o)),
-    // the whole line moves: what one side gains, the other gives
     (o) => (!line.has(o) ? o : o.x === edge ? { ...o, x: o.x + dir, w: o.w - dir } : wider(o)),
     // some other box on the line is as narrow as it gets: narrower alone, wider with the direct neighbours
     (o) => (o === it ? wider(o) : dir > 0 && o.x === edge && sameRows(o, it) ? { ...o, x: o.x + 1, w: o.w - 1 } : o),
@@ -131,8 +121,7 @@ function step(items, id, dir, minW) {
   return null;
 }
 
-// A new size. The right edge goes where it is pulled and takes along what stands there; with nothing beside it,
-// a narrower box leaves the room free.
+// The right edge takes along what stands there; with nothing beside it, a narrower box leaves the room free.
 export function resize(items, id, w, h, minW = () => 2) {
   const it = items.find((o) => o.id === id);
   const dir = Math.sign(w - it.w);
@@ -144,11 +133,10 @@ export function resize(items, id, w, h, minW = () => 2) {
   }
   const cur = { ...list.find((o) => o.id === id), h };
   if (dir < 0) cur.own = true;
-  if (dir > 0 && list === items) cur.w = w; // no room beside it: it pushes down below
+  if (dir > 0 && list === items) cur.w = w;
   return place(list, cur);
 }
 
-// the moved (or resized) box takes its spot; what it covers moves down below it, then everything rises
 export function place(items, moved) {
   const m = { ...moved, w: clamp(moved.w, 1, COLS), h: clamp(moved.h, 1, MAX_H) };
   m.x = clamp(m.x, 0, COLS - m.w);
@@ -163,8 +151,7 @@ export function place(items, moved) {
   return settle(placed);
 }
 
-// a narrower screen: small boxes get wider, the rest takes half or the whole width, in reading order; every row is
-// full there. small(id) names modules that still read well narrow (key figures): a quarter on a tablet, half on a phone.
+// small(id) names modules that still read well narrow (key figures): a quarter on a tablet, half on a phone.
 const WIDTH_FOR = {
   mid: (w, sm) => (w <= 4 || (sm && w <= 8) ? 6 : w <= 12 ? 12 : COLS),
   phone: (w, sm) => (w <= 4 || (sm && w <= 12) ? 12 : COLS),

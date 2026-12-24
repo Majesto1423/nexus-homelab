@@ -6,12 +6,8 @@ import { normalizeMac } from './netneigh.js';
 import { plans } from './netplans.js';
 import { HttpError, trimSlashes } from './util.js';
 
-// UniFi Network (UDM, UCG, Cloud Key or a self-hosted controller) with an API key: which device hangs on which
-// switch port or access point, for the network plan and "Neu im Netz". The classic controller API knows ports and
-// radios; when the key is not accepted there, the official integration API (UniFi Network 9 and newer) still tells
-// who is connected to which device, only without the port.
-// There can be several controllers (home, the parents' house …); each belongs to a network plan of its own and is
-// named like it (netplans.js).
+// The classic controller API knows ports and radios. When the key is not accepted there, the official integration API
+// (UniFi Network 9 and newer) still tells who is connected to which device, only without the port.
 
 export const UNIFI_DEFAULTS = { url: '', apiKey: '', site: 'default', verifyTls: false, neighbors: true };
 const agents = {
@@ -20,10 +16,8 @@ const agents = {
 };
 const CACHE_MS = 60000;
 
-/** every controller, as { plan, name, url, apiKey, … } */
 export const unifiConfigs = () => plans().filter((p) => p.unifi).map((p) => ({ ...UNIFI_DEFAULTS, ...p.unifi, plan: p.id, name: p.name }));
 const ready = (c) => Boolean(c?.url && c?.apiKey);
-/** is this controller set up; without one: is any */
 export const unifiReady = (c) => (c ? ready(c) : unifiConfigs().some(ready));
 
 class NotHere extends Error {}
@@ -63,7 +57,6 @@ async function get(c, base, path) {
 
 const n = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
 const KIND = { usw: 'Switch', uap: 'Access Point', udm: 'Router', ugw: 'Router', uxg: 'Router', ucg: 'Router', udr: 'Router', uck: 'Server' };
-// what UniFi shows instead of "Online"
 const STATE_CLASSIC = {
   0: 'getrennt', 2: 'wartet auf Übernahme', 4: 'wird aktualisiert', 5: 'wird eingerichtet', 6: 'meldet sich nicht mehr', 7: 'wird übernommen',
   9: 'Übernahme fehlgeschlagen', 10: 'isoliert', 11: 'isoliert',
@@ -79,8 +72,6 @@ const kindOfModel = (model, features) => {
   if (features.includes('switching')) return 'Switch';
   return 'Netzwerk';
 };
-
-// ---------- classic API ----------
 
 async function classic(c, base) {
   const site = encodeURIComponent(c.site || 'default');
@@ -125,8 +116,6 @@ async function classic(c, base) {
   return { mode: 'classic', devices, clients };
 }
 
-// ---------- integration API ----------
-
 async function pages(c, base, path) {
   const out = [];
   for (let offset = 0; offset < 2000; offset += 200) {
@@ -143,8 +132,8 @@ async function integration(c, base) {
   if (!site) throw new HttpError(502, 'UniFi meldet keine Site');
   const path = `/integration/v1/sites/${encodeURIComponent(site.id)}`;
   const list = await pages(c, base, `${path}/devices`);
-  // the list leaves out uplink and ports; one request per device, a few at a time. The features are taken from the
-  // list, where they are an array of names; the answer for one device has an object there
+  // The list leaves out uplink and ports, so one request per device. Features come from the list, where they are an
+  // array of names; the answer for one device has an object there.
   const details = [];
   for (let i = 0; i < list.length; i += 6) {
     details.push(...await Promise.all(list.slice(i, i + 6).map((d) => get(c, base, `${path}/devices/${encodeURIComponent(d.id)}`).then((x) => ({ ...x, features: d.features }), () => d))));
@@ -179,8 +168,6 @@ async function integration(c, base) {
   return { mode: 'integration', devices, clients, site: site.name };
 }
 
-// ---------- loading ----------
-
 // UniFi OS (UDM, UCG, Cloud Key Gen2) puts the network app under /proxy/network, a self-hosted controller does not
 async function load(c) {
   const root = trimSlashes(c.url.trim()).replace(/\/proxy\/network$/, '');
@@ -199,18 +186,16 @@ async function load(c) {
   throw denied || new HttpError(502, 'Unter dieser Adresse antwortet keine UniFi-Network-API. Adresse prüfen (z. B. https://192.168.1.1).');
 }
 
-const cache = new Map(); // plan id -> { at, key, value, error }
-const loading = new Map(); // plan id -> { key, promise }
+const cache = new Map();
+const loading = new Map();
 const cacheKey = (c) => `${c.url}|${c.site}|${c.apiKey}|${c.verifyTls}`;
 
-/** what one controller knows (cached for a minute, or `maxAge` ms) */
 export function controllerData(c, { fresh = false, maxAge = CACHE_MS } = {}) {
   const key = cacheKey(c);
   const hit = cache.get(c.plan);
   if (!fresh && hit?.key === key && Date.now() - hit.at < maxAge) {
     return hit.error ? Promise.reject(hit.error) : Promise.resolve(hit.value);
   }
-  // the devices checked at the same moment share one request
   const busy = loading.get(c.plan);
   if (busy?.key === key) return busy.promise;
   const promise = load(c).then((v) => {
@@ -227,15 +212,11 @@ export function controllerData(c, { fresh = false, maxAge = CACHE_MS } = {}) {
   return promise;
 }
 
-/** every controller that is set up: [{ c, data } | { c, error }] */
 export async function unifiEach({ fresh = false } = {}) {
   return Promise.all(unifiConfigs().filter(ready).map((c) => controllerData(c, { fresh }).then((data) => ({ c, data }), (error) => ({ c, error }))));
 }
 
-/**
- * all controllers together, every device and client marked with its plan ({ plan, planName }); null when none is
- * set up. One that fails is left out (listed in errors); when all fail, the first error is thrown.
- */
+/** One that fails is left out (listed in errors); when all fail, the first error is thrown. */
 export async function unifiData({ fresh = false } = {}) {
   const each = await unifiEach({ fresh });
   if (!each.length) return null;
@@ -268,10 +249,7 @@ export function unifiStatus(c) {
 
 export const forgetController = (plan) => cache.delete(Number(plan));
 
-// ---------- for the plan ----------
-
-// nodes and links of all controllers, each node with the plan of its controller. `unifi.error` is set when one of
-// them did not answer: then the plan is not complete.
+// `unifi.error` is set when one of them did not answer: then the plan is not complete
 export async function unifiPlan() {
   const each = await unifiEach();
   if (!each.length) return {};
@@ -281,7 +259,6 @@ export async function unifiPlan() {
   for (const { c, data } of each) {
     if (!data) continue;
     const part = controllerPlan(data, c.plan);
-    // the same device under two controllers (added twice): the first one keeps it
     for (const n of part.nodes) if (!seen.has(n.key)) { seen.add(n.key); nodes.push(n); }
     links.push(...part.links);
   }
@@ -337,16 +314,13 @@ function controllerPlan(data, plan) {
   return { nodes, links };
 }
 
-// ---------- monitoring (Netzwerk → Geräte, Überwachung „Status aus UniFi“) ----------
-// For devices that Nexus cannot reach itself, e.g. behind a firewall that drops ping and SNMP: the controllers are
-// asked instead. A UniFi device is up when UniFi has it online, anything else when it is in the list of connected
-// clients. By MAC address, in every controller.
+// A UniFi device is up when UniFi has it online, anything else when it is in the list of connected clients.
 
 const hostOf = (c) => { try { return new URL(c.url.trim()).hostname.toLowerCase(); } catch { return null; } };
 
 /**
- * { online, text, at } (`at`: when the controller answered, so the same answer is not counted twice), or
- * { unknown: text } when the controllers that could know did not answer
+ * { online, text, at } (`at`: so the same answer is not counted twice), or { unknown: text } when the controllers that
+ * could know did not answer
  */
 export async function unifiSeen(d, { maxAge = 20000 } = {}) {
   const mac = normalizeMac(d.mac);
@@ -374,7 +348,6 @@ export async function unifiSeen(d, { maxAge = 20000 } = {}) {
 
 const portLabel = (dev, idx) => (idx === null || idx === undefined ? null : dev?.ports.find((p) => p.idx === idx)?.name || `Port ${idx}`);
 
-/** what the controllers last told about a MAC address, for the device page; only from the cache, null when unknown */
 export function unifiAbout(macAddress) {
   const mac = normalizeMac(macAddress);
   if (!mac) return null;
@@ -406,10 +379,9 @@ export function unifiAbout(macAddress) {
 }
 
 /**
- * Byte counters of a device, in and out as the device sees them, from the last answer (costs no request):
- * { at, ports: [{ port, name, in, out }] }. A UniFi device has one entry per port; anything else has a single one
- * (port 0, no name), taken from its switch port when it is alone there, or from its access point. null: not known,
- * the integration API for example has no counters.
+ * { at, ports: [{ port, name, in, out }] } as the device sees them, from the last answer. Anything but a UniFi device
+ * has a single port 0, taken from its switch port when it is alone there, or from its access point. null: not known,
+ * the integration API has no counters.
  */
 export function unifiCounters(macAddress) {
   const mac = normalizeMac(macAddress);
@@ -431,8 +403,6 @@ export function unifiCounters(macAddress) {
   return null;
 }
 
-// ---------- "Neu im Netz" ----------
-
 const isPrivate = (ip) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip || '');
 
 export async function syncUnifiNeighbors() {
@@ -450,7 +420,6 @@ async function syncController(c) {
   const data = await controllerData(c, { fresh: true });
   const now = Date.now();
   const known = new Set(db.prepare('SELECT mac FROM net_neighbors').all().map((r) => r.mac));
-  // the first round of a controller is the inventory, not news
   const synced = getSetting('unifi_synced', {}).plans || [];
   const first = !synced.includes(c.plan);
   const fresh = [];

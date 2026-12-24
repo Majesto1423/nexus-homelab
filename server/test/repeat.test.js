@@ -1,4 +1,3 @@
-// The days of a repeated event (planner).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, test } from 'node:test';

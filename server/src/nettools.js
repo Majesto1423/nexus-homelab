@@ -7,8 +7,7 @@ import { ipToInt, intToIp, parseCidr } from './ipam.js';
 import { normalizeMac } from './netneigh.js';
 import { HttpError } from './util.js';
 
-// The tools of the network page: traceroute, DNS lookup, TCP port test and Wake-on-LAN. Hosts come from the form,
-// so they are checked before they reach a program: no leading dash, only the characters of names and addresses.
+// No leading dash: a program would take the host for an option.
 
 const HOST_RE = /^[\w.\-:]{1,253}$/;
 export function checkHost(host) {
@@ -17,13 +16,11 @@ export function checkHost(host) {
   return h;
 }
 
-// ---------- Traceroute ----------
-
 export function traceroute(host, maxHops = 20) {
   const h = checkHost(host);
   const hops = Math.max(1, Math.min(30, Number(maxHops) || 20));
   return new Promise((resolve, reject) => {
-    // UDP probes need no special rights; one probe per hop, two seconds each
+    // UDP probes need no special rights
     const proc = spawn('traceroute', ['-n', '-q', '1', '-w', '2', '-m', String(hops), h]);
     let out = '';
     let err = '';
@@ -43,7 +40,6 @@ export function traceroute(host, maxHops = 20) {
         const time = /([\d.]+) ms/.exec(m[2])?.[1];
         list.push({ hop: Number(m[1]), ip, ms: time ? Number(time) : null, note: /!([HNPX])/.exec(m[2])?.[0] || null });
       }
-      // names for the hops, but never longer than two seconds in all
       const names = await Promise.all(list.map((x) => (x.ip ? Promise.race([
         dns.promises.reverse(x.ip).then((n) => n[0] || null, () => null),
         new Promise((r) => { setTimeout(() => r(null), 2000); }),
@@ -52,8 +48,6 @@ export function traceroute(host, maxHops = 20) {
     });
   });
 }
-
-// ---------- DNS ----------
 
 export const DNS_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'SOA', 'PTR'];
 const DNS_ERRORS = {
@@ -86,8 +80,6 @@ export async function dnsLookup(name, type = 'A', server = '') {
     return { name: n, type: reverse ? 'PTR' : t, server: s || null, ms: Date.now() - t0, records: [], error: DNS_ERRORS[e.code] || e.message, ts: Date.now() };
   }
 }
-
-// ---------- TCP port ----------
 
 export function tcpTest(host, port) {
   const h = checkHost(host);
@@ -123,8 +115,6 @@ export function tcpTest(host, port) {
   });
 }
 
-// ---------- Wake-on-LAN ----------
-
 function magicPacket(mac) {
   const hex = String(normalizeMac(mac) || '').replace(/:/g, '');
   if (hex.length !== 12) throw new HttpError(400, 'Für Wake-on-LAN braucht das Gerät eine MAC-Adresse');
@@ -132,8 +122,8 @@ function magicPacket(mac) {
   return Buffer.concat([Buffer.alloc(6, 0xff), ...Array.from({ length: 16 }, () => m)]);
 }
 
-// where the packet goes: the broadcast address of the device's subnet (the Docker host has to forward it, see
-// the hint in the tools), its own address (works while the router still knows its MAC) and the local broadcast
+// The Docker host has to forward the subnet broadcast; the device's own address works while the router still knows its
+// MAC.
 export function wakeTargets(device) {
   const ip = device.ip?.trim();
   const out = [];
@@ -163,7 +153,7 @@ export async function wake(device) {
         try {
           await new Promise((resolve, reject) => sock.send(packet, port, addr, (e) => (e ? reject(e) : resolve())));
           if (port === 9) sent.push(addr);
-        } catch { /* one unreachable target does not stop the others */ }
+        } catch {}
       }
     }
   } finally {

@@ -4,7 +4,6 @@ import { agenda, addDays } from './planner.js';
 import { isoDay, yearBefore } from '../util.js';
 import { modulesOff, urlFilter } from '../modules.js';
 
-// One request for the dashboard's "Heute" card: what today holds across the life pages.
 // Every part is optional: a missing table or a failing module only drops that part.
 export const todayRouter = express.Router();
 
@@ -15,7 +14,6 @@ const MEAL_ORDER = { breakfast: 0, lunch: 1, snack: 2, dinner: 3 };
 function journalInfo(today) {
   const dates = new Set(db.prepare("SELECT date FROM journal_entries WHERE date >= ? AND (COALESCE(title, '') != '' OR COALESCE(content, '') NOT IN ('', '<p></p>') OR mood IS NOT NULL)").all(addDays(today, -400)).map((r) => r.date));
   const entry = db.prepare('SELECT title, mood FROM journal_entries WHERE date = ?').get(today);
-  // streak counts back from today, or from yesterday while today is still open
   let day = dates.has(today) ? today : addDays(today, -1);
   let streak = 0;
   while (dates.has(day)) { streak++; day = addDays(day, -1); }
@@ -50,7 +48,6 @@ todayRouter.get('/dashboard/today', (req, res) => {
   const shopping = safe(() => db.prepare("SELECT COUNT(*) AS n FROM shopping_items WHERE checked_at IS NULL").get().n, null);
 
 
-  // deadlines from letters and warranties within two weeks
   const deadlines = [];
   safe(() => {
     for (const l of db.prepare("SELECT id, title, sender, due_date FROM letters WHERE status != 'done' AND due_date IS NOT NULL AND due_date <= ? ORDER BY due_date LIMIT 5").all(addDays(today, 14))) {
@@ -74,7 +71,6 @@ todayRouter.get('/dashboard/today', (req, res) => {
 
   const wishes = safe(() => db.prepare("SELECT COUNT(*) AS n FROM wishes WHERE status = 'open' AND target_price IS NOT NULL AND price IS NOT NULL AND price <= target_price").get().n, 0);
 
-  // the day as a list for the dashboard's agenda: tasks, events and layers (waste, birthdays …) of today and tomorrow
   const overdueList = (off.has('planner') ? [] : safe(() => db.prepare('SELECT id, title, due_date FROM tasks WHERE done_at IS NULL AND parent_id IS NULL AND due_date < ? ORDER BY due_date LIMIT 5').all(today), []))
     .map((t) => ({ title: t.title, days: daysBetween(t.due_date, today), url: `/planner/tasks?task=${t.id}` }));
   const line = (i) => ({

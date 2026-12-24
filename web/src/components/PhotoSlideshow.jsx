@@ -23,7 +23,7 @@ export default function PhotoSlideshow({ height = 240 }) {
   const [state, setState] = useState({ loading: true });
   const [photos, setPhotos] = useState([]);
   const [index, setIndex] = useState(0);
-  // two stacked layers so the next photo can fade in over the current one
+  // two layers, so the next photo can fade in over the current one
   const [layers, setLayers] = useState([null, null]);
   const [front, setFront] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -49,7 +49,6 @@ export default function PhotoSlideshow({ height = 240 }) {
       .catch((e) => alive && setState({ error: e }));
     return () => { alive = false; };
   }, [loadBatch, tries]);
-  // mostly Immich is just restarting
   useEffect(() => {
     if (!state.error || state.error.code === 'not_configured') return undefined;
     const id = setTimeout(() => setTries((n) => n + 1), 60000);
@@ -63,7 +62,6 @@ export default function PhotoSlideshow({ height = 240 }) {
       let list = photos;
       let next = index + dir;
       if (next >= list.length) {
-        // end of the batch: fetch a fresh random set
         list = await loadBatch().catch(() => photos);
         if (!list.length) list = photos;
         next = 0;

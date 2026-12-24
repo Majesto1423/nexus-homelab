@@ -2,12 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 
-// Up to version 1.4 Nexus had one account and everything was in homelab.db. This moves the private tables of that
-// account to users/<id>/personal.db, once. It is safe to interrupt: the personal file appears under its final name
-// only when it is complete, and homelab.db is cleaned up in one transaction afterwards.
+// Up to version 1.4 Nexus had one account and everything was in homelab.db. Safe to interrupt: the personal file gets
+// its final name only when it is complete, and homelab.db is cleaned up in one transaction afterwards.
 
-// everything that stays in homelab.db; any other table (also of long gone features) is private. A new common table
-// has to be listed here, or a fresh installation drops it on its first start
+// Any other table is private: a new common table has to be listed here, or a fresh installation drops it on its first
+// start.
 export const COMMON_TABLES = new Set([
   'users', 'sessions', 'login_attempts', 'settings', 'alerts',
   'services', 'service_checks', 'docs', 'inventory', 'inventory_boards', 'racks', 'rack_devices', 'rack_cables',
@@ -56,7 +55,6 @@ export function splitDatabase({ base, file, homeDir, splitSetting, PERSONAL_SETT
         }
         for (const t of tables(c)) if (COMMON_TABLES.has(t) && !(t === 'task_lists' && hasKind)) c.exec(`DROP TABLE ${q(t)}`);
         if (hasKind) {
-          // shopping lists were stored with the task lists; renaming keeps the references of the entries
           c.exec("DELETE FROM task_lists WHERE kind IS NOT 'shopping'; ALTER TABLE task_lists RENAME TO shopping_lists");
         }
       })();
@@ -71,7 +69,6 @@ export function splitDatabase({ base, file, homeDir, splitSetting, PERSONAL_SETT
     for (const t of own) base.exec(`DROP TABLE ${q(t)}`);
     if (hasKind) base.exec("DELETE FROM task_lists WHERE kind = 'shopping'");
     for (const row of all) {
-      // the place of the weather stays as the default for further accounts
       if (!PERSONAL_SETTINGS[row.key] || row.key === 'weather') continue;
       const { common } = splitSetting(row.key, value(row));
       if (common) put.run(row.key, JSON.stringify(common));

@@ -1,4 +1,3 @@
-// Notification groups over the API: admins decide who is in them, whoever may edit the network which devices they are about.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { mailServer, setupAdmin, startServer } from './helpers.js';

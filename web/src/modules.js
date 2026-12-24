@@ -6,9 +6,8 @@ import {
 import { api } from './api.js';
 import { can, onUser } from './access.js';
 
-// The tabs that can be switched off under Einstellungen → Module; `id` is also the first part of the address.
-// Keep the ids in sync with server/src/modules.js. `needs`: what it takes besides Nexus (shown on the first start).
-// `shared`: the same for everybody; in all other modules each account has its own data.
+// `id` is also the first part of the address; keep the ids in sync with server/src/modules.js. `needs`: what it takes
+// besides Nexus. `shared`: the same for everybody; in all other modules each account has its own data.
 export const MODULES = [
   { id: 'planner', shared: true, section: 'Übersicht', label: 'Planer', icon: CalendarCheck, text: 'Aufgaben, Termine, Müllabfuhr und Erinnerungen' },
   { id: 'finance', section: 'Alltag', label: 'Finanzen', icon: Wallet, text: 'Ausgaben mit Kategorien' },
@@ -29,18 +28,18 @@ export const MODULES = [
   { id: 'docs', shared: true, section: 'Ablage', label: 'Dokumente', icon: FileText, text: 'Dokumentation und gescannte Briefe' },
   { id: 'files', section: 'Ablage', label: 'Dateien', icon: FolderOpen, text: 'Dateiablage auf dem Server' },
 ];
-// rights that are given separately although they are no module of their own (EXTRA_AREAS in server/src/access.js)
+// rights without a module of their own (EXTRA_AREAS in server/src/access.js)
 export const EXTRA_AREAS = [
   { id: 'homeassistant', shared: true, section: 'Homelab', label: 'Home Assistant', icon: House, text: 'Werte und Schalter auf dem Dashboard' },
   { id: 'letters', section: 'Ablage', label: 'Briefe', icon: Mail, text: 'Gescannte Briefe unter Dokumente' },
 ];
 export const MODULE = Object.fromEntries(MODULES.map((m) => [m.id, m]));
 
-// the last known state is kept on the device, so switched-off tabs don't flash up while the page loads
+// kept on the device, so switched-off tabs don't flash up while the page loads
 const KEY = 'hl-modules-off';
 const listeners = new Set();
-let stored = []; // switched off for everybody, or no right to it
-let disabled = new Set(); // only the former, for the admin page
+let stored = [];
+let disabled = new Set();
 let off = new Set();
 try { const list = JSON.parse(localStorage.getItem(KEY) || '[]'); if (Array.isArray(list)) stored = list; } catch {}
 
@@ -57,7 +56,6 @@ function apply(r) {
   refresh();
 }
 refresh();
-// the rights are known before the first page is shown, so nothing flashes up that is not allowed
 onUser(refresh);
 
 export const loadModules = () => api.get('/api/modules').then(apply).catch(() => {});
@@ -65,12 +63,10 @@ export const saveModules = (list) => api.put('/api/modules', { off: list }).then
 export const isDisabled = (id) => disabled.has(id);
 
 const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
-/** ids of the modules that are not available to this person (a Set); re-renders when that changes */
 export const useModulesOff = () => useSyncExternalStore(subscribe, () => off);
 
 export const moduleOn = (id) => !off.has(id);
 
-// the module an address belongs to, null for the dashboard, the settings and other sites
 export function moduleOfUrl(url) {
   if (/^\/docs\/briefe(?:[/?#]|$)/.test(url || '')) return 'letters';
   const id = /^\/([a-z]+)(?:[/?#]|$)/.exec(url || '')?.[1];

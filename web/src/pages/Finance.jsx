@@ -8,9 +8,6 @@ import { Field, LoadError, Modal, PageSkeleton, toast, useLoad } from '../compon
 import { todayIso } from '../planner.js';
 import { Count, MotionList } from '../motion.jsx';
 
-// Finanzen: an expense book. Every entry is money spent, with a category; Tagebuch, Essen, Reisen and
-// Wunschliste book their costs here as well.
-
 const CATEGORIES = [
   'Wohnen', 'Nebenkosten', 'Lebensmittel', 'Restaurant & Café', 'Mobilität', 'Versicherungen', 'Abos & Verträge', 'Internet & Telefon',
   'Freizeit', 'Shopping', 'Gesundheit', 'Urlaub', 'Technik & Homelab', 'Geschenke', 'Bildung', 'Steuern & Gebühren', 'Sonstiges',
@@ -30,7 +27,6 @@ const pref = {
   set: (k, v) => { try { localStorage.setItem(`fin.${k}`, v); } catch {} },
 };
 
-// the standard list plus every category used so far
 const categoryList = (used) => [...CATEGORIES, ...used.map((c) => c.category).filter((c) => !CATEGORIES.includes(c))];
 
 function MonthNav({ month, setMonth }) {
@@ -53,8 +49,6 @@ function Stat({ label, value, sub }) {
     </div>
   );
 }
-
-// ---------- dialog ----------
 
 function TxModal({ tx, categories, onClose, onSaved }) {
   const [v, setV] = useState(() => ({ date: todayIso(), ...tx }));
@@ -117,8 +111,6 @@ function exportCsv(list) {
   }
   downloadBlob(new Blob([`﻿${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' }), `ausgaben-${todayIso()}.csv`);
 }
-
-// ---------- views ----------
 
 function TxList({ list, onOpen }) {
   const groups = useMemo(() => {
@@ -233,7 +225,6 @@ function Transactions({ reloadKey, openTx }) {
   const [month, setMonth] = useState(params.get('month') || thisMonth());
   const [category, setCategory] = useState(params.get('category') || '');
   const [query, setQuery] = useState('');
-  // links from the overview and the dashboard carry filters in the URL; apply them and clean up
   useEffect(() => {
     if (!params.get('month') && !params.has('category')) return;
     if (params.get('month')) { setMode('month'); setMonth(params.get('month')); }
@@ -242,12 +233,11 @@ function Transactions({ reloadKey, openTx }) {
     next.delete('month');
     next.delete('category');
     setParams(next, { replace: true });
-  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params]);
 
   const year = month.slice(0, 4);
   const range = mode === 'month' ? `from=${month}-01&to=${monthEnd(month)}` : mode === 'year' ? `from=${year}-01-01&to=${year}-12-31` : '';
   const { data: list, stale, error, reload } = useLoad(range, (signal) => api.get(`/api/finance/transactions?${range}`, signal), [reloadKey]);
-  // a hit of the search (Strg K) opens the expense itself, once its month is there
   useEffect(() => {
     if (!params.get('tx') || params.get('month') || !list || stale) return;
     const tx = list.find((t) => t.id === Number(params.get('tx')));
@@ -255,7 +245,7 @@ function Transactions({ reloadKey, openTx }) {
     const next = new URLSearchParams(params);
     next.delete('tx');
     setParams(next, { replace: true });
-  }, [params, list, stale]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params, list, stale]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -324,7 +314,6 @@ export default function Finance() {
   }, []);
   useEffect(() => { reload(); }, [reload]);
 
-  // ?add=1 (dashboard card, launcher shortcut or push message of the Android app) opens a new expense right away
   const [params, setParams] = useSearchParams();
   useEffect(() => {
     if (params.get('add') !== '1') return;
@@ -332,7 +321,7 @@ export default function Finance() {
     next.delete('add');
     setParams(next, { replace: true });
     setModal({});
-  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params]);
 
   const saved = (msg = 'Gespeichert') => { setModal(null); reload(); toast(msg); };
   const openTx = (tx) => setModal(tx || {});
@@ -360,7 +349,6 @@ export default function Finance() {
       {current === 'overview' && <Overview month={month} setMonth={setMonth} reloadKey={reloadKey} onAdd={() => openTx()} openTx={openTx} />}
       {current === 'transactions' && <Transactions reloadKey={reloadKey} openTx={openTx} />}
 
-      {/* on phones the button in the header scrolls away; this one stays at the thumb */}
       {!modal && <button className="fin-fab" onClick={() => openTx()} aria-label="Ausgabe hinzufügen"><Plus size={24} /></button>}
 
       {modal && <TxModal tx={modal} categories={categories} onClose={() => setModal(null)} onSaved={saved} />}

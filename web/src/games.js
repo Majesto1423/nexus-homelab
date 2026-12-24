@@ -1,5 +1,3 @@
-// helpers shared by the Spiele page and its dashboard card (kept apart so the card doesn't pull in the page)
-
 export const GAME_STATUS = {
   playing: { label: 'Spiele ich', tone: 'accent' },
   planned: { label: 'Geplant', tone: '' },
@@ -10,7 +8,6 @@ export const GAME_STATUS = {
 
 const num = (v, d = 0) => Number(v).toLocaleString('de-DE', { maximumFractionDigits: d });
 
-// play time in minutes → "45 Min.", "2,5 Std.", "120 Std."
 export function hours(min) {
   if (!min) return '0 Std.';
   if (min < 60) return `${Math.round(min)} Min.`;

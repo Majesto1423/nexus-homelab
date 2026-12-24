@@ -1,5 +1,3 @@
-// The stored SNMP community of a device: whoever may edit the network, but is no admin, never sees it and must not be
-// able to have it sent to a computer of their own.
 import assert from 'node:assert/strict';
 import dgram from 'node:dgram';
 import { after, before, beforeEach, test } from 'node:test';
@@ -43,7 +41,6 @@ test('testing another address needs the community again', async () => {
   const r = await editor.post('/api/snmp-test', { id, ip: HERE });
   assert.equal(r.status, 400);
   assert.match(r.data.error, /Community noch einmal/);
-  // neither does an access that doesn't exist fall back to the stored one
   assert.equal((await editor.post('/api/snmp-test', { id, ip: HERE, snmp_profile: 999 })).status, 200);
   assert.equal((await editor.post('/api/snmp-test', { id, ip: HERE, snmp_community: 'eigene' })).status, 200);
   if (listener) assert.ok(heard.length > 0, 'the listener hears the tests');
@@ -61,7 +58,6 @@ test('a new address needs the community again as well', async () => {
   assert.equal(r.status, 400);
   assert.match(r.data.error, /Community noch einmal/);
   assert.equal((await device()).ip, THERE);
-  // without an address the name counts
   assert.equal((await editor.put(`/api/net-devices/${id}`, { ip: '', hostname: 'localhost' })).status, 400);
   assert.equal((await editor.put(`/api/net-devices/${id}`, { ip: HERE, snmp_community: 'neue' })).status, 200);
   assert.equal((await device()).has_community, true);

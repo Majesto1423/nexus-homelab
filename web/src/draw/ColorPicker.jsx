@@ -3,15 +3,14 @@ import { useFocusInside, useLayer } from '../leave.js';
 import { hexToHsv, hsvToHex, parseHex, wheelColor, wheelPoint } from './color.js';
 import Slider from './Slider.jsx';
 
-// The colour wheel: hue around it, saturation from the middle to the edge, brightness on a slider below.
 // onChange gets every colour on the way, onPick the one the pointer or key was released on.
 export function ColorPicker({ value, onChange, onPick }) {
   const [hsv, setHsv] = useState(() => hexToHsv(value));
   const [seen, setSeen] = useState(value);
-  const last = useRef(null); // changed, but not picked yet
+  const last = useRef(null);
   const dragging = useRef(false);
 
-  // the colour came from elsewhere (swatch, pipette). Grey has no hue of its own and black no saturation: keep the point
+  // Grey has no hue of its own and black no saturation: keep the point.
   if (value !== seen) {
     setSeen(value);
     if (hsvToHex(hsv) !== value) {
@@ -69,7 +68,6 @@ export function ColorPicker({ value, onChange, onPick }) {
         aria-valuemin={0} aria-valuemax={359} aria-valuenow={hue} aria-valuetext={`Farbton ${hue} Grad, Sättigung ${Math.round(hsv.s * 100)} Prozent`}
         onPointerDown={onDown} onPointerMove={(e) => { if (dragging.current && e.isPrimary) toPointer(e); }} onPointerUp={onUp} onPointerCancel={onUp}
         onKeyDown={onKey} onKeyUp={pick} onBlur={pick}>
-        {/* darker with the brightness, but never so dark that the colours cannot be told apart */}
         <i className="dr-wheel-dim" style={{ opacity: (1 - hsv.v) * 0.6 }} />
         <i className="dr-wheel-dot" style={{ left: `${50 + at.x * 50}%`, top: `${50 + at.y * 50}%`, background: value }} />
       </div>
@@ -83,7 +81,7 @@ export function ColorPicker({ value, onChange, onPick }) {
 }
 
 function HexField({ value, onPick }) {
-  const [text, setText] = useState(null); // only while someone types
+  const [text, setText] = useState(null);
   const done = () => {
     const c = parseHex(text);
     if (c && c !== value) onPick(c);
@@ -96,7 +94,6 @@ function HexField({ value, onPick }) {
   );
 }
 
-/** the wheel above the canvas, opened with the colour button of the tool rail. A tap beside it only closes it. */
 export function ColorPopover({ onClose, children }) {
   const box = useRef();
   useLayer(onClose);

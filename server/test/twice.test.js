@@ -1,4 +1,3 @@
-// The same request arriving twice (double click, second device, an answer that got lost on the way) counts once.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setupAdmin, startServer } from './helpers.js';
@@ -42,6 +41,5 @@ test('a repeating task moves on by one date, and back by one', async () => {
   // moved on another device meanwhile: what is shown is old, but nothing of it was done yet
   await ok(admin.put(`/api/planner/tasks/${task.id}`, { due_date: '2027-03-10' }));
   assert.equal(await tick(true, '2027-03-08'), '2027-03-17');
-  // without `due`, as in an old browser tab
   assert.equal(await tick(true, undefined), '2027-03-24');
 });

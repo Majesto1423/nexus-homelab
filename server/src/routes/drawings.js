@@ -5,10 +5,8 @@ import multer from 'multer';
 import { db, keepUser, personalSchema, userDir } from '../db.js';
 import { HttpError, ah, text, uploadLimit } from '../util.js';
 
-// Zeichnen: drawings made of layers. The layer list (names, order, opacity, blend mode, image transforms)
-// is JSON in the table. A paint layer is a base bitmap drawings/<id>/<layer>.png plus its strokes and
-// fills in <layer>.json (kept apart so the stroke eraser can remove one whole stroke); image layers point at
-// an uploaded picture (/api/images/…). The client only sends the paint layers that changed since the last save.
+// A paint layer is drawings/<id>/<layer>.png plus its strokes in <layer>.json, so the eraser can remove a whole stroke.
+// The client only sends layers that changed.
 
 personalSchema(() => {
   db.exec(`
@@ -52,7 +50,6 @@ function cleanMesh(m) {
   return { n, d: m.d.map((v) => num(v, -1e5, 1e5)) };
 }
 
-// keep only known fields, so the stored JSON stays small and predictable
 function cleanDoc(raw, width, height) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.layers)) throw new HttpError(400, 'Ungültige Zeichnung');
   if (raw.layers.length > MAX_LAYERS) throw new HttpError(400, `Höchstens ${MAX_LAYERS} Ebenen`);
@@ -77,7 +74,6 @@ function cleanDoc(raw, width, height) {
         x: num(l.x, -1e5, 1e5), y: num(l.y, -1e5, 1e5),
         sx: num(l.sx, 0.001, 1000, 1), sy: num(l.sy, 0.001, 1000, 1),
         rot: num(l.rot, -100, 100), flipX: !!l.flipX, flipY: !!l.flipY,
-        // wrapped around an arm (cylinder warp)
         wrap: num(l.wrap, 0, 1), tilt: num(l.tilt, -1, 1), taper: num(l.taper, -0.6, 0.6), shade: num(l.shade, 0, 1), ink: num(l.ink, 0, 1),
         mesh: cleanMesh(l.mesh),
       };
@@ -98,7 +94,6 @@ const getRow = (id) => {
   if (!row) throw new HttpError(404, 'Zeichnung nicht gefunden');
   return row;
 };
-// thumb: is there a preview? The first save writes it
 const summary = (r) => ({
   id: r.id, title: r.title, width: r.width, height: r.height, created_at: r.created_at, updated_at: r.updated_at,
   layers: JSON.parse(r.doc).layers.length, thumb: fs.existsSync(path.join(dirOf(r.id), 'thumb.png')),
@@ -169,7 +164,6 @@ drawingsRouter.put('/drawings/:id', saveUpload, (req, res) => {
     writes.push([f.fieldname === 'thumb' ? 'thumb.png' : `${m[2]}.${m[1] === 'ops' ? 'json' : 'png'}`, f.buffer]);
   }
   for (const [name, buf] of writes) writeAtomic(path.join(dir, name), buf);
-  // layers that were deleted or turned into something else leave no file behind
   for (const name of fs.readdirSync(dir)) {
     const m = /^([a-z0-9]{1,24})\.(png|json)$/.exec(name);
     if (m && m[1] !== 'thumb' && !paintIds.has(m[1])) fs.rmSync(path.join(dir, name), { force: true });
@@ -205,7 +199,7 @@ const sendPng = (res, file) => {
   res.sendFile(file, { headers: { 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Type': 'image/png' } });
 };
 
-// the client adds ?v=<rev> / ?v=<updated_at>, so these can be cached for good
+// the client adds ?v=…, so these can be cached for good
 drawingsRouter.get('/drawings/:id/thumb.png', ah(async (req, res) => {
   sendPng(res, path.join(dirOf(getRow(req.params.id).id), 'thumb.png'));
 }));

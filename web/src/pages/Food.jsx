@@ -16,9 +16,6 @@ import { moduleOn } from '../modules.js';
 import { WD_SHORT, WD_LONG, addDays, fmtDay, isDay, isoWeek, relDay, todayIso, weekStart, weekdayOf } from '../planner.js';
 import { MotionList } from '../motion.jsx';
 
-// Essen: weekly meal plan (grid like the Planer), recipes with import and cooking mode, shopping list
-// that is booked into Finanzen when a trip is finished. CSS prefix `fd-`.
-
 const MEALS = [['breakfast', 'Frühstück'], ['lunch', 'Mittag'], ['dinner', 'Abend']];
 const MEAL_LABEL = { breakfast: 'Frühstück', lunch: 'Mittagessen', dinner: 'Abendessen', snack: 'Snack' };
 const SECTION_COLOR = {
@@ -42,7 +39,6 @@ const useMobile = () => {
 
 const zutaten = (n) => `${n} ${n === 1 ? 'Zutat' : 'Zutaten'}`;
 
-// placeholder for recipes without a photo: a warm gradient with the first letter
 const HUES = [18, 32, 142, 199, 262, 340, 48, 170];
 function Thumb({ recipe, className = '' }) {
   if (recipe?.image) return <span className={`fd-img ${className}`} style={{ backgroundImage: `url(${recipe.image})` }} />;
@@ -63,8 +59,6 @@ function Stepper({ value, onChange, min = 0.5, step = 1, label = 'Portionen' }) 
   );
 }
 
-// ---------- add to plan (recipe search + free text) ----------
-
 function PlanPicker({ date, meal, recipes, onClose, onDone, preset }) {
   const [q, setQ] = useState('');
   const [d, setD] = useState(date || todayIso());
@@ -81,7 +75,7 @@ function PlanPicker({ date, meal, recipes, onClose, onDone, preset }) {
     setBusy(true);
     try { await api.post('/api/food/plan', { date: d, meal: m, servings, ...body }); onDone(); onClose(); } catch (e) { toast(e.message, true); setBusy(false); }
   };
-  useEffect(() => { if (preset) add({ recipe_id: preset }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (preset) add({ recipe_id: preset }); }, []);
   if (preset) return null;
   return (
     <Modal title="Essen planen" onClose={onClose} className="fd-picker" asks={false}>
@@ -114,10 +108,10 @@ function PlanEntryModal({ entry, onClose, onDone }) {
   const url = `/api/food/plan/${entry.id}`;
   const [e, setE] = useState(entry);
   const navigate = useNavigate();
-  // title and note save themselves while typing; an answer never changes them
+  // an answer never changes title and note, they save themselves while typing
   const show = (saved) => { setE((x) => ({ ...saved, title: x.title, note: x.note })); onDone(); };
   const texts = useAutosave(url, { name: `„${e.label}“`, onSaved: show });
-  useEffect(() => { setE(texts.resume(entry)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setE(texts.resume(entry)); }, []);
   const typeTitle = (title) => {
     setE((x) => ({ ...x, title }));
     if (title.trim()) texts.change({ title }); else texts.forget('title');
@@ -163,8 +157,6 @@ function PlanEntryModal({ entry, onClose, onDone }) {
     </Modal>
   );
 }
-
-// ---------- shopping preview: ingredients of the planned meals ----------
 
 function ShoppingPreview({ from, to, lists, onClose, onDone }) {
   const [rows, setRows] = useState(null);
@@ -218,8 +210,6 @@ function ShoppingPreview({ from, to, lists, onClose, onDone }) {
   );
 }
 
-// ---------- week plan ----------
-
 function PlanView({ anchor, recipes, meta, reloadMeta, mobile }) {
   const start = weekStart(anchor);
   const end = addDays(start, 6);
@@ -229,7 +219,7 @@ function PlanView({ anchor, recipes, meta, reloadMeta, mobile }) {
     const from = start < today ? today : start;
     const [planned, ingredients] = await Promise.all([
       api.get(`/api/food/plan?from=${start}&to=${end}`, signal),
-      from <= end ? api.get(`/api/food/plan/ingredients?from=${from}&to=${end}`, signal) : null, // null: the week is over
+      from <= end ? api.get(`/api/food/plan/ingredients?from=${from}&to=${end}`, signal) : null,
     ]);
     return { planned, ingredients };
   });
@@ -369,7 +359,6 @@ function PlanView({ anchor, recipes, meta, reloadMeta, mobile }) {
   );
 }
 
-// a recipe chosen first: just ask when
 function QuickPlan({ recipe, date, onClose, onDone }) {
   const [d, setD] = useState(date);
   const [m, setM] = useState('dinner');
@@ -391,8 +380,6 @@ function QuickPlan({ recipe, date, onClose, onDone }) {
     </Modal>
   );
 }
-
-// ---------- recipes ----------
 
 function RecipesView({ recipes, meta, reload }) {
   const navigate = useNavigate();
@@ -476,7 +463,7 @@ function RecipeDetail({ id, reload, lists }) {
   const { data: r, error, reload: load, setData: setR } = useLoad(id, (signal) => api.get(`/api/food/recipes/${id}`, signal));
   const [servings, setServings] = useState(() => Number(params.get('servings')) || 1);
   const [done, setDone] = useState({});
-  const [cook, setCook] = useState(null); // index of the step the cooking mode starts at
+  const [cook, setCook] = useState(null);
   const [plan, setPlan] = useState(false);
   const [busy, once] = useBusy();
   if (error) return <LoadError error={error} onRetry={load}><Link className="btn sm" to="/food/recipes">Zu den Rezepten</Link></LoadError>;
@@ -501,8 +488,8 @@ function RecipeDetail({ id, reload, lists }) {
     reload();
     navigate('/food/recipes');
   };
-  let n = 0; // restarts at every chapter
-  let ci = 0; // counts the steps without headings, as the cooking mode does
+  let n = 0;
+  let ci = 0;
   return (
     <div className="fd-detail">
       <div className="fd-detail-top">
@@ -592,7 +579,7 @@ function CookMode({ r, start = 0, servings, factor, onClose }) {
       if (e.key === 'ArrowLeft') setI((x) => Math.max(0, x - 1));
     };
     window.addEventListener('keydown', onKey);
-    // keep the screen on where the browser allows it (needs https, so mostly in the app)
+    // keeps the screen on; needs https, so mostly in the app
     let lock = null;
     navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
     return () => { window.removeEventListener('keydown', onKey); lock?.release().catch(() => {}); };
@@ -634,11 +621,10 @@ function CookMode({ r, start = 0, servings, factor, onClose }) {
   );
 }
 
-// a step "## Für den Teig" starts a group; the editor shows it like an ingredient group ("Für den Teig:")
+// "## Für den Teig" starts a group, shown as "Für den Teig:"
 const stepHead = (s) => (s.startsWith('## ') ? s.slice(3) : null);
 
-// steps for the cooking mode: headings dropped, each step knows its chapter and its number in it (every chapter counts from 1);
-// headings without steps don't become chapters
+// every chapter counts from 1; headings without steps don't become chapters
 function cookChapters(list) {
   const steps = [];
   const chapters = [];
@@ -693,8 +679,7 @@ function RecipeEditor({ id, reload }) {
       fill(draft || { title: '', servings: 1, tags: [], steps: [], ingredients: [] });
     }
   };
-  useEffect(open, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  // live preview of how the ingredient lines are understood
+  useEffect(open, [id]);
   useEffect(() => {
     const lines = ingText.split('\n').filter((l) => l.trim() && !/:\s*$/.test(l.trim()));
     if (!lines.length) { setParsed([]); return undefined; }
@@ -703,7 +688,7 @@ function RecipeEditor({ id, reload }) {
   }, [ingText]);
   if (!r) return <PageSkeleton error={error} onRetry={open}><Link className="btn sm" to="/food/recipes">Alle Rezepte</Link></PageSkeleton>;
   const set = (patch) => { setTyped(true); setR((x) => ({ ...x, ...patch })); };
-  const back = () => (window.history.state?.idx ? navigate(-1) : mayLeave() && navigate('/food/recipes')); // opened by a link there is nothing to go back to
+  const back = () => (window.history.state?.idx ? navigate(-1) : mayLeave() && navigate('/food/recipes'));
   const save = async () => {
     setBusy(true);
     try {
@@ -764,8 +749,6 @@ function RecipeEditor({ id, reload }) {
   );
 }
 
-// ---------- shopping list ----------
-
 function ItemModal({ item, sections, onClose, onSaved }) {
   const [v, setV] = useState({ name: item.name, amount: item.amount ?? '', unit: item.unit || '', section: item.section || 'Sonstiges', note: item.note || '', price: amountInput(item.price) });
   const save = async () => {
@@ -822,7 +805,7 @@ function Checkout({ list, items, onClose, onDone }) {
   const [busy, once] = useBusy();
   const go = once(async () => {
     try {
-      if (!await sendTicks()) throw new Error(NOT_SENT); // what is ticked only here would stay on the list
+      if (!await sendTicks()) throw new Error(NOT_SENT);
       const r = await api.post(`/api/food/lists/${list.id}/checkout`, { store: v.store, amount: v.book ? amount : null, book: v.book, date: v.date, count });
       if (v.store) pref.set('store', v.store);
       if (moduleOn('finance')) pref.set('book', v.book ? '1' : '0');
@@ -903,9 +886,8 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
   const [trips, setTrips] = useState(false);
   const { ticks, waiting } = useTicks();
 
-  const loadFrequent = useCallback(() => { if (list) api.get(`/api/food/lists/${list.id}/frequent`).then(setFrequent).catch(() => {}); }, [list?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadFrequent = useCallback(() => { if (list) api.get(`/api/food/lists/${list.id}/frequent`).then(setFrequent).catch(() => {}); }, [list?.id]);
   useEffect(() => { setItems(null); loadFrequent(); }, [loadFrequent]);
-  // live: what is typed on the PC shows up on the phone while the list is open
   const [error, setError] = useState(null);
   const changes = useRef(0);
   const changed = (xs) => { changes.current += 1; setItems(xs); };
@@ -931,7 +913,6 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
     try { const r = await api.post(`/api/food/lists/${list.id}/items`, { text: t }); changed(r.items); reloadMeta(); loadFrequent(); } catch (e) { setText((now) => now || t); toast(e.message, true); }
   };
   const toggle = (it) => tick(it.id, !it.checked_at);
-  // the ticked ones, or everything
   const clear = async (everything) => {
     try {
       if (!everything && !await sendTicks()) throw new Error(NOT_SENT);
@@ -1016,8 +997,6 @@ function ShoppingView({ meta, reloadMeta, mobile }) {
   );
 }
 
-// ---------- page ----------
-
 export default function Food() {
   const { tab: rawTab, id, action } = useParams();
   const tab = ['recipes', 'list'].includes(rawTab) ? rawTab : 'plan';
@@ -1032,7 +1011,6 @@ export default function Food() {
   if (!meta || !recipes) return <PageSkeleton error={error || noRecipes} onRetry={reload} />;
   const openItems = meta.lists.reduce((s, l) => s + l.open, 0);
 
-  // recipe pages have their own header
   if (tab === 'recipes' && id) {
     // key: another recipe starts empty instead of taking over what belongs to the one before
     if (id === 'new' || action === 'edit') return <div className="fd"><RecipeEditor key={id} id={id === 'new' ? null : Number(id)} reload={reload} /></div>;

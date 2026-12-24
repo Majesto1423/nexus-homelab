@@ -12,15 +12,13 @@ import { checkPassword, hashPassword } from './passwords.js';
 const COOKIE = 'hl_session';
 const SESSION_TTL = 30 * 24 * 3600 * 1000;
 
-// lockout: failures within the window, per IP and per account
 const WINDOW = 15 * 60 * 1000;
 const MAX_PER_IP = 5;
 const MAX_PER_USER = 10;
 // compared against when the user doesn't exist, so the response time doesn't reveal valid names
 const DUMMY_HASH = bcrypt.hashSync('homelab-portal-dummy', 12);
 
-// cookies are shared by every port of the host, so a broken one from another app must not break the portal
-// (only the one cookie is read: no object keyed by names a client chose)
+// a broken cookie from another app on the same host must not break the portal
 function cookieValue(header, name) {
   for (const part of String(header ?? '').split(';')) {
     const i = part.indexOf('=');
@@ -44,7 +42,6 @@ export function sessionUser(req) {
     'SELECT u.id, u.username, u.is_admin, u.permissions, s.rowid AS session FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires > ?'
   ).get(token, Date.now());
   if (!user) return null;
-  // "last active" for the session list, written at most once a minute
   if (Date.now() - (touched.get(token) || 0) > 60000) {
     forgetOldTouches(Date.now());
     touched.set(token, Date.now());
@@ -56,14 +53,12 @@ export function sessionUser(req) {
 function startSession(req, res, userId) {
   const token = crypto.randomBytes(32).toString('hex');
   const now = Date.now();
-  // from now on the account is in use, a link from an invitation must not set another password
   db.prepare('UPDATE users SET joined_at = COALESCE(joined_at, ?), invite_hash = NULL, invite_expires = NULL WHERE id = ?').run(now, userId);
   db.prepare('INSERT INTO sessions (token, user_id, expires, created_at, last_seen, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(token, userId, now + SESSION_TTL, now, now, req.ip, String(req.headers['user-agent'] || '').slice(0, 300));
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', maxAge: SESSION_TTL, path: '/', secure: req.secure });
 }
 
-/** signs out every other device of the person who asks; returns how many */
 function endOtherSessions(req) {
   const { changes } = db.prepare('DELETE FROM sessions WHERE user_id = ? AND rowid != ?').run(req.user.id, req.user.session);
   sessionsEnded();
@@ -73,9 +68,9 @@ function endOtherSessions(req) {
 export function requireAuth(req, res, next) {
   const user = sessionUser(req);
   if (!user) return res.status(401).json({ error: 'Nicht angemeldet' });
-  // Custom header blocks cross-site form posts (a plain HTML form cannot set it).
+  // A plain HTML form cannot set this header, which blocks cross-site posts.
   if (req.method !== 'GET' && req.headers['x-hl'] !== '1') return res.status(403).json({ error: 'Ungültige Anfrage' });
-  // the page belongs to somebody who signed out since (web/src/api.js): their text must not end up in this account
+  // the page belongs to somebody who signed out since (web/src/api.js)
   const page = req.headers['x-hl-user'];
   if (page && page !== String(user.id)) return res.status(401).json({ error: 'In diesem Browser ist inzwischen ein anderes Konto angemeldet' });
   req.user = user;
@@ -95,14 +90,11 @@ export function validateCredentials({ username, password }) {
   }
 }
 
-// ---------- Lockout ----------
-
 function recordAttempt(req, username, ok, reason) {
   db.prepare('INSERT INTO login_attempts (ts, ip, username, ok, reason) VALUES (?, ?, ?, ?, ?)')
     .run(Date.now(), req.ip, String(username || '').slice(0, 100), ok ? 1 : 0, reason || null);
 }
 
-// failures since the last success, inside the window
 function failures(column, value) {
   const since = Date.now() - WINDOW;
   const lastOk = db.prepare(`SELECT MAX(ts) AS ts FROM login_attempts WHERE ${column} = ? AND ok = 1`).get(value).ts || 0;
@@ -111,8 +103,8 @@ function failures(column, value) {
   return r;
 }
 
-// passwords that are being checked right now count like failures, or many at once would all get past the lock
-const checking = new Map(); // 'ip …' or 'username …' → how many
+// passwords being checked right now count like failures, or many at once would all get past the lock
+const checking = new Map();
 async function whileChecking(req, username, job) {
   const keys = [`ip ${req.ip}`, `username ${username}`];
   for (const k of keys) checking.set(k, (checking.get(k) || 0) + 1);
@@ -143,7 +135,6 @@ function assertNotLocked(req, username) {
 
 function failLogin(req, username, reason) {
   recordAttempt(req, username, false, reason);
-  // alert once, at the moment the lock kicks in
   const ip = failures('ip', req.ip).n;
   const user = username ? failures('username', username).n : 0;
   if ((ip === MAX_PER_IP || user === MAX_PER_USER) && alertSettings().loginAlerts) {
@@ -158,8 +149,6 @@ function succeedLogin(req, user) {
     alert('ok', 'Anmeldung', `Neue Anmeldung als "${user.username}" von ${req.ip}`);
   }
 }
-
-// ---------- TOTP (RFC 6238) ----------
 
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -204,7 +193,7 @@ function hotp(key, counter) {
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1000000).padStart(6, '0');
 }
 
-// the matching 30-second step, or null; one step of clock drift either way, and no step twice
+// one step of clock drift either way, and no step twice
 function totpStep(secret, code, lastStep = 0) {
   const c = String(code || '').replace(/\s/g, '');
   if (!/^\d{6}$/.test(c)) return null;
@@ -237,7 +226,6 @@ function useRecoveryCode(user, code) {
   return true;
 }
 
-// second step of the login: ticket from the password step -> code
 const tickets = new Map();
 
 function checkSecondFactor(user, code) {
@@ -252,8 +240,6 @@ function checkSecondFactor(user, code) {
 
 const verifyPassword = (user, password) => checkPassword(password, user.password_hash);
 
-// ---------- Routes ----------
-
 export const authRouter = express.Router();
 
 authRouter.get('/status', (req, res) => {
@@ -265,9 +251,8 @@ authRouter.post('/setup', ah(async (req, res) => {
   if (hasUsers()) throw new HttpError(403, 'Es existiert bereits ein Admin-Konto');
   validateCredentials(req.body);
   const hash = await hashPassword(req.body.password);
-  if (hasUsers()) throw new HttpError(403, 'Es existiert bereits ein Admin-Konto'); // a second request in the meantime
+  if (hasUsers()) throw new HttpError(403, 'Es existiert bereits ein Admin-Konto');
   const info = db.prepare('INSERT INTO users (username, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)').run(req.body.username.trim(), hash, Date.now());
-  // the first account uses the folders directly below data/, see userDir() in db.js
   setSetting('files_owner', { id: Number(info.lastInsertRowid) });
   setSetting('accounts', { since: Date.now(), lastId: Number(info.lastInsertRowid) });
   askForModules();
@@ -304,7 +289,6 @@ authRouter.post('/login/2fa', ah(async (req, res) => {
   if (!t || t.expires < Date.now()) throw new HttpError(401, 'Die Anmeldung ist abgelaufen. Bitte noch einmal mit Passwort anmelden.');
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(t.userId);
   if (!user) {
-    // the account was deleted between password and code
     tickets.delete(key);
     throw new HttpError(401, 'Die Anmeldung ist abgelaufen. Bitte noch einmal mit Passwort anmelden.');
   }
@@ -323,11 +307,7 @@ authRouter.post('/login/2fa', ah(async (req, res) => {
   res.json({ ok: true, recoveryUsed: how === 'recovery', recoveryLeft: left });
 }));
 
-// ---------- Invitations ----------
-// An admin invites somebody by mail (routes/users.js). Whoever has the link chooses the password of the account, once.
-
 const INVITE_DAYS = 7;
-/** a new link for an account that was not used yet; the one before stops working. Only its hash is stored */
 export function newInvite(userId) {
   const token = crypto.randomBytes(32).toString('base64url');
   const expires = Date.now() + INVITE_DAYS * 86400000;
@@ -370,18 +350,14 @@ authRouter.post('/password', requireAuth, ah(async (req, res) => {
   if (!(await verifyPassword(user, current))) throw new HttpError(400, 'Aktuelles Passwort ist falsch');
   validateCredentials({ username: user.username, password: next });
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(next), user.id);
-  // a new password signs out every other device
   endOtherSessions(req);
   res.json({ ok: true });
 }));
-
-// ---------- Security settings ----------
 
 authRouter.get('/security', requireAuth, (req, res) => {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   const sessions = db.prepare('SELECT rowid AS id, created_at, last_seen, ip, user_agent FROM sessions WHERE user_id = ? AND expires > ? ORDER BY last_seen DESC')
     .all(user.id, Date.now()).map((s) => ({ ...s, current: s.id === req.user.session }));
-  // admins see every attempt, the others those with their own name
   const mine = req.user.admin ? '' : 'AND username = @name COLLATE NOCASE';
   const logins = db.prepare(`SELECT ts, ip, username, ok, reason FROM login_attempts WHERE 1 ${mine} ORDER BY ts DESC LIMIT 25`).all({ name: user.username });
   const since = Date.now() - 30 * 86400000;
@@ -415,7 +391,6 @@ authRouter.post('/2fa/enable', requireAuth, (req, res) => {
   const codes = newRecoveryCodes();
   db.prepare('UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_last = ?, recovery_codes = ? WHERE id = ?')
     .run(step, JSON.stringify(codes.map((c) => sha256(normalizeRecovery(c)))), user.id);
-  // other devices have to sign in again with the second factor
   endOtherSessions(req);
   alert('ok', 'Anmeldung', `Zwei-Faktor-Anmeldung für "${user.username}" eingeschaltet`);
   res.json({ ok: true, recovery: codes });

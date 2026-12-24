@@ -31,8 +31,6 @@ import { updateInfo } from '../updates.js';
 
 export const systemRouter = express.Router();
 
-// ---------- Proxmox ----------
-
 systemRouter.get('/proxmox/overview', ah(async (req, res) => res.json({ ...(await overview()), health: healthSummary() })));
 
 systemRouter.get('/proxmox/rrd/:type/:vmid?', ah(async (req, res) => {
@@ -47,8 +45,7 @@ systemRouter.get('/proxmox/interfaces/:type/:vmid', ah(async (req, res) => {
   res.json(await guestInterfaces(req.params.type, req.params.vmid));
 }));
 
-// which inventory entry is which Proxmox node ({ nodes: { pve1: 12 } }; inventory_id is the
-// single link from before clusters were supported and belongs to the default node)
+// inventory_id is the single link from before clusters were supported and belongs to the default node
 const nodeParam = (req) => (req.query.node ? String(req.query.node) : '');
 
 async function nodeMeta(node) {
@@ -66,7 +63,6 @@ systemRouter.put('/proxmox/meta', ah(async (req, res) => {
   const defaultNode = await nodeName();
   setSetting('proxmox_meta', {
     nodes: { ...(meta.nodes || {}), [node]: valid },
-    // the old single link is moved into the map once the default node is saved
     inventory_id: node === defaultNode ? null : meta.inventory_id ?? null,
   });
   res.json(await nodeMeta(node));
@@ -92,7 +88,6 @@ systemRouter.get('/proxmox/smart', ah(async (req, res) => res.json(await diskSma
 
 systemRouter.get('/proxmox/network', ah(async (req, res) => res.json(await nodeNetwork(nodeParam(req)))));
 
-// maintenance windows of a node: no alerts for the node, its guests and the services on them
 systemRouter.put('/proxmox/maintenance/:node', ah(async (req, res) => {
   const node = await resolveNode(String(req.params.node));
   setNodeWindows(node, req.body?.maintenance ?? null);
@@ -104,18 +99,13 @@ systemRouter.post('/proxmox/console/:type/:vmid', ah(async (req, res) => {
 }));
 
 systemRouter.post('/proxmox/action/:type/:vmid/:action', ah(async (req, res) => {
-  // same check as guestAction(), but before the VMID is remembered
   if (!/^\d+$/.test(req.params.vmid)) throw new HttpError(400, 'Ungültige VMID');
   markIntentional(req.params.vmid);
   res.json({ task: await guestAction(req.params.type, req.params.vmid, req.params.action) });
 }));
 
-// ---------- Global search & cross-references ----------
-
 systemRouter.get('/search', ah(async (req, res) => res.json(await search(req.query.q))));
 systemRouter.get('/links', ah(async (req, res) => res.json(await related(String(req.query.type || ''), String(req.query.id || '')))));
-
-// ---------- Immich ----------
 
 systemRouter.get('/immich/random', ah(async (req, res) => {
   res.json({ photos: await immich.randomPhotos(req.query.count), webUrl: immich.webUrl(), slideSeconds: immich.slideSeconds() });
@@ -161,17 +151,13 @@ systemRouter.get('/immich/thumb/:id', ah(async (req, res) => {
   res.end();
 }));
 
-// ---------- Dashboard layout ----------
-
 systemRouter.get('/dashboard/layout', (req, res) => res.json(getSetting('dashboard', { widgets: [] })));
 
-// version 4 (dashboard redesign 2026-12-17): the list holds exactly the modules on the dashboard, each in one of the
-// user's own groups (sections: id + name, in order); the client migrates version 3 layouts on read
+// layout version 4; the client migrates version 3 on read
 const DEFAULT_SECTIONS = [
   { id: 'alltag', label: 'Alltag' }, { id: 'medien', label: 'Medien' }, { id: 'homelab', label: 'Homelab' }, { id: 'allgemein', label: 'Allgemein' },
 ];
-// version 5 (2026-12-21): several boards (Unter-Dashboards), each a grid of 24 columns; a module is a box
-// { id, x, y, w, h } in grid units. The client closes gaps and pushes overlaps apart when it reads a board.
+// layout version 5: several boards, a module is { id, x, y, w, h } in a grid of 24 columns
 const ID_RE = /^[a-z0-9-]{1,40}$/;
 const int = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : d);
 function cleanBoards(list) {
@@ -184,7 +170,7 @@ function cleanBoards(list) {
         .filter((w) => w && typeof w.id === 'string' && ID_RE.test(w.id) && !seen.has(w.id) && seen.add(w.id))
         .map((w) => {
           const wd = int(w.w, 1, 24, 6);
-          // own: pulled narrower than its row by hand, the room beside it stays free (web/src/dashLayout.js)
+          // own: pulled narrower by hand, the room beside it stays free (web/src/dashLayout.js)
           return { id: w.id, x: int(w.x, 0, 24 - wd, 0), y: int(w.y, 0, 2000, 0), w: wd, h: int(w.h, 1, 40, 6), ...(w.own === true && { own: true }) };
         });
       return { id: b.id, label: (typeof b.label === 'string' ? b.label.trim().slice(0, 40) : '') || 'Dashboard', items };
@@ -213,8 +199,6 @@ systemRouter.put('/dashboard/layout', (req, res) => {
   res.json({ version: 4, sections, widgets });
 });
 
-// ---------- Appearance (design + own adjustments, shared by all devices; light/dark stays per device) ----------
-
 const APPEARANCE_ENUMS = {
   tint: ['design', 'neutral', 'warm', 'cool', 'primary'], pill: ['design', 'square', 'pill'], cards: ['border', 'flat', 'lines'],
   font: ['design', 'barlow', 'system', 'mono'], display: ['design', 'condensed', 'same'], size: ['small', 'normal', 'large', 'xlarge'],
@@ -237,11 +221,8 @@ systemRouter.put('/appearance', (req, res) => {
   res.json(value);
 });
 
-// ---------- Settings ----------
-
 const PROXMOX_DEFAULTS = { url: '', tokenId: '', secret: '', node: '', verifyTls: false };
 
-// what somebody without admin rights gets to see: the own part, and whether the admin has set up the rest
 function ownSettings() {
   const smtp = getSetting('smtp', SMTP_DEFAULTS);
   const ntfy = getSetting('ntfy', NTFY_DEFAULTS);
@@ -282,7 +263,6 @@ function masked() {
       const c = getSetting('homeassistant', HA_DEFAULTS);
       return { url: c.url, verifyTls: c.verifyTls, token: '', hasToken: Boolean(c.token) };
     })(),
-    // one entry per controller; id is that of its network plan
     unifi: unifiConfigs().map((c) => ({
       id: c.plan, name: c.name, url: c.url, site: c.site, verifyTls: c.verifyTls, neighbors: c.neighbors, apiKey: '', hasKey: Boolean(c.apiKey), status: unifiStatus(c),
     })),
@@ -322,7 +302,6 @@ function mergeIgdb(body) {
   return { clientId, clientSecret: body.clientSecret ? String(body.clientSecret).trim() : old.clientSecret };
 }
 
-// the Steam ID may come as SteamID64, profile link or custom name; stored is the SteamID64
 async function mergeSteam(body) {
   const old = getSetting('steam', games.STEAM_DEFAULTS);
   const apiKey = body.apiKey ? String(body.apiKey).trim() : old.apiKey;
@@ -350,7 +329,6 @@ function mergeJellyfin(body) {
   const userId = String(body.userId ?? old.userId ?? '').trim();
   if (userId && !/^[a-f0-9-]{32,36}$/i.test(userId)) throw new HttpError(400, 'Ungültige Benutzer-ID');
   const flag = (k) => (k in body ? Boolean(body[k]) : old[k]);
-  // without admin rights the server and the Jellyfin user stay as they are; the user is changed by signing in
   if (!isAdmin()) return { ...old, importWatched: flag('importWatched'), autoAdd: flag('autoAdd'), pushWatched: flag('pushWatched') };
   return {
     url, publicUrl, userId, userName: userId === old.userId ? old.userName : '',
@@ -372,7 +350,6 @@ function mergeImmich(body) {
 
 function mergeAirtrail(body) {
   const old = getSetting('airtrail', airtrail.AIRTRAIL_DEFAULTS);
-  // the server is the same for everybody, the key is the own one
   if (!isAdmin()) body = { ...old, apiKey: body.apiKey };
   const url = String(body.url || '').trim();
   const publicUrl = String(body.publicUrl || '').trim();
@@ -385,7 +362,7 @@ function mergeAirtrail(body) {
   };
 }
 
-// Secret fields left empty in the form keep their stored value.
+// Secret fields left empty keep their stored value.
 function mergeProxmox(body) {
   const old = getSetting('proxmox', PROXMOX_DEFAULTS);
   return {
@@ -494,7 +471,6 @@ systemRouter.put('/settings/jellyfin', (req, res) => {
   res.json(masked());
 });
 
-// who somebody is in Jellyfin is proven with the password there
 systemRouter.post('/settings/jellyfin/login', ah(async (req, res) => {
   const who = await jellyfin.login(req.body?.username, req.body?.password);
   setSetting('jellyfin', { ...jellyfin.JELLYFIN_DEFAULTS, ...getSetting('jellyfin', jellyfin.JELLYFIN_DEFAULTS), userId: who.id, userName: who.name });
@@ -527,7 +503,6 @@ systemRouter.post('/settings/igdb/test', ah(async (req, res) => {
 systemRouter.put('/settings/steam', ah(async (req, res) => {
   const c = await mergeSteam(req.body || {});
   setSetting('steam', c);
-  // fill the library right away
   if (c.apiKey && c.steamId) games.syncSteam().catch(() => {});
   res.json(masked());
 }));
@@ -579,8 +554,6 @@ function mergeUnifi(body, id = null) {
   };
 }
 
-// Several controllers, each with a network plan of the same name. A new one gets a plan of its own, or one made
-// by hand that has no controller yet (body.plan).
 const unifiPlanOf = (id) => {
   const p = planById(id);
   if (!p?.unifi) throw new HttpError(404, 'Diese UniFi-Anbindung gibt es nicht');
@@ -588,7 +561,6 @@ const unifiPlanOf = (id) => {
 };
 const afterUnifi = (res) => {
   res.json(masked());
-  // fill "Neu im Netz" right away instead of at the next round
   syncUnifiNeighbors().catch((e) => console.error('UniFi:', e.message));
 };
 
@@ -618,7 +590,6 @@ systemRouter.put('/settings/unifi/:id', adminOnly, (req, res) => {
   afterUnifi(res);
 });
 
-// the plan stays, as one made by hand: what was drawn and moved there is not lost
 systemRouter.delete('/settings/unifi/:id', adminOnly, (req, res) => {
   const p = unifiPlanOf(req.params.id);
   setPlanUnifi(p.id, null);
@@ -631,7 +602,6 @@ systemRouter.post('/settings/unifi/test', adminOnly, ah(async (req, res) => {
   res.json(await unifiTest(mergeUnifi(req.body || {}, id)));
 }));
 
-// threshold where 0 switches the warning off
 const limit = (v, fallback, max) => Math.min(Math.max(Math.round(Number(v ?? fallback)) || 0, 0), max);
 
 systemRouter.put('/settings/alerts', (req, res) => {
@@ -672,10 +642,6 @@ systemRouter.put('/settings/alerts', (req, res) => {
   res.json(masked());
 });
 
-// ---------- Backup & system info ----------
-
-// all databases as one archive: homelab.db and, for every account, users/<id>/personal.db; the folders are the same
-// as below data/, so unpacking it there restores everything
 systemRouter.get('/backup', adminOnly, ah(async (req, res) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-backup-'));
   const clean = () => fs.rm(dir, { recursive: true, force: true }, () => {});

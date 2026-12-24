@@ -1,4 +1,3 @@
-// Amounts of money are typed the German way: "1.299" is one thousand two hundred and ninety-nine, not 1,30.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { amountInput, parseAmount as inBrowser } from '../../web/src/format.js';

@@ -5,11 +5,8 @@ import { alert, alertSettings } from './monitor.js';
 import { moduleJob } from './modules.js';
 import { HttpError } from './util.js';
 
-// Backups and disks of the Proxmox nodes.
-//
-// Whether a backup worked is read from the task log: the read-only token may see every task, while Proxmox
-// leaves backup files out of the storage list unless the token could also create backups.
-// smartctl wakes sleeping disks, so disks are only read every six hours.
+// Backups are read from the task log: Proxmox leaves backup files out of the storage list unless the token could also
+// create backups. smartctl wakes sleeping disks, so they are only read every six hours.
 
 const DAY = 86400000;
 const KEEP = 90 * DAY;
@@ -22,9 +19,6 @@ const meta = () => getSetting('pve_health', { backups: 0, disks: 0, files: 0, jo
 const saveMeta = (patch) => setSetting('pve_health', { ...meta(), ...patch });
 const guestLabel = (g) => `${g.type === 'lxc' ? 'Container' : 'VM'} ${g.vmid} (${g.name || 'ohne Namen'})`;
 
-// ---------- Backups ----------
-
-// the result of each guest from the log of one vzdump task
 export function parseBackupLog(lines) {
   const ok = new Set();
   const failed = {};
@@ -47,7 +41,6 @@ async function taskLog(node, upid) {
   return lines;
 }
 
-// finished backup runs that are not in the database yet, oldest first
 async function newRuns(nodes, now) {
   const runs = [];
   for (const node of nodes) {
@@ -72,7 +65,6 @@ async function newRuns(nodes, now) {
   return runs.sort((a, b) => a.end - b.end);
 }
 
-// also counts files nobody has a task log for any more, if the token may see them
 async function backupFiles(resources) {
   const seen = new Set();
   const files = new Map();
@@ -93,7 +85,6 @@ const stateOf = (g, days, now) => {
   return days && now - g.last_ok > days * DAY ? 'old' : 'ok';
 };
 
-// "a, b und 3 weitere"
 const dayText = (n) => (n === 1 ? '1 Tag' : `${n} Tage`);
 const names = (list) => (list.length > 6 ? `${list.slice(0, 5).map((g) => g.name).join(', ')} und ${list.length - 5} weitere` : list.map((g) => g.name).join(', '));
 
@@ -123,7 +114,6 @@ export async function checkBackups({ now = Date.now(), force = false } = {}) {
       ON CONFLICT(vmid) DO UPDATE SET name = excluded.name, type = excluded.type, node = excluded.node, in_job = excluded.in_job`);
     const known = new Set(guests.map((g) => g.vmid));
     for (const { vmid } of db.prepare('SELECT vmid FROM pve_backups').all()) if (!known.has(vmid)) db.prepare('DELETE FROM pve_backups WHERE vmid = ?').run(vmid);
-    // guests that are there from the start are judged at once, later ones get time for their first backup
     for (const g of guests) put.run({ vmid: g.vmid, name: g.name || null, type: g.type, node: g.node, in_job: bare ? (bare.has(g.vmid) ? 0 : 1) : null, first: first ? 0 : now });
 
     const guest = db.prepare('SELECT * FROM pve_backups WHERE vmid = ?');
@@ -139,7 +129,6 @@ export async function checkBackups({ now = Date.now(), force = false } = {}) {
       for (const [vmid, error] of Object.entries(r.failed)) {
         const g = guest.get(Number(vmid));
         if (!g) continue;
-        // once per streak, not every night
         const tell = on && !first && !g.ignored && !g.fail_told;
         if (tell) messages.push(['error', `Backup von ${guestLabel(g)} ist fehlgeschlagen: ${error}`]);
         db.prepare('UPDATE pve_backups SET last_try = ?, error = ?, fail_told = ? WHERE vmid = ?').run(r.end, error, g.fail_told || tell ? 1 : 0, g.vmid);
@@ -202,8 +191,6 @@ export function ignoreBackup(vmid, ignored) {
   if (!r.changes) throw new HttpError(404, 'Diese VM gibt es nicht');
 }
 
-// ---------- Disks ----------
-
 const GOOD = /^(passed|ok|unknown|smart disabled)?$/i;
 const COUNTERS = {
   5: ['realloc', 'ausgelagerte Sektoren'], 187: ['uncorrect', 'nicht korrigierbare Fehler'],
@@ -214,7 +201,7 @@ const lead = (v) => { const m = /^\s*(\d[\d.,]*)/.exec(String(v ?? '')); return 
 
 export const diskId = (node, d) => (d.serial && !/^unknown$/i.test(d.serial) ? `${d.model || 'disk'}|${d.serial}` : `${node}|${d.by_id_link || d.devpath}`);
 
-// what SMART says about one disk; `counts` are numbers that should stay 0
+// `counts` are numbers that should stay 0
 export function readSmart(smart) {
   const out = { temp: null, hours: null, counts: {}, failing: [], critical: 0 };
   for (const a of smart?.attributes || []) {
@@ -264,7 +251,6 @@ const itemLabel = (kind, node, data) => (kind === 'zfs' ? `ZFS-Pool ${data.name}
 async function readNode(node) {
   const [disks, pools] = await Promise.all([pve('GET', `/nodes/${node}/disks/list`), pve('GET', `/nodes/${node}/disks/zfs`).catch(() => null)]);
   const items = [];
-  // one after the other, smartctl keeps a disk busy for a moment
   for (const d of disks) {
     const smart = await pve('GET', `/nodes/${node}/disks/smart`, { disk: d.devpath }).catch(() => null);
     items.push({
@@ -303,7 +289,6 @@ export async function checkDisks({ now = Date.now() } = {}) {
       found.add(item.id);
       const row = db.prepare('SELECT * FROM pve_disks WHERE id = ?').get(item.id);
       const old = parse(row?.data, {});
-      // no answer from smartctl this time: keep what was known instead of calling it healthy
       const data = item.partial && row
         ? { ...old, ...Object.fromEntries(Object.entries(item.data).filter(([k, v]) => v !== null && !['counts', 'failing', 'critical'].includes(k))) }
         : item.data;
@@ -327,7 +312,6 @@ export async function checkDisks({ now = Date.now() } = {}) {
         .run(item.id, node, item.kind, JSON.stringify(data), JSON.stringify(next), now);
     }
   }
-  // gone twice in a row: pulled out or no longer recognised
   for (const { node, pools } of complete) {
     for (const r of db.prepare('SELECT * FROM pve_disks WHERE node = ?').all(node)) {
       const data = parse(r.data, {});
@@ -349,13 +333,11 @@ export function diskReport(node) {
   });
 }
 
-// a removed disk the user knows about
 export function forgetDisk(id) {
   const r = db.prepare('DELETE FROM pve_disks WHERE id = ? AND missing > 0').run(String(id));
   if (!r.changes) throw new HttpError(404, 'Nur fehlende Platten lassen sich entfernen');
 }
 
-// the hardware page of one node with what the last disk check found
 export function withDiskHealth(hw) {
   const list = diskReport(hw.node);
   const by = new Map(list.map((x) => [x.id, x]));
@@ -369,7 +351,6 @@ export function withDiskHealth(hw) {
   };
 }
 
-// short version for the dashboard
 export function healthSummary() {
   const s = alertSettings();
   const now = Date.now();
@@ -384,8 +365,6 @@ export function healthSummary() {
   };
 }
 
-// ---------- Schedule ----------
-
 let running = null;
 export function checkHealth({ force = false } = {}) {
   if (!isConfigured()) return Promise.resolve();
@@ -394,7 +373,6 @@ export function checkHealth({ force = false } = {}) {
       let backupError = null;
       try { await checkBackups({ force }); } catch (e) { backupError = e.message; }
       if (backupError !== (meta().backupError || null)) saveMeta({ backupError });
-      // a disk that was missing once is looked for again soon
       const again = db.prepare('SELECT 1 FROM pve_disks WHERE missing = 1').get();
       if (force || again || Date.now() - meta().disks >= DISK_EVERY) await checkDisks().catch((e) => saveMeta({ errors: [e.message] }));
     } finally { running = null; }

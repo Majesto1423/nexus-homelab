@@ -22,27 +22,22 @@ import { WAN_RANGES, checkWan, runSpeedTest, saveWanSettings, wanOverview, wanSe
 
 export const networkRouter = express.Router();
 
-// ---------- Devices ----------
-
 const RULES = {
   hostname: string('Hostname', 200, 'Bitte einen Hostnamen angeben'), ip: ip('IP-Adresse'), mac: mac('MAC-Adresse'), vlan: int('Die VLAN-ID', 0, 4094),
   kind: string('Typ'), ports: string('Offene Ports', 2000), location: string('Standort'), notes, inventory_id: inventoryId,
   snmp_community: string('Community'), notify: flag, may_be_off: flag,
 };
-// the others are checked in validate
 const FIELDS = [...Object.keys(RULES), 'switch_device', 'switch_port', 'plan_id', 'monitor', 'snmp_profile', 'snmp_version', 'limits', 'maintenance'];
 const MONITORS = ['none', 'ping', 'snmp', 'unifi'];
 const LIMITS = { cpu: 100, mem: 100, temp: 120, toner: 100 };
-// what a check has found out; gone when the device is monitored differently from now on
 const FRESH = { status: 'unknown', latency: null, last_error: null, last_change: null, alert_state: null };
 const PHYSICAL = new Set([6, 62, 117, 71]);
 
-// Where SNMP asks a device. Its own community goes to this address only, unless an admin wants it: whoever may edit the
-// network must not be able to have a stored password sent to a computer of their own.
+// The stored community goes to this address only: whoever may edit the network must not be able to have it sent to a
+// computer of their own.
 const addressOf = (d) => String(d.ip || d.hostname || '').trim().toLowerCase();
 const ASK_COMMUNITY = 'Für die neue Adresse bitte die Community noch einmal eingeben';
 
-// the network plan set by hand; empty = found out by the plan
 function checkPlan(value) {
   if (value === null || value === undefined || value === '') return null;
   if (!planById(value)) throw new HttpError(400, 'Diesen Netzplan gibt es nicht mehr');
@@ -55,7 +50,6 @@ function validate(v, id) {
   if (id && !current) throw new HttpError(404, 'Gerät nicht gefunden');
   check(v, RULES, current);
   if ('monitor' in v && v.monitor !== null && !MONITORS.includes(v.monitor)) throw new HttpError(400, 'Ungültige Überwachungsart');
-  // UniFi finds a device by its MAC address
   const monitor = 'monitor' in v ? v.monitor : current?.monitor;
   if (monitor === 'unifi') {
     const own = current ? `„${v.hostname || current.hostname}“: ` : '';
@@ -107,11 +101,9 @@ function summary(d, groups = groupsOf(d.id)) {
     limits: parseJson(d.limits, {}),
     port_watch: parseJson(d.port_watch, []),
     has_community: !!community,
-    // down because something in front of it is down: that one was reported, this one stayed quiet
     behind: d.status === 'down' ? parseJson(state, {}).outage?.behind || null : null,
     // ink and paper change slowly, so the last values are worth showing while the printer is off
     printer: d.monitor === 'snmp' && info?.printer ? { ...info.printer, ts: parseJson(portsJson, {}).ts ?? null } : null,
-    // values of a device that stopped answering SNMP would be out of date
     live: info && d.monitor === 'snmp' && d.status === 'up' ? {
       cpu: info.cpu ?? null,
       mem: info.memTotal ? (info.memUsed / info.memTotal) * 100 : null,
@@ -143,7 +135,6 @@ function detail(id) {
     info,
     ports_list: (parseJson(d.snmp_ports, {}).ports || []).map((p) => ({ ...p, physical: PHYSICAL.has(p.type) })),
     access: d.monitor === 'snmp' ? { name: profile?.name || null, version: profile?.version || d.snmp_version || '2c' } : null,
-    // what UniFi last told about it (model, where it is connected); from the cache, so it costs no request
     unifi: d.monitor === 'unifi' ? unifiAbout(d.mac) : null,
     effective_limits: Object.fromEntries(Object.keys(LIMITS).map((k) => [k, limitOf(d, k)])),
     // older alerts don't name their device yet, but start with it in quotes
@@ -155,14 +146,12 @@ function detail(id) {
 
 const checkSoon = (row, opts) => { if (isWatched(row)) checkNetDevice(row, opts).catch((e) => console.error('Netzwerk:', e.message)); };
 
-// ---------- Devices from UniFi ----------
 // before /net-devices/:id, which would take "unifi" for an id
 
 networkRouter.get('/net-devices/unifi/ready', (req, res) => res.json({ configured: unifiImportReady() }));
 networkRouter.get('/net-devices/unifi', ah(async (req, res) => res.json(await unifiImportList())));
 networkRouter.get('/net-devices/unifi/import', (req, res) => res.json(unifiImportStatus()));
 
-// one device of an import, validated like one saved in the form
 function saveImported(action, id, values) {
   const v = pick(values, FIELDS);
   validate(v, id);
@@ -203,7 +192,6 @@ networkRouter.delete('/net-devices/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// several devices at once: delete them, check them now, put them into a notification group, or give them all the same values
 const BULK_FIELDS = ['kind', 'location', 'monitor', 'snmp_profile', 'notify', 'may_be_off', 'plan_id'];
 
 networkRouter.post('/net-devices/bulk', (req, res) => {
@@ -227,7 +215,6 @@ networkRouter.post('/net-devices/bulk', (req, res) => {
   if (action !== 'set') throw new HttpError(400, 'Unbekannte Aktion');
   const values = pick(req.body?.values, BULK_FIELDS);
   if (!Object.keys(values).length) throw new HttpError(400, 'Nichts zu ändern');
-  // a SNMP access only goes with SNMP monitoring; "own community" keeps what each device has
   if ('snmp_profile' in values && values.monitor !== 'snmp') throw new HttpError(400, 'Ein SNMP-Zugang gehört zur Überwachung „Ping und SNMP“');
   if (values.snmp_profile === '' || values.snmp_profile === null) delete values.snmp_profile;
   const saved = db.transaction(() => rows.map((r) => {
@@ -268,7 +255,6 @@ networkRouter.get('/net-devices/:id/ports/:port/traffic', (req, res) => {
   res.json(trafficSeries(Number(req.params.id), Number(req.params.port), range));
 });
 
-// tries SNMP with the values of the form before they are saved
 networkRouter.post('/snmp-test', ah(async (req, res) => {
   const b = req.body || {};
   const host = String(b.ip || b.hostname || '').trim();
@@ -295,8 +281,6 @@ networkRouter.post('/snmp-test', ah(async (req, res) => {
   }
 }));
 
-// ---------- SNMP access profiles ----------
-
 const PROFILE_FIELDS = ['name', 'version', 'port', 'community', 'username', 'auth_protocol', 'auth_key', 'priv_protocol', 'priv_key'];
 const SECRETS = ['community', 'auth_key', 'priv_key'];
 
@@ -311,7 +295,7 @@ const profileRow = (p) => {
   };
 };
 
-// form values on top of what is stored; secrets left empty keep their value
+// secrets left empty keep their value
 function mergeProfile(body) {
   const old = body.id ? db.prepare('SELECT * FROM snmp_profiles WHERE id = ?').get(Number(body.id)) : null;
   if (body.id && !old) throw new HttpError(404, 'Diesen SNMP-Zugang gibt es nicht mehr');
@@ -364,8 +348,6 @@ networkRouter.delete('/snmp-profiles/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- New devices on the network ----------
-
 networkRouter.get('/net-neighbors', (req, res) => {
   res.json({ status: neighborStatus(), available: neighborSources().length > 0, items: listNeighbors() });
 });
@@ -380,8 +362,6 @@ networkRouter.post('/net-neighbors/ignore', (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- Tools ----------
-
 networkRouter.post('/tools/traceroute', ah(async (req, res) => res.json(await traceroute(req.body?.host, req.body?.hops))));
 networkRouter.post('/tools/dns', ah(async (req, res) => res.json(await dnsLookup(req.body?.name, req.body?.type, req.body?.server))));
 networkRouter.get('/tools/dns-types', (req, res) => res.json(DNS_TYPES));
@@ -393,8 +373,6 @@ networkRouter.post('/net-devices/:id/wake', ah(async (req, res) => {
 }));
 networkRouter.get('/rack-live', (req, res) => res.json(rackLive()));
 
-// ---------- Internet line ----------
-
 networkRouter.get('/wan', (req, res) => res.json(wanOverview()));
 networkRouter.get('/wan/series', (req, res) => res.json(wanSeries(WAN_RANGES.includes(req.query.range) ? req.query.range : 'day')));
 networkRouter.put('/wan/settings', (req, res) => res.json(saveWanSettings(req.body)));
@@ -404,8 +382,6 @@ networkRouter.delete('/wan/speedtest', (req, res) => {
   db.prepare('DELETE FROM wan_speed').run();
   res.json({ ok: true });
 });
-
-// ---------- IP addresses ----------
 
 networkRouter.get('/subnets/free', ah(async (req, res) => res.json(await freeAddresses())));
 
@@ -419,22 +395,17 @@ networkRouter.get('/subnets/:id/addresses', ah(async (req, res) => {
   res.json(await subnetAddresses(s));
 }));
 
-// ---------- Network plan ----------
-
-// ?plan=<id> one plan, ?plan=all (or nothing) all of them
 networkRouter.get('/net-plan', ah(async (req, res) => {
   const { unifi, ...extra } = await unifiPlan();
   res.json({ ...planView(await buildPlan({ wan: wanSummary(), ...extra }), req.query.plan ?? 'all'), unifi: unifi || null });
 }));
 
 networkRouter.get('/net-plans', (req, res) => res.json(planList()));
-// what the browser may know of a plan (not the controller's key)
 const shown = ({ id, name, main, unifi }) => ({ id, name, main, unifi: !!unifi });
 networkRouter.post('/net-plans', (req, res) => res.json(shown(createPlan(req.body || {}))));
 networkRouter.put('/net-plans/:id', (req, res) => res.json(shown(updatePlan(req.params.id, req.body || {}))));
 networkRouter.delete('/net-plans/:id', (req, res) => {
   const p = planById(req.params.id);
-  // the plan of a controller takes its connection with it, which is an admin's business
   if (p?.unifi && !isAdmin()) throw new HttpError(403, 'Der Netzplan einer UniFi-Anbindung kann nur von einem Admin gelöscht werden');
   deletePlan(req.params.id);
   forgetController(req.params.id);
@@ -451,7 +422,6 @@ const linkRow = (id) => {
 
 networkRouter.post('/net-links', (req, res) => {
   const v = linkValues(req.body || {});
-  // one entry per pair: drawing a connection again changes the one that is there
   const same = db.prepare('SELECT id FROM net_links WHERE (a = @a AND b = @b) OR (a = @b AND b = @a)').all(v);
   if (same.length) {
     db.prepare('DELETE FROM net_links WHERE id IN (' + same.map((x) => Number(x.id)).join(',') + ')').run();
@@ -469,8 +439,6 @@ networkRouter.delete('/net-links/:id', (req, res) => {
   db.prepare('DELETE FROM net_links WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
 });
-
-// ---------- Ping tool and network scan ----------
 
 networkRouter.post('/ping', ah(async (req, res) => res.json(await pingHost(req.body?.host, req.body?.count))));
 

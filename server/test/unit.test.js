@@ -1,5 +1,4 @@
-// Pure functions, tested without a running server. db.js opens its database on import, so the data folder is set
-// to an empty temporary one before anything is loaded.
+// db.js opens its database on import, so the data folder is set before anything is loaded.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -94,7 +93,7 @@ describe('update notice (updates.js)', () => {
     assert.equal(releasedVersions('{"message":"API rate limit exceeded"}'), null);
     assert.equal(releasedVersions('<html>'), null);
   });
-  // The installed portals read CHANGELOG.md from GitHub; a release whose number is not on top announces nothing
+  // The installed portals read CHANGELOG.md from GitHub; a release whose number is not on top announces nothing.
   const changelog = path.join(SERVER_DIR, '..', 'CHANGELOG.md');
   test('CHANGELOG.md starts with the version in package.json', { skip: !fs.existsSync(changelog) && 'kein CHANGELOG.md' }, () => {
     const list = parseChangelog(fs.readFileSync(changelog, 'utf8'));
@@ -183,7 +182,6 @@ describe('reading web pages (html.js)', () => {
     const page = 'İstanbul <TITLE>x</TITLE>';
     assert.equal(lower(page).indexOf('<title>'), page.indexOf('<TITLE>'));
   });
-  // a prepared page used to block the whole portal for minutes (quadratic regular expressions)
   test('hostile pages are read in linear time', () => {
     const hostile = ['<a'.repeat(200000), '<meta content='.repeat(50000), `<div${' x="1"'.repeat(100000)}`];
     for (const html of hostile) {

@@ -1,5 +1,5 @@
-// Ticks on the shopping list. In the supermarket there is often no connection: then they stay on this device, also when
-// the app is closed, and are sent as soon as Nexus answers again.
+// In the supermarket there is often no connection: ticks stay on this device, also when the app is closed, and are sent
+// as soon as Nexus answers again.
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { currentUser, onUser } from './access.js';
@@ -7,7 +7,7 @@ import { isRefused } from './autosave.js';
 import { toast } from './components/ui.jsx';
 
 const AGAIN_AFTER = 5000;
-const NO_ANSWER = 3000; // so long an answer may take before the page says that a tick is not sent yet
+const NO_ANSWER = 3000;
 
 let owner = null;
 let state = { ticks: {}, waiting: false }; // article → { on } that Nexus has not confirmed; waiting: it does not answer
@@ -20,11 +20,10 @@ const set = (next) => { state = { ...state, ...next }; listeners.forEach((fn) =>
 const key = () => `fd-ticks-${owner}`;
 const stored = () => { try { return JSON.parse(localStorage.getItem(key())) || {}; } catch { return {}; } };
 
-/** remembers a tick; without `tick` it is done with */
 function keep(id, tick) {
   const put = ({ [id]: _, ...rest }) => (tick ? { ...rest, [id]: tick } : rest);
   try {
-    const all = put(stored()); // there may be some of another tab
+    const all = put(stored());
     if (Object.keys(all).length) localStorage.setItem(key(), JSON.stringify(all)); else localStorage.removeItem(key());
   } catch {}
   set({ ticks: put(state.ticks) });
@@ -38,30 +37,27 @@ async function send() {
     const slow = setTimeout(() => owner === mine && set({ waiting: true }), NO_ANSWER);
     const { items, error } = await api.put(`/api/food/items/${id}`, { checked: tick.on }).catch((e) => ({ error: e }));
     clearTimeout(slow);
-    if (owner !== mine) return send(); // somebody else signed in
+    if (owner !== mine) return send();
     if (error && !isRefused(error)) {
       set({ waiting: true });
       again = setTimeout(sendTicks, AGAIN_AFTER);
       return undefined;
     }
     set({ waiting: false });
-    if (state.ticks[id] === tick) keep(id); // not when it was ticked again in the meantime
+    if (state.ticks[id] === tick) keep(id);
     if (!error) answers.forEach((fn) => fn(items, !Object.keys(state.ticks).length));
-    else if (error.status !== 404) toast(`Der Haken wurde nicht gespeichert: ${error.message}`, true); // 404: the article is gone
+    else if (error.status !== 404) toast(`Der Haken wurde nicht gespeichert: ${error.message}`, true);
   }
   return undefined;
 }
 
-/** sends what is still here; false when Nexus does not answer */
 export async function sendTicks() {
   await (sending ??= send().finally(() => { sending = null; }));
   return !Object.keys(state.ticks).length;
 }
 
-/** ticks an article or takes the tick away again */
 export const tick = (id, on) => { keep(id, { on }); sendTicks(); };
 
-/** fn(items, done) gets the list after every tick that arrived; done: it was the last one */
 export const onTicked = (fn) => { answers.add(fn); return () => answers.delete(fn); };
 
 export function useTicks() {

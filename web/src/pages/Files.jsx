@@ -130,7 +130,6 @@ export default function Files() {
   const load = () => { reload(); loadUsage(); };
   useEffect(() => { setSelected(new Set()); setQuery(''); loadUsage(); }, [path]);
 
-  // the entries belong to `folder`; while the next folder loads that is not yet the one in the address
   const join = (name) => (folder ? `${folder}/${name}` : name);
   const go = (p) => navigate(`/files${p ? '/' + p.split('/').map(encodeURIComponent).join('/') : ''}`);
   const rawUrl = (name) => `/api/files/raw?path=${encodeURIComponent(join(name))}`;
@@ -148,7 +147,6 @@ export default function Files() {
   }, [entries, query, sort]);
   const previewList = shown.filter((e) => !e.dir && previewable(e));
 
-  // the global search links to a file with ?open=name
   useEffect(() => {
     const name = params.get('open');
     if (!name || !entries || stale) return;
@@ -156,9 +154,8 @@ export default function Files() {
     if (e && !e.dir && previewable(e)) setPreview(name);
     else if (e) setQuery(name);
     setParams({}, { replace: true });
-  }, [entries, stale, params]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries, stale, params]);
 
-  // failed ones stay in the list with the reason; only what is on the server counts as uploaded
   const send = async (batch) => {
     const patch = (id, change) => setUploads((u) => u.map((x) => (x.id === id ? { ...x, ...change } : x)));
     let done = 0;
@@ -187,7 +184,6 @@ export default function Files() {
   };
   const failedUploads = uploads.filter((u) => u.error);
 
-  // several entries one after the other, with one message at the end that names what went wrong
   const [copying, once] = useBusy();
   const forEach = async (list, action, message) => {
     const failed = [];
@@ -221,12 +217,11 @@ export default function Files() {
     if (!window.confirm(msg)) return;
     await forEach(list, (e) => api.del(`/api/files?path=${encodeURIComponent(join(e.name))}`));
   };
-  // "Gemeinsam" is the folder everybody sees; copying there (or back) leaves the original where it is
   const inShared = path === 'Gemeinsam' || path.startsWith('Gemeinsam/');
   const share = once((_, list) => forEach(list, (e) => api.post('/api/files/share', { path: join(e.name) }),
     `${list.length === 1 ? `„${list[0].name}“` : `${list.length} Einträge`} nach ${inShared ? '„Eigene Dateien“' : '„Gemeinsam“'} kopiert`));
   const downloadMany = (list) => {
-    // one download per file; browsers may ask once whether multiple downloads are allowed
+    // browsers may ask once whether multiple downloads are allowed
     list.filter((e) => !e.dir).forEach((e, i) => setTimeout(() => {
       const a = document.createElement('a');
       a.href = downloadUrl(e.name);

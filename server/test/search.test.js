@@ -1,4 +1,3 @@
-// The global search (Strg K): what it finds, how much of it, and that rights apply to every hit.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setupAdmin, startServer } from './helpers.js';

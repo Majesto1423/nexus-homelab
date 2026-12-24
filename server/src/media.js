@@ -10,9 +10,7 @@ import { sendMail } from './mailer.js';
 import { sendNtfy } from './ntfy.js';
 import { moduleJob } from './modules.js';
 
-// Films and series: search and details come from TMDB, ratings from the daily IMDb dataset.
-// The list of titles, the own rating and the watched episodes live in the personal database of each account; the IMDb ratings
-// (about 1.6 million rows) go to their own file so the backup of homelab.db stays small.
+// The IMDb ratings (about 1.6 million rows) have their own file, so the backup of homelab.db stays small.
 
 export const TMDB_DEFAULTS = { token: '', language: 'de-DE', services: [] };
 const TMDB = 'https://api.themoviedb.org/3';
@@ -64,7 +62,6 @@ personalSchema(() => {
   );
   `);
 
-  // columns added after the first version
   for (const [col, type] of [['providers', 'TEXT'], ['providers_at', 'INTEGER'], ['last_air', 'TEXT']]) {
     if (!db.prepare('PRAGMA table_info(media)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE media ADD COLUMN ${col} ${type}`);
   }
@@ -81,8 +78,6 @@ CREATE TABLE IF NOT EXISTS tmdb_imdb (key TEXT PRIMARY KEY, imdb TEXT, ts INTEGE
 
 const metaGet = (k) => idb.prepare('SELECT value FROM meta WHERE key = ?').get(k)?.value ?? null;
 const metaSet = (k, v) => idb.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v == null ? null : String(v));
-
-// ---------- IMDb ratings ----------
 
 const ratingStmt = idb.prepare('SELECT rating, votes FROM ratings WHERE id = ?');
 export function imdbRating(imdbId) {
@@ -118,7 +113,6 @@ async function downloadRatings(force) {
   let batch = [];
   let count = 0;
   for await (const line of lines) {
-    // tconst  averageRating  numVotes
     const [t, r, v] = line.split('\t');
     if (!t?.startsWith('tt')) continue;
     batch.push([Number(t.slice(2)), Number(r), Number(v)]);
@@ -150,8 +144,6 @@ export function refreshImdb(force = false) {
   }
   return imdbJob;
 }
-
-// ---------- TMDB ----------
 
 function config() {
   return getSetting('tmdb', TMDB_DEFAULTS);
@@ -193,13 +185,11 @@ export async function testConnection(override) {
 const year = (d) => (d && /^\d{4}/.test(d) ? Number(d.slice(0, 4)) : null);
 const kindOk = (k) => (k === 'movie' || k === 'tv' ? k : null);
 
-// TMDB search results carry no IMDb ID; look it up once per title and keep it
 const mapStmt = idb.prepare('SELECT imdb, ts FROM tmdb_imdb WHERE key = ?');
 const mapSet = idb.prepare('INSERT OR REPLACE INTO tmdb_imdb (key, imdb, ts) VALUES (?, ?, ?)');
 async function imdbIdOf(kind, id) {
   const key = `${kind}:${id}`;
   const hit = mapStmt.get(key);
-  // titles without an IMDb ID yet get another try after a week
   if (hit && (hit.imdb || Date.now() - hit.ts < 7 * 86400000)) return hit.imdb;
   try {
     const r = await tmdb(`/${kind}/${id}/external_ids`, { language: null });
@@ -241,7 +231,6 @@ export async function search(query, kind) {
   }));
 }
 
-// full details for storing; seasons without "Specials" (season 0)
 async function details(kind, tmdbId) {
   const d = await tmdb(`/${kind}/${tmdbId}`, { append_to_response: 'external_ids' });
   let overview = d.overview;
@@ -292,8 +281,6 @@ export async function preview(kind, tmdbId) {
   return { ...shape(d), own: own ? { id: own.id, status: own.status } : null };
 }
 
-// ---------- where to watch (TMDB data from JustWatch) ----------
-
 const region = () => (String(config().language || 'de-DE').split('-')[1] || 'DE').toUpperCase();
 const myServices = () => new Set((config().services || []).map(Number));
 export const serviceCount = () => myServices().size;
@@ -315,7 +302,6 @@ export async function providersOf(kind, tmdbId) {
   return value;
 }
 
-// the streaming services of the user that have the title in their subscription
 function onMine(providers) {
   const mine = myServices();
   return (providers?.flat || []).filter((p) => mine.has(p.id));
@@ -323,7 +309,6 @@ function onMine(providers) {
 
 export const mineOf = (providers) => onMine(providers).map((p) => p.id);
 
-// all services TMDB knows for the region, for the settings
 export async function availableServices() {
   const [m, t] = await Promise.all([
     tmdb('/watch/providers/movie', { watch_region: region() }),
@@ -344,15 +329,12 @@ async function storeProviders(id, kind, tmdbId) {
   return p;
 }
 
-// ---------- own list ----------
-
 const watchedOf = db.prepare('SELECT season, episode, watched_at FROM media_episodes WHERE media_id = ? AND season > 0');
 
 function parse(json, fallback) {
   try { return JSON.parse(json) ?? fallback; } catch { return fallback; }
 }
 
-// progress over the aired episodes and the first one not yet seen
 function progress(row, watched) {
   const seasons = parse(row.seasons, []);
   const seen = new Set(watched.map((w) => `${w.season}:${w.episode}`));
@@ -437,7 +419,6 @@ export function update(id, body) {
     if (row.kind === 'movie') set.watched_at = body.status === 'done' ? (row.watched_at || Date.now()) : null;
   }
   if ('my_rating' in body) {
-    // half stars: 0.5 to 10 in steps of 0.5
     const r = body.my_rating === null || body.my_rating === '' ? null : Math.round(Number(body.my_rating) * 2) / 2;
     if (r !== null && !(r >= 0.5 && r <= 10)) throw new HttpError(400, 'Bewertung zwischen 0,5 und 10');
     set.my_rating = r;
@@ -469,7 +450,6 @@ export async function refresh(id) {
   return get(row.id);
 }
 
-// a show on the list got new episodes: dashboard message, and push/e-mail when those channels are on
 function notifyEpisodes(title, count, last) {
   const settings = getSetting('alerts', ALERT_DEFAULTS);
   if (settings.newEpisodes === false) return;
@@ -483,7 +463,6 @@ function notifyEpisodes(title, count, last) {
   if (settings.email) sendMail(`[Nexus] ${message}`, `${new Date().toLocaleString('de-DE')}\n${message}`).catch((e) => console.error('E-Mail fehlgeschlagen:', e.message));
 }
 
-// episodes of one season with names and dates; TMDB data is cached a few hours
 const seasonCache = new Map();
 export async function season(id, n) {
   const row = db.prepare('SELECT id, kind, tmdb_id FROM media WHERE id = ?').get(Number(id));
@@ -506,7 +485,6 @@ export async function season(id, n) {
   return hit.value.map((e) => ({ ...e, watched_at: seen.get(e.episode) || null }));
 }
 
-// mark one episode, a whole season, or everything up to an episode (inclusive) as watched or not
 export function markEpisodes(id, { season: s, episode, upTo, watched }) {
   const row = db.prepare('SELECT * FROM media WHERE id = ?').get(Number(id));
   if (!row || row.kind !== 'tv') throw new HttpError(404, 'Serie nicht in deiner Liste');
@@ -527,7 +505,6 @@ export function markEpisodes(id, { season: s, episode, upTo, watched }) {
   } else {
     const x = seasons.find((y) => y.n === sn);
     if (!x) throw new HttpError(400, 'Staffel nicht gefunden');
-    // a running season: only the episodes that are already out
     for (let e = 1; e <= (watched ? (x.aired || x.count) : x.count); e++) targets.push([sn, e]);
   }
   if (targets.some(([a, b]) => !(a > 0 && b > 0))) throw new HttpError(400, 'Ungültige Folge');
@@ -538,7 +515,6 @@ export function markEpisodes(id, { season: s, episode, upTo, watched }) {
     for (const [a, b] of targets) (watched ? ins.run(row.id, a, b, now) : del.run(row.id, a, b));
   })();
 
-  // planned/paused becomes "watching" with the first episode; a finished show becomes "done" with the last one
   const p = progress(row, watchedOf.all(row.id));
   let status = row.status;
   if (watched && ['planned', 'paused'].includes(status)) status = 'watching';
@@ -547,7 +523,6 @@ export function markEpisodes(id, { season: s, episode, upTo, watched }) {
   return get(row.id);
 }
 
-// plays imported from Jellyfin: episodes as [season, episode, watchedAt]; same status rules as marking by hand
 export function importEpisodes(id, episodes) {
   const row = db.prepare('SELECT * FROM media WHERE id = ?').get(Number(id));
   if (!row || row.kind !== 'tv') return 0;
@@ -565,7 +540,6 @@ export function importEpisodes(id, episodes) {
   return added;
 }
 
-// a film played in Jellyfin counts as seen on the day it was played
 export function importMovie(id, at) {
   const row = db.prepare('SELECT id, kind, status, watched_at FROM media WHERE id = ?').get(Number(id));
   if (!row || row.kind !== 'movie' || row.status === 'done') return false;
@@ -573,7 +547,6 @@ export function importMovie(id, at) {
   return true;
 }
 
-// TMDB ID of a title Jellyfin only knows by its IMDb or TVDB ID
 export async function findTmdb(kind, { imdb, tvdb }) {
   for (const [id, source] of [[imdb, 'imdb_id'], [tvdb, 'tvdb_id']]) {
     if (!id) continue;
@@ -584,9 +557,6 @@ export async function findTmdb(kind, { imdb, tvdb }) {
   return null;
 }
 
-// ---------- suggestions ----------
-
-// TMDB recommendations per title, kept for a day
 const recCache = new Map();
 async function recsOf(kind, tmdbId) {
   const key = `${kind}:${tmdbId}:${config().language}`;
@@ -603,8 +573,6 @@ async function recsOf(kind, tmdbId) {
   return value;
 }
 
-// how much a title of the own list counts: 10/10 three times as much as 7/10
-// 7 → 1, 8 → 1.5, 9 → 2.2, 10 → 3, half stars in between
 const WEIGHTS = [[7, 1], [8, 1.5], [9, 2.2], [10, 3]];
 function seedWeight(r) {
   if (r == null) return 0.8;
@@ -614,7 +582,6 @@ function seedWeight(r) {
   return wa + ((Math.min(r, 10) - a) / (b - a)) * (wb - wa);
 }
 
-// suggestions from the titles rated 7/10 or better; without ratings from what was watched, without anything from what is popular this week
 export async function suggestions(kind, { onlyMine = false } = {}) {
   const k = kindOk(kind) || 'movie';
   const own = db.prepare('SELECT id, kind, tmdb_id, title, status, my_rating, updated_at FROM media').all();
@@ -638,7 +605,6 @@ export async function suggestions(kind, { onlyMine = false } = {}) {
       const seed = seeds[i];
       list.forEach((x, rank) => {
         const key = `${k}:${x.tmdb_id}`;
-        // skip what is known already and what few people have rated or liked
         if (known.has(key) || x.votes < 150 || (x.tmdb_rating ?? 0) < 6.3) return;
         let c = pool.get(key);
         if (!c) pool.set(key, c = { ...x, score: 0, because: [] });
@@ -646,7 +612,6 @@ export async function suggestions(kind, { onlyMine = false } = {}) {
         c.because.push({ title: seed.title, rating: seed.my_rating, weight: seedWeight(seed.my_rating) });
       });
     });
-    // rank by fit first, then look up the IMDb rating of the best candidates and rank again by fit × quality
     const ranked = [...pool.values()]
       .map((c) => ({ ...c, score: c.score * ((c.tmdb_rating || 6) / 10) ** 2 }))
       .sort((a, b) => b.score - a.score)
@@ -659,7 +624,6 @@ export async function suggestions(kind, { onlyMine = false } = {}) {
         return { ...c, score: c.score * (q / 10) ** 4, because: c.because.sort((a, b) => b.weight - a.weight).map((b) => b.title) };
       })
       .sort((a, b) => b.score - a.score);
-    // variety: one favourite may fill only part of the row
     const cap = Math.max(4, Math.ceil(20 / seeds.length) + 2);
     const per = new Map();
     const picked = [];
@@ -678,7 +642,6 @@ export async function suggestions(kind, { onlyMine = false } = {}) {
       poster: x.poster_path || null, overview: x.overview || '', tmdb_rating: x.vote_average, because: [],
     }));
   }
-  // streaming offers; with "only my services" look further down the list until the row is full
   const filter = onlyMine && myServices().size > 0;
   let top = [];
   for (let i = 0; i < items.length && top.length < 20 && i < (filter ? 80 : 20); i += 10) {
@@ -709,8 +672,6 @@ export function unhideAll(kind) {
   else db.prepare('DELETE FROM media_hidden').run();
 }
 
-// running shows on the list are checked every 6 hours for new episodes, and right after a new one is due;
-// everything else monthly for ratings and posters; streaming offers of the watch list daily
 async function refreshStale() {
   if (!isConfigured()) return;
   const now = Date.now();
@@ -728,14 +689,11 @@ async function refreshStale() {
   for (const r of offers) await storeProviders(r.id, r.kind, r.tmdb_id).catch(() => {});
 }
 
-// counts per status for the page and the widget
 export function watching() {
   return list()
     .filter((m) => m.status === 'watching')
     .sort((a, b) => (b.progress?.last?.at || b.updated_at || 0) - (a.progress?.last?.at || a.updated_at || 0));
 }
-
-// ---------- statistics ----------
 
 const MOVIE_MIN = 110;
 const EPISODE_MIN = 45;
@@ -766,7 +724,6 @@ export function stats(yearParam) {
     const b = bucket(e.watched_at); if (b) { b.episodes++; b.minutes += min; }
   }
 
-  // genres and ratings over everything seen or being watched
   const titles = db.prepare("SELECT kind, title, poster, imdb_id, genres, my_rating FROM media WHERE status IN ('done', 'watching', 'paused')").all();
   const genres = new Map();
   for (const t of titles) for (const g of parse(t.genres, [])) genres.set(g, (genres.get(g) || 0) + 1);
@@ -802,9 +759,6 @@ export function stats(yearParam) {
   };
 }
 
-// ---------- poster cache ----------
-// Posters and logos come through the server: faster on repeat, and TMDB never sees the browser.
-
 const IMG_DIR = path.join(DATA_DIR, 'media-cache');
 const IMG_SIZES = new Set(['w45', 'w92', 'w154', 'w185', 'w300', 'w342', 'w500', 'w780', 'w1280']);
 const inflight = new Map();
@@ -834,7 +788,6 @@ export async function cachedImage(size, file) {
   return inflight.get(key);
 }
 
-// keep the cache below 400 MB, oldest files go first
 function pruneImages(limit = 400 * 1024 * 1024) {
   const files = [];
   let total = 0;
@@ -858,7 +811,6 @@ function pruneImages(limit = 400 * 1024 * 1024) {
 export function startMedia() {
   setInterval(() => { try { pruneImages(); } catch (e) { console.error('Bild-Cache:', e.message); } }, 6 * 3600000);
   const run = (fn) => Promise.resolve().then(fn).catch((e) => console.error(e));
-  // the dataset is renewed once a day; the ETag avoids downloading it again when nothing changed
   setTimeout(moduleJob('media', () => {
     const s = imdbStatus();
     if (!s.count || !s.checkedAt || Date.now() - s.checkedAt > 20 * 3600000) run(() => refreshImdb());

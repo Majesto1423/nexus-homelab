@@ -1,4 +1,3 @@
-// Costs of a trip that were taken over into Finanzen stay in step with the trip.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setupAdmin, startServer } from './helpers.js';
@@ -12,7 +11,6 @@ const ok = async (call) => { const r = await call; assert.equal(r.status, 200, J
 const finance = () => ok(admin.get('/api/finance/transactions'));
 const txOf = async (row) => (await finance()).find((t) => t.id === row.fin_tx_id);
 
-// a trip with one cost of each kind, all of them in Finanzen
 async function bookedTrip(title = 'Rom') {
   const trip = await ok(admin.post('/api/travel/trips', { title, start_date: '2027-05-01', end_date: '2027-05-05' }));
   const booking = await ok(admin.post(`/api/travel/trips/${trip.id}/bookings`, { kind: 'stay', title: 'Hotel Roma', start_date: '2027-05-01', end_date: '2027-05-05', cost: 100 }));
@@ -51,7 +49,6 @@ test('a later change of a cost arrives in Finanzen', async () => {
 test('a correction made in Finanzen survives changes elsewhere', async () => {
   const { booking } = await bookedTrip('Oslo');
   const tx = await txOf(booking);
-  // paid in January, and three euros more than planned
   await ok(admin.put(`/api/finance/transactions/${tx.id}`, { ...tx, date: '2027-01-10', amount: 103, note: 'Anzahlung' }));
   await ok(admin.put(`/api/travel/bookings/${booking.id}`, { ...booking, notes: 'Schlüssel an der Bar', start_date: '2027-05-02' }));
   let now = await txOf(booking);

@@ -26,9 +26,8 @@ const pref = {
   set: (k, v) => { try { localStorage.setItem(`dash.${k}`, v); } catch {} },
 };
 
-// A list that shows only as many rows as fit its box (e.g. one dashboard cell) and ends with more(n) for the rest.
-// Without a height limit every row fits, so it behaves like a plain list elsewhere. Rows marked data-head
-// (a sub-heading) are not left alone at the end.
+// Shows as many rows as fit its box and ends with more(n) for the rest. Rows marked data-head are not left alone at the
+// end.
 export function FitList({ children, more, className = '' }) {
   const items = Children.toArray(children).filter(Boolean);
   const ref = useRef(null);
@@ -42,7 +41,6 @@ export function FitList({ children, more, className = '' }) {
     const h = el.clientHeight;
     const kids = [...el.children];
     if (!kids.some((k) => k.offsetTop + k.offsetHeight > h + 1)) return;
-    // keep room for the "+ n weitere" line (about one line of text)
     const room = h - 1.9 * parseFloat(getComputedStyle(el).fontSize || 14);
     const first = kids.findIndex((k) => k.offsetTop + k.offsetHeight > room);
     setLimit(Math.max(0, first));
@@ -68,8 +66,6 @@ export function FitList({ children, more, className = '' }) {
   );
 }
 
-// A dashboard module can be enlarged over the dashboard. The cell (and the enlarged view) provide
-// { open, toggle }; CardHead puts the button at the end of the head, modules without one get it in the corner.
 export const DashZoom = createContext(null);
 export const useDashZoom = () => useContext(DashZoom);
 
@@ -98,15 +94,11 @@ export function CardHead({ icon: Icon, title, to, linkLabel, children }) {
   );
 }
 
-// what a module shows as long as it has nothing: placeholders, or why there is nothing
 const Loading = (props) => <Skeleton className="pad" {...props} />;
 
-// in place of what Proxmox delivers, until it is there
 export const PveWait = ({ error, onRetry }) => (error?.code === 'not_configured'
   ? <div className="empty">Proxmox ist noch nicht verbunden. <Link to="/settings/proxmox">Jetzt einrichten</Link></div>
   : <Loading error={error} onRetry={onRetry} />);
-
-// ---------- 1. Service uptime ----------
 
 export function UptimeWidget() {
   const { data: list, error, reload } = usePolled((signal) => api.get('/api/widgets/uptime', signal), 120000);
@@ -138,13 +130,9 @@ export function UptimeWidget() {
   );
 }
 
-// ---------- Netzplan ----------
-
-// the plan brings its own layout code; the dashboard loads it only when the module is placed
 const NetPlan = lazy(() => import('./NetPlan.jsx'));
 
 export function NetPlanWidget() {
-  // enlarged, the plan can be moved and zoomed and a click shows a device; in the cell a click opens the page
   const big = useDashZoom()?.open;
   return (
     <div className="card dash-plan">
@@ -162,13 +150,9 @@ export function NetPlanWidget() {
   );
 }
 
-// ---------- 5. Ping ----------
-
 export function PingWidget({ devices }) {
   return <PingTool devices={devices || []} compact />;
 }
-
-// ---------- 7. Port traffic ----------
 
 function TrafficTip({ active, payload }) {
   if (!active || !payload?.length) return null;
@@ -252,8 +236,6 @@ export function TrafficWidget() {
   );
 }
 
-// ---------- 10. Notes ----------
-
 export function NotesWidget() {
   const [note, setNote] = useState(null);
   const [error, setError] = useState(null);
@@ -261,7 +243,6 @@ export function NotesWidget() {
     name: 'Die Notiz auf dem Dashboard', delay: 800, onSaved: (n, typed) => setNote({ ...n, ...typed }), version: 'updated', onOther: setNote,
   });
   const { state, change, load } = saving;
-  // without the saved text there is no field: whatever is typed replaces everything that was in it
   const start = () => { setError(null); load().then(setNote, setError); };
   useEffect(start, []);
 
@@ -280,8 +261,6 @@ export function NotesWidget() {
     </div>
   );
 }
-
-// ---------- 11. Weather ----------
 
 export function weatherInfo(code, day = true) {
   if (code === 0) return [day ? Sun : Moon, 'Klar'];
@@ -348,7 +327,6 @@ export function WeatherWidget({ size }) {
   const days = w?.daily ? w.daily.time.map((t, i) => ({
     t, code: w.daily.weather_code[i], max: w.daily.temperature_2m_max[i], min: w.daily.temperature_2m_min[i], rain: w.daily.precipitation_probability_max[i],
   })) : [];
-  // next hours, starting with the current one
   const hours = useMemo(() => {
     if (!w?.hourly || !c) return [];
     const start = w.hourly.time.findIndex((t) => t >= c.time.slice(0, 13));
@@ -416,8 +394,6 @@ export function WeatherWidget({ size }) {
   );
 }
 
-// ---------- 12. Home Assistant ----------
-
 const HA_STATES = { on: 'An', off: 'Aus', unavailable: 'nicht verfügbar', unknown: 'unbekannt', home: 'Zuhause', not_home: 'Abwesend', open: 'Offen', closed: 'Geschlossen', locked: 'Verriegelt', unlocked: 'Entriegelt', playing: 'Spielt', paused: 'Pausiert', idle: 'Inaktiv', heat: 'Heizen', cool: 'Kühlen' };
 
 function haValue(e) {
@@ -433,7 +409,7 @@ function HaPicker({ selected, onClose, onSaved }) {
   const [q, setQ] = useState('');
   const [domain, setDomain] = useState('');
   const [saving, setSaving] = useState(false);
-  useEffect(() => { api.get('/api/widgets/ha/entities').then(setAll).catch((e) => { toast(e.message, true); onClose(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { api.get('/api/widgets/ha/entities').then(setAll).catch((e) => { toast(e.message, true); onClose(); }); }, []);
 
   const domains = useMemo(() => [...new Set((all || []).map((e) => e.entity_id.split('.')[0]))].sort(), [all]);
   const shown = (all || []).filter((e) => (!domain || e.entity_id.startsWith(`${domain}.`))
@@ -490,7 +466,7 @@ function HaPicker({ selected, onClose, onSaved }) {
 }
 
 // The browser reconnects by itself when the line drops, but gives up when it gets an error for an answer, as while
-// Nexus restarts: then another try every ten seconds. `lost` as long as nothing arrives.
+// Nexus restarts.
 function useStream(url, onData) {
   const [lost, setLost] = useState(false);
   const now = useRef({}).current;
@@ -516,10 +492,8 @@ function useStream(url, onData) {
 export function HaWidget() {
   const [data, setData] = useState(null);
   const [picking, setPicking] = useState(false);
-  // entities switched here but not yet confirmed by Home Assistant
   const [pending, setPending] = useState({});
 
-  // live state from the server
   const [lost, connect] = useStream('/api/widgets/ha/stream', (next) => {
     setData(next);
     setPending((p) => {
@@ -583,10 +557,8 @@ export function HaWidget() {
   );
 }
 
-// ---------- 13. Updates ----------
-
 export function UpdatesWidget({ node, compact }) {
-  const big = useDashZoom()?.open; // enlarged: the whole list
+  const big = useDashZoom()?.open;
   const { data: u, error, reload } = usePolled((signal) => api.get(`/api/widgets/updates${node ? `?node=${encodeURIComponent(node)}` : ''}`, signal), 30 * 60000, [node]);
   const count = u?.updates?.length ?? null;
   return (
@@ -623,8 +595,6 @@ export function UpdatesWidget({ node, compact }) {
     </div>
   );
 }
-
-// ---------- 14. Internet ----------
 
 export function InternetWidget() {
   const { data: n, setData: setN, error, reload } = usePolled((signal) => api.get('/api/widgets/internet', signal), 60000);
@@ -678,8 +648,6 @@ export function InternetWidget() {
   );
 }
 
-// ---------- 15. Certificates ----------
-
 export function CertsWidget() {
   const { data: c, error, reload } = usePolled((signal) => api.get('/api/widgets/certs', signal), 10 * 60000);
   const now = Date.now();
@@ -710,10 +678,8 @@ export function CertsWidget() {
   );
 }
 
-// ---------- 16. Top guests by CPU or RAM ----------
-
 export function TopGuestsWidget({ pve, error, onRetry }) {
-  const big = useDashZoom()?.open; // enlarged: the whole list
+  const big = useDashZoom()?.open;
   const [by, setBy] = useState(() => pref.get('top.by', 'cpu'));
   const choose = (v) => { setBy(v); pref.set('top.by', v); };
   const value = (g) => (by === 'cpu' ? g.cpu * 100 : pct(g.mem, g.maxmem));
@@ -747,8 +713,6 @@ export function TopGuestsWidget({ pve, error, onRetry }) {
   );
 }
 
-// ---------- 17. Recently edited docs ----------
-
 export function RecentDocsWidget() {
   const { data: docs, error, reload } = usePolled((signal) => api.get('/api/widgets/recent-docs', signal), 5 * 60000);
   return (
@@ -774,10 +738,8 @@ export function RecentDocsWidget() {
   );
 }
 
-// ---------- Series in progress ----------
-
 export function WatchingWidget() {
-  const big = useDashZoom()?.open; // enlarged: the whole list
+  const big = useDashZoom()?.open;
   const { data: list, error, reload } = usePolled((signal) => api.get('/api/media/watching', signal), 10 * 60000);
   const [busy, setBusy] = useState(0);
   const next = async (m) => {
@@ -825,10 +787,8 @@ export function WatchingWidget() {
   );
 }
 
-// ---------- Games in progress ----------
-
 export function PlayingWidget() {
-  const big = useDashZoom()?.open; // enlarged: the whole list
+  const big = useDashZoom()?.open;
   const { data: list, error, reload } = usePolled((signal) => api.get('/api/games/playing', signal), 10 * 60000);
   const shown = (list || []).slice(0, big ? 20 : 5);
   return (
@@ -857,8 +817,6 @@ export function PlayingWidget() {
     </div>
   );
 }
-
-// ---------- 18. Login security ----------
 
 export function SecurityWidget() {
   const { data: s, error, reload } = usePolled((signal) => api.get('/api/auth/security', signal), 5 * 60000);
@@ -898,8 +856,6 @@ export function SecurityWidget() {
   );
 }
 
-// ---------- 19. Inventory value ----------
-
 export function InventoryValueWidget() {
   const { data: boards, error, reload } = usePolled((signal) => api.get('/api/inventory-boards', signal), 10 * 60000);
   const total = boards?.reduce((a, b) => a + (b.value || 0), 0) || 0;
@@ -932,8 +888,6 @@ export function InventoryValueWidget() {
   );
 }
 
-// ---------- 20. Immich statistics ----------
-
 export function ImmichStatsWidget() {
   const { data: s, error, reload } = usePolled((signal) => api.get('/api/widgets/immich', signal), 10 * 60000);
   const num = (v) => (v === null || v === undefined ? '–' : v.toLocaleString('de-DE'));
@@ -965,9 +919,7 @@ export function ImmichStatsWidget() {
   );
 }
 
-// ---------- 21. Bookmarks ----------
-
-const bookmarkViews = new Set(); // the module in its cell and the enlarged one show the same list
+const bookmarkViews = new Set();
 
 export function BookmarksWidget() {
   const [links, setLinks] = useState(null);
@@ -1046,11 +998,8 @@ export function BookmarksWidget() {
   );
 }
 
-// ---------- 22. Finances ----------
-
 export function FinanceWidget({ size }) {
   const { data: f, error, reload } = usePolled((signal) => api.get('/api/finance/dashboard', signal), 5 * 60000);
-  // amounts can be hidden, e.g. on a wall-mounted dashboard; remembered per browser
   const [hidden, setHidden] = useState(() => pref.get('fin-hidden', '0') === '1');
   const navigate = useNavigate();
   const toggle = () => setHidden((h) => { pref.set('fin-hidden', h ? '0' : '1'); return !h; });

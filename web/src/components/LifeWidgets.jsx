@@ -20,8 +20,6 @@ const Loading = (props) => <Skeleton className="pad" {...props} />;
 const inDays = (d) => (d < 0 ? `seit ${-d} ${-d === 1 ? 'Tag' : 'Tagen'}` : d === 0 ? 'heute' : d === 1 ? 'morgen' : `in ${d} Tagen`);
 const shortDays = (d) => (d < 0 ? 'überfällig' : d === 0 ? 'heute' : d === 1 ? 'morgen' : `in ${d} T`);
 
-// ---------- shared "today" data: several cards read it, one request every few minutes ----------
-
 let todayCache = { at: 0, promise: null };
 function loadToday(force) {
   if (force || !todayCache.promise || Date.now() - todayCache.at > 60000) {
@@ -36,8 +34,6 @@ function useToday(withReload) {
   usePoll(() => load(false), 3 * 60000);
   return withReload ? [t, () => load(true)] : t;
 }
-
-// ---------- Heute: the day as one agenda, with the small facts of the day beside it ----------
 
 const MEAL_LABEL = { breakfast: 'Frühstück', lunch: 'Mittag', snack: 'Snack', dinner: 'Abend' };
 
@@ -70,7 +66,6 @@ function Fact({ to, label, value, sub, tone }) {
   );
 }
 
-// facts whose own card is on the dashboard (hide) are left out, so nothing shows twice
 export function TodayWidget({ size, hide }) {
   const [t, reload] = useToday(true);
   const cell = size === 's';
@@ -89,7 +84,6 @@ export function TodayWidget({ size, hide }) {
   };
 
   const all = t.agenda || [];
-  // what has a time comes first, in order of the clock; then the rest; done items last.
   // When the cell is short, rows are dropped from the end, so appointments stay visible.
   const order = (a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (a.time ? 0 : 1) - (b.time ? 0 : 1)
     || (a.time || '').localeCompare(b.time || '') || (a.kind === 'event' ? 0 : 1) - (b.kind === 'event' ? 0 : 1);
@@ -126,7 +120,6 @@ export function TodayWidget({ size, hide }) {
   if (t.wishes > 0 && shown('wishlist')) facts.push(<Fact key="wl" to="/wishlist" label="Wunschliste" tone="ok" value={`${t.wishes}× Wunschpreis erreicht`} sub="jetzt zuschlagen?" />);
 
   const moreFacts = (n) => <span key="more" className="td-more faint">+ {n} weitere</span>;
-  // in a small cell the facts are the last rows of the list; the planner only has the others
   const more = (n) => {
     const rows = cell ? n - facts.length : n;
     return rows > 0 ? <Link key="more" to="/planner" className="td-more">+ {rows} weitere im Planer</Link> : moreFacts(n);
@@ -161,8 +154,6 @@ export function TodayWidget({ size, hide }) {
     </div>
   );
 }
-
-// ---------- Tagebuch ----------
 
 const MOOD_ICON = { 1: Frown, 2: Annoyed, 3: Meh, 4: Smile, 5: Laugh };
 const MOOD_LABEL = { 1: 'Schlecht', 2: 'Mäßig', 3: 'Okay', 4: 'Gut', 5: 'Super' };
@@ -214,8 +205,6 @@ export function JournalWidget() {
   );
 }
 
-// ---------- Wunschliste ----------
-
 export function WishlistWidget({ size }) {
   const { data: d, error, reload } = usePolled((signal) => api.get('/api/wishlist', signal), 15 * 60000);
   const list = useMemo(() => (d?.wishes || []).filter((w) => w.status === 'open').map((w) => ({
@@ -256,8 +245,6 @@ export function WishlistWidget({ size }) {
     </div>
   );
 }
-
-// ---------- Briefe ----------
 
 export function LettersWidget() {
   const { data: d, error, reload } = usePolled((signal) => api.get('/api/letters', signal), 10 * 60000);
@@ -305,8 +292,6 @@ export function LettersWidget() {
     </div>
   );
 }
-
-// ---------- Proxmox cluster ----------
 
 const level = (v) => (v >= 90 ? 'err' : v >= 75 ? 'warn' : 'ok');
 
@@ -379,7 +364,6 @@ function NodeBlock({ n, compact }) {
   );
 }
 
-// one equal dashboard cell: every node as a row of three figures with a thin meter under each
 function ClusterTable({ nodes }) {
   return (
     <div className="clt">

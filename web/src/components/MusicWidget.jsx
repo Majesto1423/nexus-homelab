@@ -9,14 +9,12 @@ import {
   usePlayerPolling, useProgress,
 } from '../music.jsx';
 
-// Dashboard card "Läuft gerade": same dark look as the music page, accent from the cover.
-// While it is on screen the floating mini player stays hidden.
 export default function NowPlayingWidget({ size = 's' }) {
   const { status, player, ratings, error } = useMusic();
   const ref = useRef(null);
   const [offline, setOffline] = useState(null);
   const connect = () => loadStatus().then(() => setOffline(null), setOffline);
-  usePoll(connect, 30000); // asks only until there is an answer
+  usePoll(connect, 30000);
   usePlayerPolling(Boolean(status?.connected));
   const t = player?.track;
   const { progress, duration } = useProgress(player);

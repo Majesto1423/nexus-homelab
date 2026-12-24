@@ -1,4 +1,3 @@
-// A connection that stays open (live values, VM console) ends together with the session it was opened in.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupAdmin, startServer } from './helpers.js';
@@ -10,7 +9,6 @@ before(async () => { server = await startServer(); admin = await setupAdmin(serv
 after(() => server?.stop());
 
 const signedIn = async (password = PASSWORD) => { const c = server.client(); await c.login('admin', password); return c; };
-/** opens the live stream of a session; `closed` turns true when the server ends it */
 async function open(client) {
   const abort = new AbortController();
   const res = await fetch(`${server.url}/api/widgets/ha/stream`, { headers: { cookie: client.cookie }, signal: abort.signal });

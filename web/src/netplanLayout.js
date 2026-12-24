@@ -1,7 +1,5 @@
-// Where the boxes of the network plan go when nobody has moved them, and how the lines between them run.
-// The plan is a tree from the internet downwards: every node gets the parent it is first reached from. Children
-// that have children of their own stand side by side; many end devices under one parent go into columns, each
-// with a vertical line along its left side (a comb), so a switch with 30 devices stays compact.
+// A tree from the internet downwards. Children with children of their own stand side by side; many end devices under
+// one parent go into columns, so a switch with 30 devices stays compact.
 
 export const W = 196;
 export const H = 52;
@@ -19,22 +17,20 @@ const RANK = { Internet: 0, Firewall: 1, Router: 2, Switch: 3, 'Access Point': 4
 const rank = (n) => RANK[n?.kind] ?? 9;
 const LINK_RANK = { wan: 0, fiber: 1, cable: 2, wifi: 3, virtual: 4, vpn: 5 };
 const byName = (a, b) => (a?.label || '').localeCompare(b?.label || '', 'de', { numeric: true });
-// `order`: the internets of several plans stand in the order of the plans
 const cmp = (a, b) => rank(a) - rank(b) || (a?.order ?? 0) - (b?.order ?? 0) || byName(a, b);
 
 export function layoutPlan(nodes, links) {
   const byKey = new Map(nodes.map((n) => [n.key, n]));
   const adj = new Map(nodes.map((n) => [n.key, []]));
   for (const l of links) {
-    // a VPN joins two plans, each a tree from its own internet: it is drawn, but it does not shape the trees.
-    // In one plan its far end (foreign) hangs on the box the line starts from
+    // a VPN is drawn, but it does not shape the trees; in one plan its far end (foreign) hangs on the box the line
+    // starts from
     const vpn = l.kind === 'vpn' && !byKey.get(l.a)?.foreign && !byKey.get(l.b)?.foreign;
     if (!adj.has(l.a) || !adj.has(l.b) || vpn) continue;
     adj.get(l.a).push({ to: l.b, l });
     adj.get(l.b).push({ to: l.a, l });
   }
 
-  // ---- spanning trees, one per group of connected nodes
   const children = new Map(nodes.map((n) => [n.key, []]));
   const parent = new Map();
   const seen = new Set();
@@ -60,7 +56,6 @@ export function layoutPlan(nodes, links) {
   }
   for (const list of children.values()) list.sort((a, b) => cmp(byKey.get(a), byKey.get(b)));
 
-  // ---- sizes
   const info = new Map();
   const measure = (k) => {
     const kids = children.get(k);
@@ -80,7 +75,6 @@ export function layoutPlan(nodes, links) {
     return it;
   };
 
-  // ---- places
   const pos = new Map();
   const comb = new Map();
   const place = (k, x, y) => {
@@ -113,7 +107,6 @@ export function layoutPlan(nodes, links) {
   let bottom = MARGIN;
   for (const p of pos.values()) bottom = Math.max(bottom, p.y + H);
 
-  // ---- what is connected to nothing, in a grid below
   const loose = nodes.filter((n) => !seen.has(n.key)).sort(cmp);
   let looseLabel = null;
   if (loose.length) {
@@ -125,9 +118,6 @@ export function layoutPlan(nodes, links) {
   return { pos, parent, children, comb, looseLabel, roots };
 }
 
-// ---------- Lines ----------
-
-// the corners of a line from box p to box c; `trunk` for an end device in a column under its parent
 export function route(p, c, trunk = null) {
   const pcx = p.x + W / 2;
   const ccx = c.x + W / 2;
@@ -159,7 +149,6 @@ export function route(p, c, trunk = null) {
 
 const r1 = (v) => Math.round(v * 10) / 10;
 
-// an SVG path through the points with rounded corners
 export function pathOf(points, radius = 7) {
   const pts = points.filter((p, i) => i === 0 || p[0] !== points[i - 1][0] || p[1] !== points[i - 1][1]);
   let d = `M${r1(pts[0][0])} ${r1(pts[0][1])}`;
@@ -181,7 +170,6 @@ export function pathOf(points, radius = 7) {
   return `${d} L${r1(last[0])} ${r1(last[1])}`;
 }
 
-// where a short text about the line fits: just above the lower box, or in the middle of a sideways line
 export function labelAt(points) {
   if (points.length < 2) return null;
   const [x1, y1] = points[points.length - 2];

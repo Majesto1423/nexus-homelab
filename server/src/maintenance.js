@@ -1,9 +1,7 @@
 import { HttpError } from './util.js';
 
-// Recurring maintenance windows of a service, stored as JSON in services.maintenance:
-// [{ days: [1, 3], start: '03:00', end: '04:30' }]. Days are 0 = Sunday … 6 = Saturday
-// and name the day the window starts; an end at or before the start runs past midnight.
-// Times are local time of the server (TZ in docker-compose.yml).
+// [{ days: [1, 3], start: '03:00', end: '04:30' }]: days are 0 = Sunday … 6 = Saturday and name the day the window
+// starts; an end at or before the start runs past midnight.
 
 const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 const minutes = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
@@ -18,7 +16,6 @@ export function parseWindows(json) {
   }
 }
 
-// checks the windows from the editor and returns what goes into the database
 export function normalizeWindows(input) {
   if (input === null || input === undefined || input === '') return null;
   let list = input;
@@ -40,7 +37,6 @@ export function normalizeWindows(input) {
   return out.length ? JSON.stringify(out) : null;
 }
 
-// concrete start and end of every window occurrence around `now`
 function occurrences(windows, now, daysBack, daysAhead) {
   const list = [];
   const base = new Date(now);
@@ -58,7 +54,6 @@ function occurrences(windows, now, daysBack, daysAhead) {
   return list.sort((a, b) => a.start - b.start);
 }
 
-// the running window (merged with ones that overlap it) or null
 export function activeWindow(windows, now = Date.now()) {
   if (!windows.length) return null;
   const occ = occurrences(windows, now, 1, 2);
@@ -80,7 +75,6 @@ export function inMaintenance(service, now = Date.now()) {
   return !!activeWindow(parseWindows(service.maintenance), now);
 }
 
-// extra fields for the API: parsed windows, the running one and the next one
 export function maintenanceInfo(service, now = Date.now()) {
   const windows = parseWindows(service.maintenance);
   return {

@@ -22,8 +22,6 @@ let seq = 0;
 const FILTER_PREF = 'letters.filter';
 const prefFilter = () => { try { return localStorage.getItem(FILTER_PREF) || 'scan'; } catch { return 'scan'; } };
 
-// ---------- corner editor ----------
-
 function CornerEditor({ page, onDone, onCancel, onDelete }) {
   const [src, setSrc] = useState(page.src);
   const [corners, setCorners] = useState(page.corners);
@@ -36,7 +34,6 @@ function CornerEditor({ page, onDone, onCancel, onDelete }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   useLayer(onCancel);
 
-  // the photo drawn small enough for the screen; handles work in fractions of it
   useEffect(() => {
     const c = view.current;
     const fit = () => {
@@ -156,13 +153,9 @@ function CornerEditor({ page, onDone, onCancel, onDelete }) {
   );
 }
 
-// ---------- scanner ----------
-
-// mode 'new': photograph pages, then fill in the details and upload. mode 'replace': edit the pages of an
-// existing letter (add, remove, reorder, retake) and upload them as its new PDF.
 export default function LetterScanner({ mode = 'new', letter, letters = [], categories = [], onClose, onSaved }) {
   const [pages, setPages] = useState([]);
-  const [had, setHad] = useState(0); // pages of the stored letter
+  const [had, setHad] = useState(0);
   const [pdf, setPdf] = useState(null);
   const [editing, setEditing] = useState(null);
   const [step, setStep] = useState('pages');
@@ -176,7 +169,6 @@ export default function LetterScanner({ mode = 'new', letter, letters = [], cate
   const senders = useMemo(() => [...new Set(letters.map((l) => l.sender).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), [letters]);
   const cats = useMemo(() => [...new Set([...categories, ...letters.map((l) => l.category).filter(Boolean)])], [categories, letters]);
 
-  // replacing: the current pages come back as ready pages (no second filter pass unless edited)
   useEffect(() => {
     if (mode !== 'replace' || !letter) return;
     let alive = true;
@@ -198,7 +190,6 @@ export default function LetterScanner({ mode = 'new', letter, letters = [], cate
     return () => { alive = false; };
   }, [mode, letter]);
 
-  // Back and Escape lead from the corners and from the details to the pages, and only from there out of the scanner
   const changed = pdf || pages.length !== had || pages.some((p, i) => !p.kept || p.id < pages[i - 1]?.id);
   const layer = useLayer(onClose, changed && !loading ? 'Der Brief ist noch nicht gespeichert. Seiten verwerfen?' : '');
   useLayer(() => setStep('pages'), '', step === 'details');
@@ -228,7 +219,6 @@ export default function LetterScanner({ mode = 'new', letter, letters = [], cate
         const src = await loadSource(f);
         const corners = detectCorners(src);
         const page = { id: ++seq, src, corners, filter };
-        // a single new photo goes straight to the corner editor; several are processed with the found corners
         if (!(edit && list.length === 1)) Object.assign(page, await renderPage(src, corners, filter));
         added.push(page);
       }
@@ -249,7 +239,6 @@ export default function LetterScanner({ mode = 'new', letter, letters = [], cate
     setEditing(null);
   };
   const cancelEdit = () => {
-    // a fresh photo that was never accepted is dropped again
     setPages((ps) => ps.filter((p) => p.id !== editing || p.blob));
     setEditing(null);
   };

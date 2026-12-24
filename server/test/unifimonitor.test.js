@@ -1,5 +1,3 @@
-// Monitoring "Status aus UniFi": Nexus asks the controller whether a device is connected instead of pinging it,
-// for devices behind a firewall that drops ping and SNMP. A stand-in controller whose answers the tests change.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import http from 'node:http';
@@ -23,7 +21,7 @@ const CLIENTS = [
   { mac: 'de:ad:be:ef:01:06', ip: '192.0.2.16', hostname: 'handy', is_wired: false, ap_mac: 'aa:bb:cc:00:01:02', essid: 'Zuhause', signal: -58 },
 ];
 
-// ping in this environment: the "neither SNMP nor ping" case needs a ping that can fail
+// the "neither SNMP nor ping" case needs a ping that can fail
 const hasPing = spawnSync('ping', ['-c', '1', '-W', '1', '127.0.0.1']).status === 0;
 
 before(async () => {
@@ -40,7 +38,6 @@ before(async () => {
   await new Promise((r) => controller.listen(httpPort, '127.0.0.1', r));
   server = await startServer();
   admin = await setupAdmin(server);
-  // before UniFi is set up, the option is refused
   const early = await admin.post('/api/net-devices', { hostname: 'zu früh', mac: 'aa:bb:cc:00:01:02', monitor: 'unifi' });
   assert.equal(early.status, 400);
   assert.match(early.data.error, /UniFi ist noch nicht eingerichtet/);
@@ -82,7 +79,6 @@ test('a UniFi device is up or down as UniFi has it', async () => {
   assert.equal(d.status, 'down');
   assert.equal(d.last_error, 'Laut UniFi getrennt');
 
-  // like ping: a single miss of a device that was up is not an outage yet
   DEVICES[1].state = 0;
   d = await check(ap.id);
   assert.equal(d.status, 'up');
@@ -95,7 +91,6 @@ test('a UniFi device is up or down as UniFi has it', async () => {
   d = await check(ap.id);
   assert.equal(d.status, 'up');
 
-  // the history counts it: availability for the list
   const list = (await admin.get('/api/net-devices')).data;
   assert.ok(list.find((x) => x.id === ap.id).buckets, 'no availability for a device monitored via UniFi');
 });
@@ -124,7 +119,6 @@ test('a controller that does not answer leaves the status as it was, except for 
     let d = await check(nas.id);
     assert.equal(d.status, 'up');
     assert.match(d.last_error, /UniFi nicht erreichbar/);
-    // the UDM is the controller: no answer from it is an outage of the UDM
     d = await check(udm.id);
     d = await check(udm.id);
     assert.equal(d.status, 'down');
@@ -146,12 +140,10 @@ test('without a MAC address there is nothing to look up', async () => {
   const bulk = await admin.post('/api/net-devices/bulk', { ids: [plain.data.id, withMac.data.id], action: 'set', values: { monitor: 'unifi' } });
   assert.equal(bulk.status, 400);
   assert.match(bulk.data.error, /„Drucker“/);
-  // nothing was changed: one transaction
   assert.equal((await admin.get(`/api/net-devices/${withMac.data.id}`)).data.monitor, 'none');
 
   const ok = await admin.post('/api/net-devices/bulk', { ids: [withMac.data.id], action: 'set', values: { monitor: 'unifi' } });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
-  // and the MAC cannot be taken away while UniFi needs it
   const clear = await admin.put(`/api/net-devices/${withMac.data.id}`, { mac: '' });
   assert.equal(clear.status, 400);
 });

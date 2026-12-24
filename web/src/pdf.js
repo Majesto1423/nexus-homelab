@@ -11,9 +11,8 @@ const OPTIONS = {
 
 const escape = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// Stored rich text goes into the live page for rendering, so it passes an inert document first:
-// no scripts, frames or event handlers, no javascript: links. The editor never produces those, but the
-// export must not run them if they ever end up in the database.
+// Stored rich text goes into the live page for rendering, so it passes an inert document first: no scripts, frames or
+// event handlers, no javascript: links.
 const DROP = 'script, iframe, frame, frameset, object, embed, applet, link, meta, base, form, style, svg, math, template, noscript';
 const URL_ATTR = /^(href|src|xlink:href|action|formaction|poster|background|srcset)$/i;
 function clean(html) {
@@ -86,8 +85,6 @@ export async function exportDocsPdf(docs, filename) {
   }
 }
 
-// ---------- Work report from the diary (only the work sections, never the private part) ----------
-
 const longDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const shortDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 export const hoursText = (min) => (min == null ? '–' : `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')} h`);
@@ -121,7 +118,6 @@ export async function exportWorkPdf(days, { from, to, title = 'Arbeitsbericht' }
         ${total ? `<tfoot><tr><td colspan="4">Summe</td><td>${hoursText(total)}</td></tr></tfoot>` : ''}
       </table>` : '';
 
-    // a few days per rendered part keeps each canvas below the browser's size limit
     const chunks = [];
     for (let i = 0; i < days.length; i += 6) chunks.push(days.slice(i, i + 6));
     const parts = (chunks.length ? chunks : [[]]).map((chunk, i) => {

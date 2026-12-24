@@ -4,9 +4,6 @@ import { api, uploadImage } from '../api.js';
 
 const isUrl = (t) => /^https?:\/\/\S+$/i.test(String(t || '').trim());
 
-// Image for a record: upload, paste (Ctrl+V), drag & drop from another tab or copy from a URL.
-// The server keeps its own copy, so the picture stays even if the source disappears.
-// query: what the web is searched for; leave it out where a picture is not searched by a name. ask: what to fill in for it.
 export default function ImagePicker({ value, onChange, query, ask = 'einen Titel' }) {
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);

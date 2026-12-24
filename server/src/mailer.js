@@ -4,13 +4,12 @@ import { HttpError, networkError } from './util.js';
 
 export const SMTP_DEFAULTS = { host: '', port: 587, secure: false, user: '', pass: '', from: '', to: '' };
 
-/** one address as somebody typed it, '' when empty. One only: a list would let an account write to strangers */
+/** one only: a list would let an account write to strangers */
 export function mailAddress(value) {
   const to = String(value ?? '').trim();
   if (to && (to.length > 254 || !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>".]+$/.test(to))) throw new HttpError(400, 'Das ist keine gültige E-Mail-Adresse');
   return to;
 }
-/** can Nexus send mail at all */
 export const mailReady = () => Boolean(getSetting('smtp', SMTP_DEFAULTS).host);
 
 export async function sendMail(subject, text, override) {
@@ -28,7 +27,6 @@ export async function sendMail(subject, text, override) {
   } catch (e) { throw new HttpError(502, failure(e)); }
 }
 
-// nodemailer reports in English, a wrong port even with the text of the TLS library
 function failure(e) {
   const said = e.response ? ` (${String(e.response).replace(/\s+/g, ' ').slice(0, 160)})` : '';
   if (e.code === 'EAUTH') return `Der Mailserver lehnt Benutzername oder Passwort ab${said}`;
@@ -44,8 +42,7 @@ function failure(e) {
   return `Der Mailserver ist nicht erreichbar: ${networkError({ code, message: e.message })}${said}`;
 }
 
-// Behind the „Test“ buttons. `send` gets a list for what went wrong, so that nobody reads "sent" when it was not. An
-// account without admin rights gets one a minute, otherwise it could flood strangers through this mail server.
+// One a minute without admin rights, otherwise an account could flood strangers through this mail server.
 const tested = new Map();
 export async function testMessage(send) {
   const { id, admin } = currentUser();
@@ -53,6 +50,6 @@ export async function testMessage(send) {
   if (wait > 0) throw new HttpError(429, `Nur eine Testnachricht pro Minute. Die nächste geht in ${wait} ${wait === 1 ? 'Sekunde' : 'Sekunden'}.`);
   tested.set(id, Date.now());
   const failed = [];
-  try { await send(failed); } catch (e) { tested.delete(id); throw e; } // nothing went out, so it may be tried again
+  try { await send(failed); } catch (e) { tested.delete(id); throw e; }
   if (failed.length) throw new HttpError(502, failed.map((e) => e.message).join(' · '));
 }

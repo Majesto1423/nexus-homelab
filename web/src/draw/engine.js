@@ -1,11 +1,7 @@
-// Zeichen-Engine: a document of layers drawn onto one view canvas.
-//  - image layers hold a picture plus a transform (centre x/y, scale sx/sy, rotation, flips)
-//  - paint layers are a base bitmap plus a list of operations on top: every brush or eraser stroke (kept as
-//    points, so it can be redrawn after a reload) and every fill (kept as a small bitmap). `canvas` is the
-//    rendered result. Keeping the strokes apart is what lets the stroke eraser remove one whole stroke.
-// Base bitmaps and operations are never changed in place, a change swaps in a new one, so undo/redo only has
-// to swap {base, ops} and redraw. Strokes go into a stroke buffer first and are committed on pointer-up, so
-// a stroke with 50 % opacity does not get darker where it overlaps itself.
+// Paint layers are a base bitmap plus a list of operations (strokes as points, fills as small bitmaps), so the stroke
+// eraser can remove a whole stroke; `canvas` is the rendered result. Bitmaps and operations are never changed in place,
+// so undo/redo only swaps {base, ops}. Strokes are committed from a buffer on pointer-up, so a stroke with 50 % opacity
+// does not get darker where it overlaps itself.
 
 export const BLENDS = [
   ['normal', 'Normal'], ['multiply', 'Multiplizieren'], ['screen', 'Negativ multiplizieren'],
@@ -29,14 +25,13 @@ export function loadImage(src) {
   });
 }
 
-// A file of a layer, null when there is none. Only a 404 means that: a file that did not arrive must not pass for an
-// empty layer, because the next save would then write the empty layer over it.
+// null when there is none (404). Any other failure must throw: the next save would write an empty layer over the file.
 async function layerFile(url, read) {
   let r;
   try {
     r = await fetch(url, { credentials: 'same-origin' });
     if (r.ok) return await read(r);
-  } catch { /* no connection, or broken off */ }
+  } catch {}
   if (r?.status === 404) return null;
   throw new Error('Eine Ebene ist nicht angekommen');
 }
@@ -51,8 +46,6 @@ function hexToRgb(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 export const rgbToHex = (r, g, b) => `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-
-// ---------------- image layer geometry ----------------
 
 export function imageCorners(l) {
   const hw = (l.w * l.sx) / 2;
@@ -74,21 +67,15 @@ function drawImageLayer(ctx, l) {
   ctx.restore();
 }
 
-// ---------------- wrapping a picture around an arm ----------------
-// The picture is laid onto a cylinder whose axis runs along the picture's height (turn the layer to follow
-// the arm). In the layer's own pixels, before scale and rotation:
-//   wrap   0…1   how far around the cylinder it reaches (1 = up to the visible edge of the arm)
-//   tilt  -1…1   looking at the arm a bit from above/below: horizontal lines become arcs
-//   taper -0.6…0.6 one end narrower than the other (forearm towards the wrist)
-//   shade  0…1   fades towards the sides, where the skin turns away
-// Drawn as a grid of triangles, each mapped with its own affine transform, into a cached bitmap.
+// The picture is laid onto a cylinder along its height and drawn as a grid of affine triangles. wrap 0…1: how far
+// around it reaches; tilt -1…1: seen a bit from above/below; taper -0.6…0.6: one end narrower; shade 0…1: fades towards
+// the sides.
 
 export const WARP_KEYS = ['wrap', 'tilt', 'taper', 'shade', 'ink'];
 export const hasMesh = (l) => !!l.mesh && l.mesh.d.some((v) => v);
 export const hasWarp = (l) => WARP_KEYS.some((k) => l[k]) || hasMesh(l);
 
-// free mesh: (n+1)² control points over the picture, each with an offset in the picture's pixels;
-// between them the offset follows a smooth Catmull-Rom surface that passes through every point
+// (n+1)² control points with an offset in the picture's pixels, a smooth Catmull-Rom surface in between
 export const emptyMesh = (n) => ({ n, d: new Array((n + 1) * (n + 1) * 2).fill(0) });
 const cr = (p0, p1, p2, p3, t) => 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
 function meshOffset(mesh, u, v) {
@@ -109,7 +96,7 @@ function meshOffset(mesh, u, v) {
 }
 
 export function warpPoint(l, u, v) {
-  // u, v in -1…1 across / along the picture; returns local pixels relative to the picture's top-left
+  // u, v in -1…1 across / along the picture; returns local pixels relative to its top-left
   const th = (l.wrap || 0) * Math.PI * 0.49;
   const x = th > 1e-3 ? Math.sin(u * th) / Math.sin(th) : u;
   const thc = Math.max(th, 0.35);
@@ -144,7 +131,6 @@ function growTriangle(p0, p1, p2, dist) {
     if (Math.abs(den) < 1e-9) return p;
     const t = ((l2.x - l1.x) * l2.dy - (l2.y - l1.y) * l2.dx) / den;
     const q = { x: l1.x + l1.dx * t, y: l1.y + l1.dy * t };
-    // very sharp corners: keep the spike short
     const m = Math.hypot(q.x - p.x, q.y - p.y);
     if (m > dist * 4) { const f = (dist * 4) / m; return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f }; }
     return q;
@@ -152,7 +138,6 @@ function growTriangle(p0, p1, p2, dist) {
 }
 
 function triangle(ctx, img, s0, s1, s2, d0, d1, d2) {
-  // affine map from source triangle to destination triangle
   const den = (s1.x - s0.x) * (s2.y - s0.y) - (s2.x - s0.x) * (s1.y - s0.y);
   if (!den) return;
   const a = ((d1.x - d0.x) * (s2.y - s0.y) - (d2.x - d0.x) * (s1.y - s0.y)) / den;
@@ -161,9 +146,8 @@ function triangle(ctx, img, s0, s1, s2, d0, d1, d2) {
   const d = ((d2.y - d0.y) * (s1.x - s0.x) - (d1.y - d0.y) * (s2.x - s0.x)) / den;
   const e = d0.x - a * s0.x - c * s0.y;
   const f = d0.y - b * s0.x - d * s0.y;
-  // push every edge of the clip triangle 0.75 px outwards, so neighbouring triangles overlap instead of
-  // leaving half-covered (lighter) pixels along their shared edge. Along each edge's own normal: the grid
-  // triangles are long and thin, growing them from their centre would hardly widen them.
+  // Every edge goes 0.75 px outwards, so neighbouring triangles overlap instead of leaving lighter pixels along their
+  // shared edge. Along each edge's own normal: growing long, thin triangles from their centre would hardly widen them.
   const [g0, g1, g2] = growTriangle(d0, d1, d2, 0.75);
   ctx.save();
   ctx.beginPath();
@@ -179,8 +163,6 @@ function triangle(ctx, img, s0, s1, s2, d0, d1, d2) {
   ctx.restore();
 }
 
-// healed tattoo: black ink drifts towards a dark blue-green, colours lose some saturation, all of it a
-// little lighter (the skin on top of the ink)
 function healedInk(ctx, W, H, amount) {
   const img = ctx.getImageData(0, 0, W, H);
   const d = img.data;
@@ -190,9 +172,7 @@ function healedInk(ctx, W, H, amount) {
     let r = d[i]; let g = d[i + 1]; let b = d[i + 2];
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
     const dark = 1 - lum / 255;
-    // desaturate
     r += (lum - r) * 0.3 * t; g += (lum - g) * 0.3 * t; b += (lum - b) * 0.3 * t;
-    // dark ink towards #2a3a40
     const k = dark * dark * 0.55 * t;
     r += (42 - r) * k; g += (58 - g) * k; b += (64 - b) * k;
     d[i] = r; d[i + 1] = g; d[i + 2] = b;
@@ -205,15 +185,15 @@ function warpedImage(l) {
   if (!hasWarp(l)) return null;
   // while a mesh point is dragged: coarser grid and smaller bitmap, so it keeps up with the pointer
   const draft = !!l.warpDraft;
-  // healed-ink blur is meant in document pixels, so it depends on the layer's scale
-  // (rounded to half-octave steps, so scaling the layer does not redo the bitmap on every move)
+  // the blur is meant in document pixels, so it depends on the layer's scale (in half-octave steps, so scaling does not
+  // redo the bitmap on every move)
   const rawBlur = l.ink ? (l.ink * 1.6) / Math.max(0.02, Math.min(l.sx, l.sy)) : 0;
   const blur = rawBlur > 0.2 ? Math.min(20, Math.round(2 ** (Math.round(Math.log2(rawBlur) * 2) / 2) * 10) / 10) : 0;
   const key = `${l.wrap}|${l.tilt}|${l.taper}|${l.shade}|${l.ink}|${blur}|${l.w}|${l.h}|${l.src}|${l.mesh ? `${l.mesh.n}:${l.mesh.d.join(',')}` : ''}|${draft}`;
   if (l.warpCache?.key === key) return l.warpCache;
   const W = Math.round(l.w);
   const H = Math.round(l.h);
-  // the source at its own size (an SVG has no pixels of its own), with the side shading baked in
+  // an SVG has no pixels of its own
   const src = canvasOf(W, H);
   const sctx = src.getContext('2d');
   if (blur && !draft) sctx.filter = `blur(${blur}px)`;
@@ -245,7 +225,7 @@ function warpedImage(l) {
       pts.push({ s: { x: (i / cols) * W, y: (j / rows) * H }, d });
     }
   }
-  // room around the picture for whatever the warp pushes outside of it (kept symmetric, so the centre stays)
+  // kept symmetric, so the centre stays
   const padX = Math.ceil(Math.max(-minX, maxX - W, 0)) + 1;
   const pad = Math.ceil(Math.max(-minY, maxY - H, 0)) + 1;
   const k = Math.min(1, Math.sqrt((draft ? 4e6 : 16e6) / ((W + 2 * padX) * (H + 2 * pad))));
@@ -265,9 +245,8 @@ function warpedImage(l) {
   };
   if (draft || cols * rows <= 1) drawGrid(ctx, src);
   else {
-    // Neighbouring triangles overlap by a fraction of a pixel (or there would be gaps). Where the picture is
-    // semi-transparent that overlap gets painted twice and shows as hairlines. So colour and transparency
-    // are warped separately as opaque pictures (where an overlap cannot be seen) and joined afterwards.
+    // Where the picture is semi-transparent, the overlap of the triangles would show as hairlines. So colour and
+    // transparency are warped separately as opaque pictures and joined afterwards.
     const sd = sctx.getImageData(0, 0, W, H);
     const colour = new ImageData(W, H);
     const alpha = new ImageData(W, H);
@@ -301,9 +280,6 @@ function warpedImage(l) {
   return l.warpCache;
 }
 
-// ---------------- strokes ----------------
-
-// one piece of a stroke, from point `from` to `to` (both {x, y, w}); `first` draws the starting dot
 function drawSeg(ctx, from, to, brush, first) {
   const color = brush.erase ? '#000000' : brush.color;
   if (brush.kind === 'soft') {
@@ -338,7 +314,6 @@ function drawSeg(ctx, from, to, brush, first) {
     ctx.fill();
     return;
   }
-  // split into steps so the width follows the pressure smoothly
   const dist = Math.hypot(to.x - from.x, to.y - from.y);
   const steps = Math.max(1, Math.ceil(dist / Math.max(1, Math.min(from.w, to.w) / 2)));
   let px = from.x; let py = from.y;
@@ -355,7 +330,6 @@ function drawSeg(ctx, from, to, brush, first) {
   }
 }
 
-// bitmap of a stroke operation, redrawn from its points (after loading)
 function renderStroke(op) {
   const p = op.pts;
   let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
@@ -396,7 +370,6 @@ const distToSeg = (px, py, ax, ay, bx, by) => {
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 };
 
-// does the circle (x, y, r) touch what this operation painted?
 function hitOp(op, x, y, r) {
   if (op.erase || !op.cache) return false;
   const lx = x - op.ox;
@@ -411,7 +384,6 @@ function hitOp(op, x, y, r) {
     }
     return false;
   }
-  // fill: look at its pixels around the point
   if (!op.alpha) {
     const c = canvasOf(op.cache.width, op.cache.height);
     const ctx = c.getContext('2d', { willReadFrequently: true });
@@ -437,8 +409,6 @@ function hitOp(op, x, y, r) {
   return false;
 }
 
-// ---------------- the document ----------------
-
 export class DrawEngine {
   constructor({ width, height, background, onChange }) {
     this.width = width;
@@ -452,8 +422,8 @@ export class DrawEngine {
     this.strokeCanvas = canvasOf(width, height);
     this.snapCanvas = canvasOf(width, height);
     this.scratch = canvasOf(width, height);
-    this.stroke = null; // running brush / eraser stroke
-    this.cut = null; // running stroke-eraser drag
+    this.stroke = null;
+    this.cut = null;
     this.preview = null; // { layerId, dx, dy } while moving a paint layer
     this.savedIds = new Set();
   }
@@ -461,8 +431,6 @@ export class DrawEngine {
   get active() { return this.layers.find((l) => l.id === this.activeId) || null; }
 
   changed(structural = true) { this.onChange(structural); }
-
-  // ---------- paint layer state ----------
 
   paintLayer(fields) {
     const l = {
@@ -480,7 +448,6 @@ export class DrawEngine {
     for (const op of l.ops) drawOp(ctx, op);
   }
 
-  // swap in a new {base, ops}; returns the old one
   applyPaint(l, { base, ops }) {
     const old = { base: l.base, ops: l.ops };
     if (base !== l.base) l.baseRev = (l.baseRev || 0) + 1;
@@ -491,13 +458,10 @@ export class DrawEngine {
     return old;
   }
 
-  // a change of a paint layer as one undo step
   paintChange(l, next) {
     const before = this.applyPaint(l, next);
     this.push({ undo: () => this.applyPaint(l, before), redo: () => this.applyPaint(l, next) });
   }
-
-  // ---------- loading / saving ----------
 
   async load(doc, fileUrl) {
     this.background = doc.background;
@@ -568,9 +532,8 @@ export class DrawEngine {
     };
   }
 
-  // what a save has to send: the layer list, and for every paint layer the server does not have in this
-  // state (also ones brought back by undo after a save deleted their files) its operations and, when
-  // that changed, its base bitmap
+  // every paint layer the server does not have in this state, also ones brought back by undo after a save deleted their
+  // files
   async savePayload() {
     const doc = this.toDoc();
     const files = [];
@@ -596,8 +559,6 @@ export class DrawEngine {
 
   touch(l) { l.rev = (l.rev || 0) + 1; }
 
-  // ---------- history ----------
-
   push(entry) {
     this.undoStack.push(entry);
     if (this.undoStack.length > HISTORY_MAX) this.undoStack.shift();
@@ -621,7 +582,6 @@ export class DrawEngine {
     this.changed();
   }
 
-  // record a change of layer fields (opacity, name, transform …) as one step
   setLayer(id, patch, { record = true } = {}) {
     const l = this.layers.find((x) => x.id === id);
     if (!l) return;
@@ -631,14 +591,12 @@ export class DrawEngine {
     this.push({ undo: () => Object.assign(l, before), redo: () => Object.assign(l, patch) });
   }
 
-  // same, for a change that already happened (drag of a transform handle)
   recordLayer(l, before) {
     const after = Object.fromEntries(Object.keys(before).map((k) => [k, l[k]]));
     if (Object.keys(before).every((k) => before[k] === after[k])) return;
     this.push({ undo: () => Object.assign(l, before), redo: () => Object.assign(l, after) });
   }
 
-  // a structural change: swap the whole layer list (and active layer) in and out
   structural(mutate) {
     const before = { layers: [...this.layers], active: this.activeId };
     mutate();
@@ -648,8 +606,6 @@ export class DrawEngine {
       redo: () => { this.layers = [...after.layers]; this.activeId = after.active; },
     });
   }
-
-  // ---------- layers ----------
 
   nextName(prefix) {
     let n = this.layers.length + 1;
@@ -668,11 +624,9 @@ export class DrawEngine {
     return l;
   }
 
-  // place: { x, y, scale } to put it somewhere exact; background: bottom layer, fills the canvas, locked
   addImageLayer(img, src, name, { place, background, hide } = {}) {
     const iw = img.naturalWidth || img.width;
     const ih = img.naturalHeight || img.height;
-    // fit into 80 % of the document, centred
     let scale = Math.min(1, (this.width * 0.8) / iw, (this.height * 0.8) / ih);
     if (background) scale = Math.max(this.width / iw, this.height / ih);
     if (place) scale = place.scale;
@@ -687,7 +641,6 @@ export class DrawEngine {
       const i = this.layers.findIndex((x) => x.id === this.activeId);
       this.layers.splice(i < 0 ? this.layers.length : i + 1, 0, l);
     }
-    // a background photo leaves the layer you were working on selected
     if (!background) this.activeId = l.id;
     if (hide) hide.visible = false;
     const after = { layers: [...this.layers], active: this.activeId };
@@ -698,7 +651,6 @@ export class DrawEngine {
     return l;
   }
 
-  // box around the painted pixels of a paint layer, or null when it is empty
   contentBox(l) {
     const d = l.canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, this.width, this.height).data;
     let x0 = this.width; let y0 = this.height; let x1 = -1; let y1 = -1;
@@ -744,7 +696,7 @@ export class DrawEngine {
     const src = this.layers.find((l) => l.id === id);
     if (!src) return;
     const fields = { name: `${src.name} Kopie`.slice(0, 60), visible: src.visible, locked: src.locked, opacity: src.opacity, blend: src.blend };
-    // base bitmaps and operations are never changed in place, so the copy may share them
+    // never changed in place, so the copy may share them
     const copy = src.type === 'paint'
       ? this.paintLayer({ ...fields, base: src.base, ops: src.ops })
       : { ...src, ...fields, id: uid(), rev: 1, savedRev: undefined };
@@ -755,7 +707,6 @@ export class DrawEngine {
     });
   }
 
-  // turn an image layer into pixels, so it can be erased, painted on and cut
   rasterize(id) {
     const l = this.layers.find((x) => x.id === id);
     if (!l || l.type !== 'image') return;
@@ -773,7 +724,6 @@ export class DrawEngine {
     return this.paintLayer({ name: l.name, visible: l.visible, locked: l.locked, opacity: l.opacity, blend: l.blend, base });
   }
 
-  // merge a layer into the one below it; the result is a paint layer
   mergeDown(id) {
     const i = this.layers.findIndex((l) => l.id === id);
     if (i <= 0) return false;
@@ -782,7 +732,6 @@ export class DrawEngine {
     const base = canvasOf(this.width, this.height);
     const ctx = base.getContext('2d');
     if (lower.type === 'image') drawImageLayer(ctx, lower); else ctx.drawImage(lower.canvas, 0, 0);
-    // the lower layer's own opacity stays a layer setting; the upper one is baked in
     ctx.save();
     ctx.globalAlpha = upper.visible ? upper.opacity : 0;
     ctx.globalCompositeOperation = COMPOSITE[upper.blend] || 'source-over';
@@ -796,14 +745,11 @@ export class DrawEngine {
     return true;
   }
 
-  // ---------- rendering ----------
-
   drawLayer(ctx, l) {
     if (l.type === 'image') { drawImageLayer(ctx, l); return; }
     const st = this.stroke;
     if (st && st.layer === l) {
       if (st.erase) {
-        // preview of the eraser: snapshot minus the stroke so far
         const s = this.scratch.getContext('2d');
         s.globalCompositeOperation = 'copy';
         s.drawImage(this.snapCanvas, 0, 0);
@@ -829,13 +775,11 @@ export class DrawEngine {
     ctx.drawImage(l.canvas, 0, 0);
   }
 
-  // all visible layers into ctx (already transformed to document space)
   composite(ctx, { background = true } = {}) {
     if (background && this.background) {
       ctx.fillStyle = this.background;
       ctx.fillRect(0, 0, this.width, this.height);
     }
-    // before/after in the preview: only the bottom layer (the photo)
     const layers = this.compare ? this.layers.slice(0, 1) : this.layers;
     for (const l of layers) {
       if (!l.visible || l.opacity <= 0) continue;
@@ -857,7 +801,6 @@ export class DrawEngine {
     return new Promise((resolve) => c.toBlob(resolve, type));
   }
 
-  // colour under a point, of everything that is visible
   pick(x, y) {
     const c = canvasOf(1, 1);
     const ctx = c.getContext('2d', { willReadFrequently: true });
@@ -866,8 +809,6 @@ export class DrawEngine {
     const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
     return a ? rgbToHex(r, g, b) : null;
   }
-
-  // ---------- strokes ----------
 
   canPaint(l) {
     if (!l) return 'Keine Ebene ausgewählt.';
@@ -900,7 +841,6 @@ export class DrawEngine {
     const st = this.stroke;
     if (!st) return;
     const { brush } = st;
-    // stabiliser: follow the pointer with some lag
     const k = brush.smoothing ? 1 - clamp(brush.smoothing, 0, 0.95) : 1;
     const sm = st.sm ? { x: st.sm.x + (p.x - st.sm.x) * k, y: st.sm.y + (p.y - st.sm.y) * k } : { x: p.x, y: p.y };
     st.sm = sm;
@@ -934,7 +874,6 @@ export class DrawEngine {
     const x1 = clamp(Math.ceil(st.box.x1), 0, this.width);
     const y1 = clamp(Math.ceil(st.box.y1), 0, this.height);
     if (x1 <= x0 || y1 <= y0) { this.changed(false); return; }
-    // the stroke's own bitmap, cut out of the stroke buffer
     const cache = canvasOf(x1 - x0, y1 - y0);
     cache.getContext('2d').drawImage(this.strokeCanvas, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
     const { brush } = st;
@@ -944,7 +883,6 @@ export class DrawEngine {
     };
     const before = { base: l.base, ops: l.ops };
     const next = { base: l.base, ops: [...l.ops, op] };
-    // the new stroke goes on top: draw just that instead of redrawing the layer
     l.ops = next.ops;
     drawOp(l.canvas.getContext('2d'), op);
     this.touch(l);
@@ -952,8 +890,6 @@ export class DrawEngine {
   }
 
   cancelStroke() { this.stroke = null; this.onChange(false); }
-
-  // ---------- stroke eraser: removes whole strokes and fills ----------
 
   beginCut(p, radius) {
     const l = this.active;
@@ -1002,9 +938,7 @@ export class DrawEngine {
     this.push({ undo: () => this.applyPaint(l, before), redo: () => this.applyPaint(l, after) });
   }
 
-  // ---------- fill ----------
-
-  // flood fill on the active layer; the area is found on all visible layers (lineart above or below)
+  // the area is found on all visible layers (lineart above or below)
   fill(px, py, color, { tolerance = 32, allLayers = true } = {}) {
     const l = this.active;
     const why = this.canPaint(l);
@@ -1070,8 +1004,6 @@ export class DrawEngine {
     return null;
   }
 
-  // ---------- moving a paint layer ----------
-
   commitMove(l, dx, dy) {
     this.preview = null;
     dx = Math.round(dx); dy = Math.round(dy);
@@ -1081,9 +1013,6 @@ export class DrawEngine {
     this.paintChange(l, { base, ops: l.ops.map((op) => ({ ...op, ox: op.ox + dx, oy: op.oy + dy })) });
   }
 
-  // ---------- lasso selection ----------
-
-  // bounding box of a polygon (document pixels), clipped to the canvas
   polyBox(pts) {
     let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
     for (const p of pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
@@ -1092,7 +1021,6 @@ export class DrawEngine {
     return x1 > x0 && y1 > y0 ? { x0, y0, w: x1 - x0, h: y1 - y0 } : null;
   }
 
-  // the pixels of a layer inside the polygon, cut to their box; null when nothing is there
   extractPiece(l, pts) {
     const b = this.polyBox(pts);
     if (!b) return null;
@@ -1110,7 +1038,7 @@ export class DrawEngine {
     return any ? { canvas: c, x: b.x0, y: b.y0, w: b.w, h: b.h } : null;
   }
 
-  // erase the polygon from a paint layer (as an operation, so the strokes outside stay strokes)
+  // as an operation, so the strokes outside stay strokes
   eraseSelection(l, pts) {
     const b = this.polyBox(pts);
     if (!b || l.type !== 'paint') return;
@@ -1126,7 +1054,6 @@ export class DrawEngine {
     this.paintChange(l, { base: l.base, ops: [...l.ops, op] });
   }
 
-  // fold the last n history steps into one (cut = erase + new layer)
   combineSteps(n) {
     if (n < 2 || this.undoStack.length < n) return;
     const steps = this.undoStack.splice(this.undoStack.length - n, n);

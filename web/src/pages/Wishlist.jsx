@@ -11,10 +11,6 @@ import { moduleOn } from '../modules.js';
 import { addDays, fmtDay, todayIso } from '../planner.js';
 import { Count, MotionList } from '../motion.jsx';
 
-// Wunschliste: things to buy some day. Paste a shop link and title, picture and price come along; the price is
-// checked daily and a message goes out when it reaches the Wunschpreis. Linked to Finanzen and Inventar.
-// CSS prefix `wl-`.
-
 const PRIO = { 1: 'Muss her', 2: 'Wäre schön', 3: 'Irgendwann' };
 const SORTS = {
   prio: ['Priorität', (a, b) => a.priority - b.priority || (b.created_at || 0) - (a.created_at || 0)],
@@ -30,11 +26,8 @@ const pref = {
 };
 const money = (v, c = 'EUR') => (v == null ? '' : Number(v).toLocaleString('de-DE', { style: 'currency', currency: c || 'EUR' }));
 const isUrl = (s) => /^https?:\/\/\S+$/i.test(String(s || '').trim());
-// share of the first recorded price the wish got cheaper (0 when not)
 const drop = (w) => (w.first_price && w.price != null && w.price < w.first_price ? (w.first_price - w.price) / w.first_price : 0);
 const pct = (x) => `${Math.round(x * 100)} %`;
-
-// ---------- price history: one series, 2px line, dashed Wunschpreis, hover shows the day ----------
 
 function PriceChart({ history, target, currency, height = 120 }) {
   const ref = useRef();
@@ -62,7 +55,6 @@ function PriceChart({ history, target, currency, height = 120 }) {
   hi += span * 0.12;
   const x = (iso) => pad.l + ((Date.parse(iso) - t0) / Math.max(1, t1 - t0)) * (width - pad.l - pad.r);
   const y = (p) => pad.t + (1 - (p - lo) / (hi - lo)) * (height - pad.t - pad.b);
-  // prices hold until they change: steps, not slopes
   let d = '';
   history.forEach((h, i) => { d += i ? ` H${x(h.date).toFixed(1)} V${y(h.price).toFixed(1)}` : `M${x(h.date).toFixed(1)} ${y(h.price).toFixed(1)}`; });
   const ticks = [lo + (hi - lo) * 0.15, lo + (hi - lo) * 0.85];
@@ -109,7 +101,6 @@ function PriceChart({ history, target, currency, height = 120 }) {
   );
 }
 
-// tiny trend for the cards: just the line, no axes
 function Spark({ history }) {
   if (history.length < 2) return null;
   const w = 64;
@@ -125,8 +116,6 @@ function Spark({ history }) {
   history.forEach((h, i) => { d += i ? ` H${x(h.date).toFixed(1)} V${y(h.price).toFixed(1)}` : `M${x(h.date).toFixed(1)} ${y(h.price).toFixed(1)}`; });
   return <svg width={w} height={hgt} className="wl-spark" aria-hidden="true"><path d={d} /></svg>;
 }
-
-// ---------- create / edit ----------
 
 function WishModal({ wish, meta, onClose, onSaved, onDeleted, onBought }) {
   const isNew = !wish.id;
@@ -241,8 +230,6 @@ function WishModal({ wish, meta, onClose, onSaved, onDeleted, onBought }) {
   );
 }
 
-// ---------- bought ----------
-
 function BoughtModal({ wish, meta, onClose, onSaved }) {
   const [v, setV] = useState(() => ({
     price: amountInput(wish.price), date: todayIso(), shop: wish.shop || '',
@@ -300,8 +287,6 @@ function BoughtModal({ wish, meta, onClose, onSaved }) {
   );
 }
 
-// ---------- share as text ----------
-
 function ShareModal({ wishes, onClose }) {
   const [onlyGifts, setOnlyGifts] = useState(() => wishes.some((w) => w.gift));
   const [prices, setPrices] = useState(true);
@@ -322,8 +307,6 @@ function ShareModal({ wishes, onClose }) {
     </Modal>
   );
 }
-
-// ---------- page ----------
 
 function WishCard({ w, onOpen, onBought, onReopen }) {
   const d = drop(w);
@@ -375,14 +358,13 @@ export default function Wishlist() {
   const [share, setShare] = useState(false);
   const inputRef = useRef();
 
-  // deep links: ?wish=id from the search and the price message, ?add=1 from the command palette
   useEffect(() => {
     if (!data) return;
     const id = Number(params.get('wish'));
     if (id) { const w = data.wishes.find((x) => x.id === id); if (w) { setStatus(w.status); setEdit(w); } }
     if (params.get('add') === '1') inputRef.current?.focus();
     if (params.get('wish') || params.get('add')) setParams({}, { replace: true });
-  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data]);
 
   const saved = (w) => {
     setData((d) => (d ? { ...d, wishes: d.wishes.some((x) => x.id === w.id) ? d.wishes.map((x) => (x.id === w.id ? w : x)) : [w, ...d.wishes] } : d));

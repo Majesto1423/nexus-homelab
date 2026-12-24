@@ -1,17 +1,16 @@
 import { Worker } from 'node:worker_threads';
 import { HttpError } from './util.js';
 
-// One bcrypt round takes a good 200 ms of pure computing. It runs in a thread of its own, so nobody else has to wait for it,
-// and only a few may queue up: many logins at once must not keep the server busy for minutes.
+// bcrypt takes a good 200 ms of computing: it has its own thread, and only a few may queue up.
 const MAX_WAITING = 8;
 
-const waiting = new Map(); // id → { resolve, reject }
+const waiting = new Map();
 let worker = null;
 let lastId = 0;
 
 function start() {
   const w = new Worker(new URL('./passwordWorker.js', import.meta.url));
-  w.unref(); // doesn't keep Nexus running on its own
+  w.unref();
   w.on('message', ({ id, result, error }) => {
     const job = waiting.get(id);
     waiting.delete(id);
@@ -19,7 +18,7 @@ function start() {
   });
   const gone = (e) => {
     if (worker !== w) return;
-    worker = null; // the next login starts a new one
+    worker = null;
     for (const job of waiting.values()) job.reject(e);
     waiting.clear();
   };

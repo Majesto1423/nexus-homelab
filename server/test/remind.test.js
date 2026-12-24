@@ -1,11 +1,10 @@
-// Reminders of the planner: the longest choice in the form is four weeks.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { setupAdmin, startServer } from './helpers.js';
 
 const server = await startServer();
 after(() => server.stop());
-const admin = await setupAdmin(server); // account 1
+const admin = await setupAdmin(server);
 
 test('up to four weeks can be saved', async () => {
   const task = await admin.post('/api/planner/tasks', { title: 'Reifen wechseln', due_date: '2027-02-26', due_time: '10:00', remind: 40320 });
@@ -20,7 +19,6 @@ test('up to four weeks can be saved', async () => {
 });
 
 test('and are due on that day, for tasks and events', async () => {
-  // the function itself, on the data of the server above
   await server.stop({ keepData: true });
   process.env.DATA_DIR = server.dataDir;
   const { runAs } = await import('../src/db.js');

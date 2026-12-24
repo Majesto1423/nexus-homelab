@@ -16,9 +16,6 @@ import { nearby, parseBox, wikiInfo } from '../nearby.js';
 import { bookExpense } from './finance.js';
 import { moduleJob } from '../modules.js';
 
-// Travel planning: trips with a day-by-day plan (places and activities), bookings (stays and transport),
-// a packing list and costs. Dates are ISO strings (YYYY-MM-DD), times HH:MM, amounts in euros.
-
 personalSchema(() => {
   db.exec(`
   CREATE TABLE IF NOT EXISTS trips (
@@ -84,24 +81,23 @@ personalSchema(() => {
   CREATE INDEX IF NOT EXISTS idx_trip_packing ON trip_packing(trip_id, sort);
   `);
 
-  // added later: cover photo from Immich, and the booking in Finanzen a cost was transferred to
   addColumn('trips', 'cover', 'TEXT');
-  // a cover photo from the internet (Openverse) is stored here instead; cover_credit is JSON with author, license and link
+  // cover_credit is JSON with author, license and link
   addColumn('trips', 'cover_file', 'TEXT');
   addColumn('trips', 'cover_credit', 'TEXT');
-  // country of the destination for the packing tips, found once per destination (country_key = what it was looked up from)
+  // country_key = what the country was looked up from
   addColumn('trips', 'country_code', 'TEXT');
   addColumn('trips', 'country_key', 'TEXT');
   addColumn('trips', 'country_lat', 'REAL');
   addColumn('trips', 'country_lng', 'REAL');
   addColumn('trip_items', 'fin_tx_id', 'INTEGER REFERENCES fin_transactions(id) ON DELETE SET NULL');
   addColumn('trip_bookings', 'fin_tx_id', 'INTEGER REFERENCES fin_transactions(id) ON DELETE SET NULL');
-  addColumn('trip_bookings', 'airtrail_id', 'INTEGER'); // flight in AirTrail this booking was logged as
-  // packing items: 0 = already owned, 1 = still to buy, 2 = bought for this trip; price in euros (estimate or paid)
+  addColumn('trip_bookings', 'airtrail_id', 'INTEGER');
+  // 0 = already owned, 1 = still to buy, 2 = bought for this trip; price in euros
   addColumn('trip_packing', 'buy', 'INTEGER DEFAULT 0');
   addColumn('trip_packing', 'price', 'REAL');
   addColumn('trip_packing', 'fin_tx_id', 'INTEGER REFERENCES fin_transactions(id) ON DELETE SET NULL');
-  // money spent during the trip, possibly in another currency; eur is what counts (amount × rate)
+  // eur is what counts (amount × rate)
   db.exec(`
   CREATE TABLE IF NOT EXISTS trip_expenses (
     id INTEGER PRIMARY KEY,
@@ -119,7 +115,6 @@ personalSchema(() => {
   CREATE INDEX IF NOT EXISTS idx_trip_expenses ON trip_expenses(trip_id, date);
   `);
 
-  // files attached to a plan item (booking confirmations, tickets, QR codes); file = path below Dateien
   db.exec(`
   CREATE TABLE IF NOT EXISTS trip_item_files (
     id INTEGER PRIMARY KEY,
@@ -141,7 +136,6 @@ function removeCoverFile(name) {
   if (name && COVER_FILE.test(name)) fs.rm(path.join(coversDir(), name), { force: true }, () => {});
 }
 
-// items of one trip (or the given rows) with their attachments as files: [{ id, file }]
 function withFiles(items) {
   if (!items.length) return items;
   const by = new Map(items.map((it) => [it.id, (it.files = [])]));
@@ -174,8 +168,6 @@ function tripOf(id) {
   if (!t) throw new HttpError(404, 'Reise nicht gefunden');
   return t;
 }
-
-// ---------- Trips ----------
 
 function tripValues(body) {
   const title = text(body?.title, 120);
@@ -240,7 +232,7 @@ travelRouter.put('/travel/trips/:id', (req, res) => {
   withFinance(trip.id, () => {
     db.prepare(`UPDATE trips SET title = @title, destination = @destination, start_date = @start_date, end_date = @end_date,
       color = @color, budget = @budget, notes = @notes, lat = @lat, lng = @lng WHERE id = @id`).run({ ...v, id: trip.id });
-    // when the dates move, the plan moves with them (same day number); days that fall off the end become ideas
+    // the plan moves with the dates (same day number); days that fall off the end become ideas
     const shift = Math.round((Date.parse(v.start_date) - Date.parse(trip.start_date)) / 86400000);
     if (shift) {
       for (const it of db.prepare('SELECT id, day FROM trip_items WHERE trip_id = ? AND day IS NOT NULL').all(trip.id)) {
@@ -263,8 +255,6 @@ travelRouter.delete('/travel/trips/:id', (req, res) => {
   removeCoverFile(old?.cover_file);
   res.json({ ok: true });
 });
-
-// ---------- Plan items ----------
 
 function itemValues(body, trip) {
   const title = text(body?.title, 160);
@@ -299,7 +289,7 @@ travelRouter.post('/travel/trips/:id/items', (req, res) => {
 travelRouter.put('/travel/items/:id', (req, res) => {
   const old = db.prepare('SELECT * FROM trip_items WHERE id = ?').get(Number(req.params.id));
   if (!old) throw new HttpError(404, 'Eintrag nicht gefunden');
-  const v = itemValues({ ...old, ...req.body }, tripOf(old.trip_id)); // what is not sent stays as it is
+  const v = itemValues({ ...old, ...req.body }, tripOf(old.trip_id));
   const sort = v.day === old.day ? old.sort : nextSort(old.trip_id, v.day);
   withFinance(old.trip_id, () => db.prepare(`UPDATE trip_items SET day = @day, sort = @sort, time = @time, kind = @kind, title = @title, address = @address,
     lat = @lat, lng = @lng, cost = @cost, url = @url, notes = @notes, done = @done WHERE id = @id`).run({ ...v, sort, id: old.id }));
@@ -307,12 +297,10 @@ travelRouter.put('/travel/items/:id', (req, res) => {
 });
 
 travelRouter.delete('/travel/items/:id', (req, res) => {
-  // like bookings: attached documents stay in Dateien
   deleteCost(req, 'item');
   res.json({ ok: true });
 });
 
-// new order after drag & drop: [{ id, day }] in display order; sort is the position within the day
 travelRouter.post('/travel/trips/:id/items/order', (req, res) => {
   const trip = tripOf(req.params.id);
   const list = Array.isArray(req.body?.items) ? req.body.items : [];
@@ -329,8 +317,6 @@ travelRouter.post('/travel/trips/:id/items/order', (req, res) => {
   });
   res.json({ ok: true });
 });
-
-// ---------- Bookings (stays and transport) ----------
 
 function bookingValues(body) {
   const kind = BOOKING_KINDS.includes(body?.kind) ? body.kind : 'stay';
@@ -381,16 +367,14 @@ travelRouter.put('/travel/bookings/:id', (req, res) => {
 });
 
 travelRouter.delete('/travel/bookings/:id', (req, res) => {
-  // the attached document stays in Dateien; it may be needed later (invoices)
+  // the attached document stays in Dateien
   deleteCost(req, 'booking');
   res.json({ ok: true });
 });
 
-// tickets and confirmations go to Dateien/Reisen/<Reise>/ so they show up in the file manager as well
 const safeName = (s) => String(s || '').replace(/[/\\\0:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Reise';
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 40 * 1024 * 1024 } });
 
-// writes an uploaded file into the trip's folder (never overwrites) and returns its path below Dateien
 function storeTripFile(trip, file) {
   const folder = path.join('Reisen', `${safeName(trip.title)} (${trip.start_date.slice(0, 4)})`);
   const dir = path.join(filesRoot(), folder);
@@ -418,7 +402,6 @@ travelRouter.delete('/travel/bookings/:id/file', (req, res) => {
   res.json({ ok: true });
 });
 
-// several files per plan item, e.g. the confirmation and a QR code per person
 travelRouter.post('/travel/items/:id/files', uploadLimit(200), keepUser(upload.array('files', 20)), (req, res) => {
   const it = db.prepare('SELECT * FROM trip_items WHERE id = ?').get(Number(req.params.id));
   if (!it) throw new HttpError(404, 'Eintrag nicht gefunden');
@@ -429,13 +412,10 @@ travelRouter.post('/travel/items/:id/files', uploadLimit(200), keepUser(upload.a
   res.json(itemOf(it.id));
 });
 
-// only removes the link; the file stays in Dateien
 travelRouter.delete('/travel/item-files/:id', (req, res) => {
   db.prepare('DELETE FROM trip_item_files WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
 });
-
-// ---------- Packing list ----------
 
 const DEFAULT_PACKING = {
   Dokumente: ['Personalausweis / Reisepass', 'Führerschein', 'Krankenversicherungskarte', 'Bankkarte / Kreditkarte', 'Bargeld', 'Buchungsbestätigungen', 'Tickets'],
@@ -473,12 +453,11 @@ travelRouter.post('/travel/trips/:id/packing', (req, res) => {
   res.json(db.prepare('SELECT * FROM trip_packing WHERE id = ?').get(lastInsertRowid));
 });
 
-// fill the list from the standard list or from another trip (unchecked, duplicates skipped)
 travelRouter.post('/travel/trips/:id/packing/import', (req, res) => {
   const trip = tripOf(req.params.id);
   let rows;
   if (Array.isArray(req.body?.items)) {
-    rows = req.body.items.slice(0, 50).map((r) => ({ title: r?.title, category: r?.category })); // suggestions from the country tips
+    rows = req.body.items.slice(0, 50).map((r) => ({ title: r?.title, category: r?.category }));
   } else if (req.body?.from === 'default') {
     rows = Object.entries(DEFAULT_PACKING).flatMap(([category, list]) => list.map((title) => ({ category, title })));
   } else {
@@ -496,7 +475,7 @@ travelRouter.put('/travel/packing/:id', (req, res) => {
   if (!title) throw new HttpError(400, 'Bitte einen Gegenstand angeben');
   const checked = req.body?.checked !== undefined ? (req.body.checked ? 1 : 0) : old.checked;
   let buy = [0, 1, 2].includes(Number(req.body?.buy)) && req.body.buy !== null ? Number(req.body.buy) : old.buy || 0;
-  if (checked && !old.checked && buy === 1) buy = 2; // packed means it is there now
+  if (checked && !old.checked && buy === 1) buy = 2;
   const category = req.body?.category !== undefined ? text(req.body.category, 60) : old.category;
   const price = req.body?.price !== undefined ? optAmount(req.body.price, 'Preis') : old.price;
   withFinance(old.trip_id, () => db.prepare('UPDATE trip_packing SET title = ?, category = ?, checked = ?, buy = ?, price = ? WHERE id = ?')
@@ -520,14 +499,11 @@ travelRouter.post('/travel/trips/:id/packing/reset', (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- Place search ----------
-
-// OpenStreetMap Nominatim allows about one request per second; the UI only searches on demand, results are cached
+// OpenStreetMap Nominatim allows about one request per second
 const geoCache = new Map();
 let lastGeo = 0;
 
-// one request at a time, at most one per second, for every Nominatim call of the portal; whoever would have to wait longer than
-// about 25 seconds is told so, instead of the queue growing without end
+// one queue for every Nominatim call; whoever would wait longer than about 25 seconds is told so
 let geoQueue = Promise.resolve();
 let geoWaiting = 0;
 async function nominatim(pathAndQuery) {
@@ -550,11 +526,11 @@ async function nominatim(pathAndQuery) {
 travelRouter.get('/travel/geocode', ah(async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 200);
   if (q.length < 2) return res.json([]);
-  // results near the trip's destination come first (viewbox is a preference, not a filter)
+  // viewbox is a preference, not a filter
   const lat = coord(req.query.lat, 90);
   const lng = coord(req.query.lng, 180);
   const near = lat !== null && lng !== null ? `&viewbox=${lng - 1.5},${lat + 1.5},${lng + 1.5},${lat - 1.5}` : '';
-  const lang = req.query.lang === 'en' ? 'en' : 'de'; // English place names make better image searches
+  const lang = req.query.lang === 'en' ? 'en' : 'de';
   const key = `${q.toLowerCase()}|${near}|${lang}`;
   if (geoCache.has(key)) return res.json(geoCache.get(key));
   const found = await nominatim(`/search?format=jsonv2&addressdetails=1&limit=6&accept-language=${lang}&q=${encodeURIComponent(q)}${near}`);
@@ -575,8 +551,6 @@ travelRouter.get('/travel/geocode', ah(async (req, res) => {
   res.json(list);
 }));
 
-// ---------- Suggestions near the map view ("In der Nähe") ----------
-
 travelRouter.get('/travel/nearby', ah(async (req, res) => {
   const box = parseBox(req.query);
   const cat = String(req.query.cat || '');
@@ -587,8 +561,6 @@ travelRouter.get('/travel/nearby', ah(async (req, res) => {
 travelRouter.get('/travel/nearby/info', ah(async (req, res) => {
   res.json(await wikiInfo({ qid: String(req.query.qid || ''), wiki: String(req.query.wiki || '').slice(0, 320) }));
 }));
-
-// ---------- Country tips for the packing list ----------
 
 async function countryOf(trip) {
   const key = trip.lat != null && trip.lng != null ? `${trip.lat.toFixed(3)},${trip.lng.toFixed(3)}` : String(trip.destination || '').trim().toLowerCase().slice(0, 160);
@@ -621,8 +593,6 @@ travelRouter.get('/travel/trips/:id/tips', ah(async (req, res) => {
   res.json(await tipsFor({ ...trip, lat: loc.lat, lng: loc.lng }, loc.code, { hasCar, today: isoDay(new Date()) }));
 }));
 
-// ---------- Review: what the trip was like ----------
-
 const kmBetween = (a, b) => {
   const rad = Math.PI / 180;
   const h = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
@@ -633,7 +603,6 @@ const excerpt = (html, n = 240) => {
   return t.length > n ? `${t.slice(0, t.lastIndexOf(' ', n) > n * 0.6 ? t.lastIndexOf(' ', n) : n)} …` : t;
 };
 
-// diary of those days, photo highlights from Immich and flights from AirTrail; the rest the page computes from the trip itself
 travelRouter.get('/travel/trips/:id/review', ah(async (req, res) => {
   const trip = tripOf(req.params.id);
   let journal = [];
@@ -652,7 +621,6 @@ travelRouter.get('/travel/trips/:id/review', ah(async (req, res) => {
       all.push(...r.items);
       page = r.nextPage;
     }
-    // favourites first, then spread evenly over the trip so every part of it shows up
     const favs = all.filter((p) => p.fav);
     const rest = all.filter((p) => !p.fav);
     const want = Math.max(0, 12 - favs.length);
@@ -681,9 +649,7 @@ travelRouter.get('/travel/trips/:id/review', ah(async (req, res) => {
   res.json({ journal, photos, flights });
 }));
 
-// ---------- Today: the running trip (or one starting within two days) ----------
-
-// what happens when: departures, check-in/out, car pick-up/return, as local wall-clock "YYYY-MM-DDTHH:MM" (time may be missing)
+// local wall-clock "YYYY-MM-DDTHH:MM", the time may be missing
 function bookingEvents(b) {
   const at = (d, t) => (d ? `${d}T${t || ''}` : null);
   const route = [b.from_place, b.to_place].filter(Boolean).join(' → ');
@@ -708,7 +674,6 @@ function bookingEvents(b) {
 
 travelRouter.get('/travel/today', ah(async (req, res) => {
   const home = isoDay(new Date());
-  // a trip that runs now, else the next one starting within two days (one day of slack for time zones)
   const trip = db.prepare('SELECT * FROM trips WHERE start_date <= ? AND end_date >= ? ORDER BY start_date DESC LIMIT 1').get(addDaysIso(home, 1), addDaysIso(home, -1))
     || db.prepare('SELECT * FROM trips WHERE start_date > ? AND start_date <= ? ORDER BY start_date LIMIT 1').get(home, addDaysIso(home, 2));
   if (!trip) return res.json({ trip: null });
@@ -716,12 +681,11 @@ travelRouter.get('/travel/today', ah(async (req, res) => {
   let lng = trip.lng;
   let cc = trip.country_code;
   try {
-    const loc = await countryOf(trip); // looked up once per destination, then stored
+    const loc = await countryOf(trip);
     cc = loc?.code || cc;
     if (lat == null) { lat = loc?.lat; lng = loc?.lng; }
-  } catch { /* no place, no weather */ }
+  } catch {}
   const weather = await localWeather(lat, lng).catch(() => null);
-  // "today" and "now" as on the clocks at the destination
   const localNow = new Date(Date.now() + (weather ? weather.offset * 1000 : -new Date().getTimezoneOffset() * 60000)).toISOString();
   const today = localNow.slice(0, 10);
   const nowAt = localNow.slice(0, 16);
@@ -754,8 +718,6 @@ travelRouter.get('/travel/today', ah(async (req, res) => {
   });
 }));
 
-// ---------- Cover photo & photos from Immich ----------
-
 const ASSET_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 travelRouter.put('/travel/trips/:id/cover', (req, res) => {
@@ -766,8 +728,6 @@ travelRouter.put('/travel/trips/:id/cover', (req, res) => {
   removeCoverFile(trip.cover_file);
   res.json({ ok: true, cover: asset });
 });
-
-// ---------- Cover photo from the internet (Openverse) ----------
 
 travelRouter.get('/travel/webimages/search', ah(async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 100);
@@ -788,11 +748,10 @@ travelRouter.post('/travel/trips/:id/cover/web', ah(async (req, res) => {
 travelRouter.get('/travel/trips/:id/cover-image', (req, res) => {
   const trip = tripOf(req.params.id);
   if (!trip.cover_file || !COVER_FILE.test(trip.cover_file)) throw new HttpError(404, 'Kein Titelbild');
-  // the file name changes with every new photo, so the browser may keep it for long
   res.sendFile(path.join(coversDir(), trip.cover_file), { headers: { 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' } });
 });
 
-// photos taken during the trip (Immich localDateTime, so the day boundaries are local wall-clock time)
+// localDateTime of Immich, so the day boundaries are local
 travelRouter.get('/travel/trips/:id/photos', ah(async (req, res) => {
   const trip = tripOf(req.params.id);
   if (!can('photos') || !immich.isConfigured()) return res.json({ configured: false, items: [], nextPage: null });
@@ -800,9 +759,6 @@ travelRouter.get('/travel/trips/:id/photos', ah(async (req, res) => {
   res.json({ configured: true, ...r, webUrl: immich.webUrl() });
 }));
 
-// ---------- Flights from AirTrail ----------
-
-// flights logged in AirTrail during the trip; when AirTrail is down the rest of the trip still loads
 travelRouter.get('/travel/trips/:id/flights', ah(async (req, res) => {
   const trip = tripOf(req.params.id);
   if (!airtrail.isConfigured()) return res.json({ configured: false, flights: [] });
@@ -832,7 +788,6 @@ travelRouter.get('/travel/airtrail/stats', ah(async (req, res) => {
   }
 }));
 
-// logs a flight booking in AirTrail and remembers the link
 travelRouter.post('/travel/bookings/:id/airtrail', ah(async (req, res) => {
   const b = db.prepare('SELECT * FROM trip_bookings WHERE id = ?').get(Number(req.params.id));
   if (!b) throw new HttpError(404, 'Buchung nicht gefunden');
@@ -843,7 +798,6 @@ travelRouter.post('/travel/bookings/:id/airtrail', ah(async (req, res) => {
   res.json({ ...db.prepare('SELECT * FROM trip_bookings WHERE id = ?').get(b.id), from: r.from, to: r.to });
 }));
 
-// the other way round: a flight that is only in AirTrail (e.g. imported from Flighty) becomes a booking of this trip
 travelRouter.post('/travel/trips/:id/airtrail-import', ah(async (req, res) => {
   const trip = tripOf(req.params.id);
   const flightId = Number(req.body?.flight_id);
@@ -870,19 +824,16 @@ travelRouter.post('/travel/trips/:id/airtrail-import', ah(async (req, res) => {
   res.json(db.prepare('SELECT * FROM trip_bookings WHERE id = ?').get(lastInsertRowid));
 }));
 
-// only forgets the link; the flight stays in AirTrail (it is the flight history)
 travelRouter.delete('/travel/bookings/:id/airtrail', (req, res) => {
   db.prepare('UPDATE trip_bookings SET airtrail_id = NULL WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
 });
 
-// ---------- Expenses during the trip (any currency) ----------
-
 const fmtAmount = (n) => Number(n).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const EXPENSE_CATS = ['food', 'transport', 'sight', 'shopping', 'stay', 'other'];
 const rateCache = new Map();
 
-// euros for one unit of `cur` on `date`: ECB reference rate (Frankfurter), else open.er-api.com for currencies the ECB has no rate for
+// ECB reference rate (Frankfurter), else open.er-api.com for currencies the ECB has no rate for
 async function eurRate(cur, date) {
   if (cur === 'EUR') return { rate: 1, date, source: null };
   const today = isoDay(new Date());
@@ -898,12 +849,12 @@ async function eurRate(cur, date) {
   try {
     const j = await get(`https://api.frankfurter.dev/v1/${day === today ? 'latest' : day}?base=${cur}&symbols=EUR`);
     if (j?.rates?.EUR) value = { rate: j.rates.EUR, date: j.date, source: 'EZB' };
-  } catch { /* try the fallback */ }
+  } catch {}
   if (!value) {
     try {
       const j = await get(`https://open.er-api.com/v6/latest/${cur}`);
       if (j?.result === 'success' && j.rates?.EUR) value = { rate: j.rates.EUR, date: new Date(j.time_last_update_unix * 1000).toISOString().slice(0, 10), source: 'ExchangeRate-API' };
-    } catch { /* no rate */ }
+    } catch {}
   }
   if (!value) throw new HttpError(502, `Kein Wechselkurs für ${cur} gefunden. Bitte den Kurs von Hand eintragen.`);
   if (rateCache.size > 500) rateCache.clear();
@@ -921,7 +872,7 @@ async function expenseValues(body, trip) {
   const title = text(body?.title, 120);
   if (!title) throw new HttpError(400, 'Wofür war die Ausgabe?');
   const date = optDate(body.date, 'Datum') || isoDay(new Date());
-  const amount = optAmount(body.amount, 'Betrag', 1e10); // some currencies need many digits
+  const amount = optAmount(body.amount, 'Betrag', 1e10);
   if (!amount) throw new HttpError(400, 'Bitte einen Betrag angeben');
   const currency = /^[A-Z]{3}$/.test(String(body.currency || '').toUpperCase()) ? String(body.currency).toUpperCase() : 'EUR';
   let rate = 1;
@@ -968,13 +919,10 @@ travelRouter.delete('/travel/expenses/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- Costs → Finanzen ----------
-
 function addDaysIso(iso, n) {
   return new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 }
 
-// the four kinds of costs of a trip: table and the column holding the euro amount
 const COST_TABLES = {
   booking: ['trip_bookings', 'cost'],
   item: ['trip_items', 'cost'],
@@ -982,7 +930,6 @@ const COST_TABLES = {
   packing: ['trip_packing', 'price'],
 };
 
-// the expense a cost becomes in Finanzen, or null while it does not belong there
 function expenseOf(type, row, trip) {
   const amount = row[COST_TABLES[type][1]];
   if (!amount || (type === 'packing' && row.buy !== 2)) return null;
@@ -999,8 +946,7 @@ function expenseOf(type, row, trip) {
   };
 }
 
-// Runs a change to a trip and passes it on to the costs that are in Finanzen already: a new price always,
-// date, payee and note unless they were corrected there by hand. A cost that is gone leaves Finanzen as well.
+// A new price always goes to Finanzen; date, payee and note only unless they were corrected there by hand.
 function withFinance(tripId, change) {
   const linked = () => Object.entries(COST_TABLES).flatMap(([type, [table]]) => (
     db.prepare(`SELECT * FROM ${table} WHERE trip_id = ? AND fin_tx_id IS NOT NULL`).all(tripId).map((row) => ({ type, table, row }))));
@@ -1020,7 +966,7 @@ function withFinance(tripId, change) {
       }
       const follow = (key) => (tx[key] === was?.[key] ? now[key] : tx[key]);
       db.prepare('UPDATE fin_transactions SET date = ?, amount = ?, payee = ?, note = ? WHERE id = ?').run(
-        type === 'packing' ? tx.date : follow('date'), // bought on that day, whenever the trip is
+        type === 'packing' ? tx.date : follow('date'),
         now.amount === was?.amount ? tx.amount : now.amount,
         follow('payee'),
         follow('note'),
@@ -1031,12 +977,11 @@ function withFinance(tripId, change) {
   })();
 }
 
-// takes what was transferred out of Finanzen again; `col` is the id of the row or of its trip
 function deleteExpenses(type, col, id) {
   db.prepare(`DELETE FROM fin_transactions WHERE id IN (SELECT fin_tx_id FROM ${COST_TABLES[type][0]} WHERE ${col} = ?)`).run(id);
 }
 
-// deletes a cost; its expense stays in Finanzen (the money was spent) unless the request has ?finance=delete
+// the expense stays in Finanzen (the money was spent) unless the request has ?finance=delete
 function deleteCost(req, type) {
   const id = Number(req.params.id);
   db.transaction(() => {
@@ -1045,7 +990,6 @@ function deleteCost(req, type) {
   })();
 }
 
-// entries: [{ type: 'booking' | 'item' | 'expense' | 'packing', id }]; each becomes an expense in category "Urlaub"
 travelRouter.post('/travel/trips/:id/finance', (req, res) => {
   const trip = tripOf(req.params.id);
   const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
@@ -1059,7 +1003,7 @@ travelRouter.post('/travel/trips/:id/finance', (req, res) => {
       const expense = row && !row.fin_tx_id && expenseOf(e.type, row, trip);
       if (!expense) continue;
       const today = isoDay();
-      if (e.type === 'packing' && expense.date > today) expense.date = today; // bought before the trip
+      if (e.type === 'packing' && expense.date > today) expense.date = today;
       const txId = bookExpense({ ...expense, category });
       db.prepare(`UPDATE ${table} SET fin_tx_id = ? WHERE id = ?`).run(txId, row.id);
       if (e.type === 'booking') db.prepare('UPDATE trip_bookings SET paid = 1 WHERE id = ?').run(row.id);
@@ -1069,7 +1013,6 @@ travelRouter.post('/travel/trips/:id/finance', (req, res) => {
   res.json({ added });
 });
 
-// takes a transferred cost back out of Finanzen
 travelRouter.delete('/travel/finance/:type/:id', (req, res) => {
   const [table] = (ownKey(COST_TABLES, req.params.type) && COST_TABLES[req.params.type]) || [];
   if (!table) throw new HttpError(400, 'Ungültiger Typ');
@@ -1082,11 +1025,8 @@ travelRouter.delete('/travel/finance/:type/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- Reminders ----------
-
 const BOOKING_LABEL = { flight: 'Flug', train: 'Zug', bus: 'Bus', car: 'Mietwagen', ferry: 'Fähre', other: 'Termin' };
 
-// what is due tomorrow for one trip, as lines of a push message
 export function tripReminder(trip, tomorrow) {
   const lines = [];
   const daysLeft = Math.round((Date.parse(trip.start_date) - Date.parse(tomorrow)) / 86400000);
@@ -1124,7 +1064,6 @@ async function sendTripReminder(trip, lines, failed = []) {
   await Promise.all(jobs);
 }
 
-// once per trip and evening, from the chosen hour on
 function checkReminders(now = new Date()) {
   const s = getSetting('alerts', ALERT_DEFAULTS);
   if (!(s.travelReminders ?? true) || now.getHours() < Number(s.travelReminderHour ?? 18)) return;
@@ -1142,7 +1081,6 @@ function checkReminders(now = new Date()) {
   setSetting('travel_reminders', { sent: [...sent].slice(-200) });
 }
 
-// preview: the next trip as if it started tomorrow
 travelRouter.post('/travel/reminder/test', ah(async (req, res) => {
   const trip = db.prepare('SELECT * FROM trips WHERE end_date >= ? ORDER BY start_date LIMIT 1').get(isoDay(new Date()));
   if (!trip) throw new HttpError(400, 'Keine anstehende Reise für einen Test');

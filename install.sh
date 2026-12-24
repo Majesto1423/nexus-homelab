@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Installiert Docker (falls nötig) und startet Nexus.
-# Aufruf: sudo bash install.sh
+# Installs Docker (if needed) and starts Nexus. Usage: sudo bash install.sh
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -23,7 +22,7 @@ fi
 systemctl enable --now docker
 usermod -aG docker "$OWNER"
 
-# create the folders up front: Docker would create them as root, and the containers run as $OWNER
+# Docker would create the folders as root, but the containers run as $OWNER
 mkdir -p "$DIR/data/caddy"
 chown -R "$OWNER": "$DIR/data"
 
@@ -34,7 +33,6 @@ if [ ! -f .env ]; then
 fi
 echo "==> Lade Nexus …"
 if ! grep -q '^COMPOSE_FILE=.*docker-compose.build.yml' .env && ! docker compose pull homelab; then
-  # no image for this processor (e.g. 32-bit ARM) or the registry is not reachable: build it here instead
   echo "==> Kein fertiges Image für diesen Rechner, Nexus wird hier gebaut (dauert einige Minuten) …"
   echo "COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml" >> .env
 fi

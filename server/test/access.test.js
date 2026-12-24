@@ -1,4 +1,3 @@
-// Several accounts: rights per module, admin-only areas, private data per person, deleting an account.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setupAdmin, startServer } from './helpers.js';

@@ -9,9 +9,6 @@ import { diffDays, todayIso } from '../planner.js';
 import { PageSkeleton, Skeleton, toast, usePolled } from './ui.jsx';
 import { CardHead, weatherInfo } from './DashWidgets.jsx';
 
-// "Today" during a trip: plan of the day, what comes next (flight, check-in, car), weather at the destination, money spent.
-// Used on the Reisen page, as dashboard card and as page /travel/today (app shortcut).
-
 const pad = (n) => String(n).padStart(2, '0');
 const utc = (iso) => new Date(`${iso}T00:00:00Z`);
 const addDays = (iso, n) => new Date(utc(iso).getTime() + n * 86400000).toISOString().slice(0, 10);
@@ -131,7 +128,6 @@ function headline(d) {
 
 const useToday = () => usePolled((signal) => api.get('/api/travel/today', signal), 5 * 60000);
 
-// the panel itself; d / setD come from useToday() of whoever shows it
 function Panel({ d, setD, full = false }) {
   const cover = coverOf(d.trip);
   return (
@@ -164,7 +160,6 @@ function Panel({ d, setD, full = false }) {
   );
 }
 
-// on the Reisen page: only while a trip runs or is about to start; `fallback` shows while loading or when it fails
 export function TodayPanel({ fallback = null }) {
   const { data: d, setData: setD } = useToday();
   if (!d?.trip) return fallback;
@@ -185,7 +180,6 @@ export function TodayPage() {
   return <div className="tr-page"><Panel d={d} setD={setD} full /></div>;
 }
 
-// dashboard card
 export default function TravelTodayWidget() {
   const { data: d, setData: setD, error, reload } = useToday();
   const [next, setNext] = useState(null);

@@ -6,12 +6,9 @@ import { sendMail, testMessage } from '../mailer.js';
 import { HttpError, isDate, isoDay, optAmount, text } from '../util.js';
 import { moduleJob } from '../modules.js';
 
-// Finanzen: a plain expense book. Every row is money spent, with a category; no accounts, no income.
-// Amounts are stored positive in euros. Tagebuch, Essen, Reisen and Wunschliste book into this table too
-// (their rows keep a fin_tx_id).
+// Amounts are stored positive in euros.
 
-// 2026-12-15 the user cut Finanzen down to expenses with categories and asked for all old bookings to go:
-// the old tables (accounts, fixed costs, contracts, budgets, savings goals) are dropped once.
+// removed on 2026-12-15, the old tables are dropped once
 personalSchema(() => {
   const oldTx = db.prepare("SELECT 1 FROM pragma_table_info('fin_transactions') WHERE name = 'account_id'").get();
   if (oldTx) {
@@ -24,7 +21,7 @@ personalSchema(() => {
           db.prepare(`UPDATE ${t} SET fin_tx_id = NULL`).run();
         }
       }
-      try { db.prepare("UPDATE shared.tasks SET link_type = NULL, link_id = NULL WHERE link_type IN ('finrecurring', 'fingoal', 'contract')").run(); } catch { /* planner not set up */ }
+      try { db.prepare("UPDATE shared.tasks SET link_type = NULL, link_id = NULL WHERE link_type IN ('finrecurring', 'fingoal', 'contract')").run(); } catch {}
       for (const t of ['fin_price_log', 'fin_contracts', 'fin_goal_deposits', 'fin_goals', 'fin_budgets', 'fin_transactions', 'fin_recurring', 'fin_accounts']) {
         db.exec(`DROP TABLE IF EXISTS ${t}`);
       }
@@ -62,14 +59,11 @@ function dateOf(v) {
   return v;
 }
 
-// one place for every module that books an expense; returns the new row id
 export function bookExpense({ date, amount, category, payee, note }) {
   if (!mayWrite('finance')) throw new HttpError(403, 'Dir fehlt das Recht, in Finanzen zu buchen');
   return db.prepare('INSERT INTO fin_transactions (date, amount, category, payee, note, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .run(date, amount, category || null, payee || null, note || null, Date.now()).lastInsertRowid;
 }
-
-// ---------- Expenses ----------
 
 function txValues(body) {
   return {
@@ -107,9 +101,6 @@ financeRouter.delete('/finance/transactions/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- Overview ----------
-
-// expenses per month for the `count` months up to `month` (YYYY-MM)
 function monthTotals(month, count) {
   const [y, m] = month.split('-').map(Number);
   const first = new Date(Date.UTC(y, m - count, 1)).toISOString().slice(0, 7);
@@ -134,7 +125,6 @@ financeRouter.get('/finance/summary', (req, res) => {
   res.json({ month, months: monthTotals(month, 12), categories: categoriesOf(month) });
 });
 
-// everything the dashboard card needs in one request
 financeRouter.get('/finance/dashboard', (req, res) => {
   const now = isoDay();
   const months = monthTotals(now.slice(0, 7), 6);
@@ -147,13 +137,10 @@ financeRouter.get('/finance/dashboard', (req, res) => {
   });
 });
 
-// distinct categories ever used, for suggestions
 financeRouter.get('/finance/categories', (req, res) => {
   res.json(db.prepare(`SELECT category, COUNT(*) AS n FROM fin_transactions WHERE category IS NOT NULL
     GROUP BY 1 ORDER BY n DESC`).all());
 });
-
-// ---------- Weekly reminder ----------
 
 export function reminderText(now = new Date()) {
   const weekAgo = new Date(now.getTime() - 7 * 86400000);
@@ -174,7 +161,6 @@ export async function sendReminder(failed = []) {
   console.log('Finanzen: Wochen-Erinnerung verschickt');
 }
 
-// once on the chosen weekday, from the chosen hour on (also catches up if the server was down at that hour)
 function checkReminder(now = new Date()) {
   const s = getSetting('alerts', ALERT_DEFAULTS);
   if (!s.financeReminder || now.getDay() !== Number(s.financeReminderDay ?? 6) || now.getHours() < Number(s.financeReminderHour ?? 10)) return;

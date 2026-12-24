@@ -1,4 +1,3 @@
-// The dashboard grid (web/src/dashLayout.js): what a module and its neighbours do when it is pulled wider or narrower.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COLS, forMode, place, resize, tidy } from '../../web/src/dashLayout.js';
@@ -8,10 +7,8 @@ const get = (items, id) => items.find((o) => o.id === id);
 const spot = (items, id) => { const { x, y, w, h } = get(items, id); return [x, y, w, h]; };
 const width = (items, id, w, min) => resize(items, id, w, get(items, id).h, min);
 const sorted = (items) => [...items].sort((a, b) => (a.id < b.id ? -1 : 1));
-// what the server keeps and the next visit reads
 const reload = (items) => tidy(JSON.parse(JSON.stringify(items)));
 
-// a cluster and the weather one above the other, beside them the taller alerts; below two modules with a row of their own
 const board = () => tidy([
   at('today', 0, 0, 9, 10), at('cluster', 9, 0, 9, 6), at('weather', 9, 6, 9, 4), at('alerts', 18, 0, 6, 10),
   at('plan', 0, 10, 24, 13), at('uptime', 0, 23, 24, 8),
@@ -22,7 +19,6 @@ test('a module alone in its row can be pulled narrower, the room beside it stays
   assert.deepEqual(spot(next, 'plan'), [0, 10, 15, 13]);
   assert.deepEqual(spot(next, 'uptime'), [0, 23, 24, 8]);
   assert.deepEqual(sorted(reload(next)), sorted(next));
-  // pulled out again it takes the row, and nothing remembers the narrower width
   const back = width(next, 'plan', COLS);
   assert.deepEqual(sorted(back), sorted(board()));
 });
@@ -41,7 +37,6 @@ test('the neighbour on the right takes the columns, a whole line of modules move
   const next = width(start, 'cluster', 6);
   assert.deepEqual(['cluster', 'weather', 'alerts'].map((id) => spot(next, id)), [[9, 0, 6, 6], [9, 6, 6, 4], [15, 0, 9, 10]]);
   assert.deepEqual(sorted(width(next, 'cluster', 9)), sorted(start));
-  // where the module below cannot get any narrower, this one goes on alone
   const min = (id) => (id === 'weather' ? 8 : 2);
   const alone = width(start, 'cluster', 5, min);
   assert.deepEqual(['cluster', 'weather', 'alerts'].map((id) => spot(alone, id)), [[9, 0, 5, 6], [9, 6, 8, 4], [17, 0, 7, 10]]);
@@ -62,7 +57,6 @@ test('a module put into the free room makes the row a full one again', () => {
   const beside = place(next, { ...get(next, 'uptime'), x: 16, y: 12 });
   assert.deepEqual([spot(beside, 'plan'), spot(beside, 'uptime')], [[0, 10, 16, 13], [16, 10, 8, 8]]);
   assert.ok(beside.every((o) => !o.own));
-  // from now on the neighbours share the row: one narrower, the other wider, and alone it fills the row
   assert.deepEqual(spot(width(beside, 'plan', 12), 'uptime'), [12, 10, 12, 8]);
   assert.deepEqual(spot(tidy(beside.filter((o) => o.id !== 'uptime')), 'plan'), [0, 10, 24, 13]);
 });

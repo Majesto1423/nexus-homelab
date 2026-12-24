@@ -1,4 +1,3 @@
-// Uploading and downloading in the Dateien tab.
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, before, test } from 'node:test';
@@ -47,7 +46,6 @@ test('a file whose name starts with a dot can be downloaded', async () => {
   assert.match(r.headers.get('content-disposition'), /filename=".notizen"/);
 });
 
-// letters, drawings and tickets of a trip are read in memory; multer only knows a limit for each file
 test('uploads that are read in memory have a limit together', async () => {
   const send = (method, url, mb) => new Promise((resolve, reject) => {
     const req = http.request(server.url + url, { method, headers: { ...headers(), 'content-type': 'multipart/form-data; boundary=x', 'content-length': mb * 1024 * 1024 } }, (res) => {

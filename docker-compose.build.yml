@@ -1,11 +1,8 @@
-# Builds Nexus from this folder instead of using the finished image from GitHub, e.g. after changing the code.
-# Either every time:
-#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
-# or once in .env (then `docker compose up -d --build` is enough):
+# Builds Nexus from this folder instead of using the finished image. Set once in .env:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml
 services:
   homelab:
     build: .
     image: nexus-portal:local
-    # never look for this image on a registry, it only exists here
+    # this image only exists here
     pull_policy: build

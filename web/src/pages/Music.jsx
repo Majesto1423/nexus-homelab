@@ -22,7 +22,6 @@ const one = (v) => starText(Math.round(v * 10) / 10);
 
 const useGet = (url) => useLoad(url, (signal) => api.get(url, signal));
 
-// as long as there is nothing to show: a spinner, or what went wrong and the ways out
 const Loading = ({ error, onRetry, children }) => (error ? (
   <div className="mu-error" role="alert">
     {error.message}
@@ -40,8 +39,6 @@ const Artists = ({ artists }) => (
 );
 const RatingBadge = ({ value }) => (value == null ? null : <span className="mu-badge"><Star size={11} fill="currentColor" /> {starText(value)}</span>);
 
-/* ---------- now playing ---------- */
-
 function NowPlaying() {
   const { player, ratings, queue, error } = useMusic();
   const [queueOpen, setQueueOpen] = useState(false);
@@ -58,10 +55,8 @@ function NowPlaying() {
   }, []);
 
   const [lyricsOpen, setLyricsOpen] = useState(false);
-  // the queue changes with every track
   useEffect(() => { if (t?.id) loadQueue(); }, [t?.id]);
   const upNext = queue?.items?.[0];
-  // "L" toggles the lyrics while something plays
   useEffect(() => {
     const onKey = (e) => {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -129,8 +124,6 @@ function NowPlaying() {
   );
 }
 
-/* ---------- queue ---------- */
-
 function QueueDrawer({ onClose }) {
   const { queue, player } = useMusic();
   const tint = useCoverColor(player?.track?.album?.image);
@@ -181,8 +174,6 @@ function QueueList({ items }) {
   );
 }
 
-/* ---------- lyrics ---------- */
-
 // "[01:23.45] text" → [{ t: 83450, text }]
 function parseLrc(lrc) {
   const out = [];
@@ -224,7 +215,7 @@ function Lyrics({ onClose }) {
       .then((d) => { lyricsCache.set(t.id, d); if (alive) setData(d); })
       .catch((e) => alive && setError(e.message));
     return () => { alive = false; };
-  }, [t?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [t?.id]);
 
   const lines = useMemo(() => parseLrc(data?.synced), [data]);
   // Spotify reports the position slightly late; look a bit ahead
@@ -236,7 +227,6 @@ function Lyrics({ onClose }) {
     if (current < 0 || Date.now() < pausedUntil.current) return;
     listRef.current?.querySelector(`[data-i="${current}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [current]);
-  // when the user scrolls by hand, stop following for a few seconds
   const holdScroll = () => { pausedUntil.current = Date.now() + 4000; };
 
   const tint = useCoverColor(t?.album?.image);
@@ -282,8 +272,6 @@ function Lyrics({ onClose }) {
   );
 }
 
-/* ---------- song building blocks ---------- */
-
 function NoteModal({ track, onClose }) {
   const { ratings } = useMusic();
   const r = ratingOf(track, { ratings });
@@ -317,7 +305,6 @@ function NoteModal({ track, onClose }) {
   );
 }
 
-// one shared note dialog per list
 function useNote() {
   const [noteFor, setNoteFor] = useState(null);
   const modal = noteFor && <NoteModal track={noteFor} onClose={() => setNoteFor(null)} />;
@@ -332,7 +319,6 @@ function PlayOverlay({ current, playing }) {
   );
 }
 
-// a song as a horizontal card: cover, title, artists, stars (grid of these instead of a table)
 function SongCard({ t, onPlay, onNote, rank, note }) {
   const { player, ratings } = useMusic();
   const r = ratingOf(t, { ratings });
@@ -375,7 +361,6 @@ function SongGrid({ tracks, context, ranked, notes, empty = 'Keine Songs.' }) {
   );
 }
 
-// horizontally scrolling shelf with arrow buttons
 function Shelf({ title, sub, children, action }) {
   const ref = useRef(null);
   const scroll = (dir) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.8, behavior: 'smooth' });
@@ -410,7 +395,6 @@ function SongTile({ t, onPlay }) {
   );
 }
 
-// big card for rating something you just heard
 function RateCard({ t, onPlay }) {
   const { ratings } = useMusic();
   const r = ratingOf(t, { ratings });
@@ -457,8 +441,6 @@ function Pills({ value, onChange, options, label }) {
     </div>
   );
 }
-
-/* ---------- tabs ---------- */
 
 const RANGES = [['short_term', '4 Wochen'], ['medium_term', '6 Monate'], ['long_term', 'Insgesamt']];
 
@@ -531,7 +513,7 @@ function SearchTab() {
   const more = () => {
     setBusy(true);
     api.get(`/api/spotify/search?type=${type}&q=${encodeURIComponent(term)}&offset=${res.next}`)
-      .then((r) => setRes((old) => (old !== res ? old // something else was searched meanwhile
+      .then((r) => setRes((old) => (old !== res ? old
         : { ...r, items: [...old.items, ...r.items.filter((x) => !old.items.some((o) => o.id === x.id))] })))
       .catch((e) => toast(e.message, true)).finally(() => setBusy(false));
   };
@@ -596,8 +578,6 @@ function Saved() {
   );
 }
 
-/* ---------- ratings ---------- */
-
 const MINS = [[0, 'Alle'], [6, 'ab 6 ★'], [8, 'ab 8 ★'], [9, 'ab 9 ★'], [10, '10 ★']];
 const RSORTS = [['rating', 'Beste zuerst'], ['recent', 'Zuletzt bewertet'], ['artist', 'Künstler'], ['title', 'Titel'], ['year', 'Erscheinungsjahr']];
 const sortFns = {
@@ -656,7 +636,6 @@ function Ratings() {
   const items = useMemo(() => (data?.items || []).map((t) => (local[t.id] ? { ...t, ...local[t.id] } : t)), [data, local]);
   useEffect(() => {
     if (data && Object.keys(local).some((id) => !data.items.some((t) => t.id === id) && local[id].rating != null)) load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [local]);
 
   const rated = useMemo(() => items.filter((t) => t.rating != null), [items]);
@@ -749,8 +728,6 @@ function Ratings() {
     </>
   );
 }
-
-/* ---------- year in review ---------- */
 
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
@@ -910,8 +887,6 @@ function Review({ year: yearParam }) {
   );
 }
 
-/* ---------- detail pages ---------- */
-
 const TO_MUSIC = <Link className="btn sm" to="/music">Zur Musik</Link>;
 
 function DetailHero({ image, round, kind, title, sub, onPlay, url, children }) {
@@ -937,7 +912,6 @@ function DetailHero({ image, round, kind, title, sub, onPlay, url, children }) {
   );
 }
 
-// album and playlist songs: light rows, no table columns
 function TrackRows({ tracks, context, numbered }) {
   const { player, ratings } = useMusic();
   const [openNote, modal] = useNote();
@@ -1039,8 +1013,6 @@ function PlaylistView({ id, onCover }) {
   );
 }
 
-/* ---------- page ---------- */
-
 export default function MusicPage() {
   const { tab = 'home', id } = useParams();
   const navigate = useNavigate();
@@ -1053,7 +1025,6 @@ export default function MusicPage() {
   const detail = { album: AlbumView, artist: ArtistView, playlist: PlaylistView }[tab];
   const isDetail = Boolean(detail && id);
   useEffect(() => { if (!isDetail) setDetailCover(null); }, [isDetail]);
-  // the page takes its accent from the open album/artist, otherwise from what is playing
   const tint = useCoverColor(isDetail ? detailCover : player?.track?.album?.image);
   const style = tint ? { '--tint': tint } : undefined;
 

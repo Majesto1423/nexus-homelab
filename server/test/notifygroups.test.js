@@ -1,5 +1,4 @@
-// Notification groups: who gets which mail about a network device, and what the mail says about it.
-// db.js opens its database on import, so the data folder is set to an empty temporary one before anything is loaded.
+// db.js opens its database on import, so the data folder is set before anything is loaded.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -26,7 +25,6 @@ let controller;
 const users = {};
 const dev = {};
 
-// what the stand-in UniFi controller answers
 const unifi = { devices: [], clients: [] };
 
 before(async () => {
@@ -60,7 +58,7 @@ before(async () => {
   link('switch', 'nas', 'Port 3');
   link('switch', 'ap');
   link('ap', 'drucker');
-  // 24 hours ago until now, one value a minute: 8 Mbit/s are 1 MB a second
+  // one value a minute: 8 Mbit/s are 1 MB a second
   const now = Date.now();
   const row = db.prepare('INSERT INTO net_traffic (device_id, ts, port, in_rate, out_rate) VALUES (?, ?, ?, ?, ?)');
   db.transaction(() => {
@@ -121,7 +119,6 @@ describe('who gets a mail', () => {
       '[Nexus] Gruppen Büro, Keller · Fehler: "switch" ist nicht erreichbar',
     ]);
     assert.equal(about('router')[0].subject, '[Nexus] Fehler: "router" ist nicht erreichbar');
-    // other messages do not go to groups
     mails.length = 0;
     alert('error', 'Dienst', '"web" ist nicht erreichbar');
     await mail.wait(1);
@@ -166,7 +163,6 @@ describe('what the mail says', () => {
     for (const line of ['Gerät: switch', 'Gruppe: Büro', 'Typ: Switch', 'System: USW-24-PoE, 7.1.26', 'IP-Adresse: 10.0.0.2', 'MAC-Adresse: aa:bb:cc:00:00:02', 'Standort: Keller', 'Hängt an: router, LAN 8']) {
       assert.ok(lines.includes(line), `${line}\n\n${text}`);
     }
-    // the access point with the printer behind it, and the NAS with what went through its port: 1.2 MB a second
     const day = (n) => (n * 86400 / GB).toLocaleString('de-DE', { maximumFractionDigits: 1 });
     const at = lines.findIndex((l) => /^Dahinter angeschlossen: 3 Geräte \(Stand \d\d:\d\d Uhr\)$/.test(l));
     assert.ok(at > 0, text);
@@ -190,13 +186,11 @@ describe('what the mail says', () => {
     const day = (n) => (n * 86400 / GB).toLocaleString('de-DE', { maximumFractionDigits: 1 });
     let [{ text }] = await mail.wait(1);
     assert.match(text, /Dahinter angeschlossen\nNichts, soweit Nexus es aus dem Netzplan kennt/);
-    // what the switch sends out of the port is what the NAS gets
     assert.ok(text.includes(`${day(1.2e6)} GB insgesamt: ${day(1e6)} GB empfangen, ${day(0.2e6)} GB gesendet, gemessen an switch, Port 3`), text);
     mails.length = 0;
     down('drucker');
     [{ text }] = await mail.wait(1);
     assert.match(text, /Datenverkehr in den letzten 24 Stunden\nNicht bekannt\. Nexus misst/);
-    // watched by SNMP, so that is not the reason
     db.prepare("UPDATE net_devices SET monitor = 'snmp' WHERE id = ?").run(dev.drucker);
     assert.match((await describeDevice(dev.drucker))([]), /\nNicht bekannt, das Gerät hat dazu keine Werte geliefert\.$/);
     db.prepare("UPDATE net_devices SET monitor = 'ping' WHERE id = ?").run(dev.drucker);
@@ -322,10 +316,8 @@ describe('the network plan for the mail', () => {
     const plans = [
       { nodes: [node('inet:1', null, 'inet'), node('dev:1', 'Router'), node('dev:2'), node('dev:3'), node('dev:4')],
         links: [{ a: 'inet:1', b: 'dev:1' }, { a: 'dev:1', b: 'dev:2' }, { a: 'dev:2', b: 'dev:3' }, { a: 'dev:1', b: 'dev:3', up: 'dev:1' }, { a: 'dev:3', b: 'dev:4' }] },
-      // no way to the internet, a VPN between two places and a box that is no device
       { nodes: [node('dev:1', 'Router'), node('uni:x', 'Switch', 'unifi'), node('dev:2'), node('dev:3', 'Router'), node('dev:4')],
         links: [{ a: 'uni:x', b: 'dev:2', up: 'uni:x' }, { a: 'dev:1', b: 'uni:x', up: 'dev:1' }, { a: 'dev:1', b: 'dev:3', kind: 'vpn' }, { a: 'dev:4', b: 'dev:3' }] },
-      // a ring
       { nodes: [node('inet:1', null, 'inet'), node('dev:1'), node('dev:2'), node('dev:3'), node('dev:4')],
         links: [{ a: 'inet:1', b: 'dev:1' }, { a: 'dev:1', b: 'dev:2' }, { a: 'dev:2', b: 'dev:4', up: 'dev:4' }, { a: 'dev:1', b: 'dev:3' }, { a: 'dev:3', b: 'dev:4', up: 'dev:3' }] },
     ];

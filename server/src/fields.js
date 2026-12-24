@@ -3,13 +3,9 @@ import { db } from './db.js';
 import { normalizeMac } from './netneigh.js';
 import { HttpError, isDate, optAmount } from './util.js';
 
-// Checks for the fields of a form. A route lists its fields, { hostname: string('Hostname', 200, 'Bitte einen Hostnamen
-// angeben'), ip: ip('IP-Adresse') }: the first text is what a message calls the field, a rule with `missing` is required.
-
 const fail = (message) => { throw new HttpError(400, message); };
 const rule = (clean, missing) => ({ clean, missing });
 
-// numbers are fine as text, lists and objects are not
 const plain = (v, label, max) => {
   if (typeof v === 'object') fail(`${label} hat das falsche Format`);
   const s = String(v).trim();
@@ -34,7 +30,7 @@ export const link = (label) => rule((v) => {
 export const ip = (label) => rule((v) => needIp(plain(v, label, 60), label));
 export const splitIps = (v) => String(v || '').split(/[\s,;]+/).filter(Boolean);
 export const ips = (label) => rule((v) => { const s = plain(v, label, 500); splitIps(s).forEach((x) => needIp(x, label)); return s; });
-// a name may be anything, but 10.0.0.300 is meant as an address
+// 10.0.0.300 is meant as an address, not as a name
 export const host = (label) => rule((v) => { const s = plain(v, label); return /^[\d.]+$/.test(s) ? needIp(s, label) : s; });
 export const mac = (label) => rule((v) => {
   const s = plain(v, label, 60);
@@ -45,13 +41,9 @@ export const inventoryId = rule((v) => {
   return db.prepare('SELECT 1 FROM inventory WHERE id = ?').get(id) ? id : fail('Diesen Inventar-Eintrag gibt es nicht mehr');
 });
 
-/** whether a request gives this field a new value */
 export const changed = (v, old, key) => key in v && (Boolean(v[key] && typeof v[key] === 'object') || String(v[key] ?? '') !== String(old?.[key] ?? ''));
 
-/**
- * Checks the fields of a request (`v`, see pick) and puts the cleaned values in their place. `old` is the stored entry:
- * what stays as it is, is not checked, or an entry from the time before these checks could not be edited any more.
- */
+/** What stays as it is, is not checked, or entries from before these checks could not be edited any more. */
 export function check(v, rules, old = null) {
   for (const [key, { clean, missing }] of Object.entries(rules)) {
     if (old && !changed(v, old, key)) continue;

@@ -1,6 +1,3 @@
-// Document scanning in the browser: load a photo, find the sheet, straighten it (perspective warp from four
-// corners), even out the lighting and encode it as JPEG. Everything runs on a canvas; no external code.
-
 const MAX_SOURCE = 2600; // long edge kept from the camera photo
 const MAX_OUT = 2000; // long edge of a finished page (≈ 240 dpi on A4, plenty for reading and OCR)
 
@@ -43,19 +40,15 @@ export function rotateCanvas(src, dir) {
   return c;
 }
 
-// corners as fractions of the image (tl, tr, br, bl) follow a 90° turn of the image
+// corners are fractions of the image (tl, tr, br, bl)
 export function rotateCorners(corners, dir) {
   const turned = corners.map(([x, y]) => (dir > 0 ? [1 - y, x] : [y, 1 - x]));
-  // keep the order tl, tr, br, bl after turning
   return dir > 0 ? [turned[3], turned[0], turned[1], turned[2]] : [turned[1], turned[2], turned[3], turned[0]];
 }
 
 export const FULL = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
-// ---------- finding the sheet ----------
-
-// The paper is usually the largest bright area: threshold (Otsu), take the biggest connected region and its
-// extreme points. Falls back to the whole picture when nothing convincing turns up.
+// The paper is usually the largest bright area: its extreme points are the corners. Falls back to the whole picture.
 export function detectCorners(src) {
   const s = Math.min(1, 320 / Math.max(src.width, src.height));
   const w = Math.max(8, Math.round(src.width * s));
@@ -69,7 +62,6 @@ export function detectCorners(src) {
   const hist = new Uint32Array(256);
   for (let i = 0; i < n; i++) {
     const r = px[i * 4], gr = px[i * 4 + 1], b = px[i * 4 + 2];
-    // paper is bright and has little colour; coloured table tops count as darker
     const lum = 0.299 * r + 0.587 * gr + 0.114 * b;
     const sat = Math.max(r, gr, b) - Math.min(r, gr, b);
     const v = Math.max(0, Math.min(255, Math.round(lum - sat * 0.6)));
@@ -123,13 +115,10 @@ export function detectCorners(src) {
     if (x - y < bl[2]) bl = [x, y, x - y];
   }
   const pts = [tl, tr, br, bl].map(([x, y]) => [Math.min(1, Math.max(0, (x + 0.5) / w)), Math.min(1, Math.max(0, (y + 0.5) / h))]);
-  // a sliver or a triangle is no sheet of paper
   const area = Math.abs(pts.reduce((a, p, i) => { const q = pts[(i + 1) % 4]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
   if (area < 0.12) return FULL;
   return pts;
 }
-
-// ---------- straightening ----------
 
 // maps the unit square onto the quad p0..p3 (tl, tr, br, bl)
 function squareToQuad([[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) {
@@ -184,16 +173,13 @@ export function warp(src, corners, maxOut = MAX_OUT) {
   return out;
 }
 
-// ---------- lighting ----------
-
-// Paper brightness across the page: shrink, keep the brightest neighbour (removes the text), blur.
+// shrink, keep the brightest neighbour (removes the text), blur
 function backgroundOf(lum, W, H) {
   const step = Math.max(4, Math.round(Math.max(W, H) / 120));
   const w = Math.ceil(W / step), h = Math.ceil(H / step);
   let small = new Float32Array(w * h);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      // brightest of a few samples per block
       let m = 0;
       for (let yy = y * step; yy < Math.min(H, (y + 1) * step); yy += 2) {
         for (let xx = x * step; xx < Math.min(W, (x + 1) * step); xx += 2) if (lum[yy * W + xx] > m) m = lum[yy * W + xx];

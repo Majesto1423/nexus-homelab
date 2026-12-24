@@ -31,7 +31,7 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - name: Abhängigkeiten
         working-directory: server
-        # like the Dockerfile: the prebuilt better-sqlite3 module, npm ci would compile it (it ignores "gypfile": false)
+        # --ignore-scripts: see Dockerfile
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Tests
         working-directory: server
@@ -45,7 +45,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # compares app/android/gradle/wrapper/gradle-wrapper.jar with the checksums Gradle publishes
       - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
   docker:
@@ -56,7 +55,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # builds the web interface too, so a broken frontend build fails here
       - name: Image bauen
         run: docker build --pull -t nexus-portal:ci .
       - name: Starten und prüfen

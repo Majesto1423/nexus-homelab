@@ -6,10 +6,6 @@ import { api } from '../api.js';
 import { counted } from '../format.js';
 import { Modal, Skeleton, toast, useBusy, useLoad } from './ui.jsx';
 
-// Einstellungen → Meldungen → Gruppen (admins only): the people of a group get the messages about its devices by mail.
-// Devices can also be put into a group under Netzwerk, one by one or several at once.
-
-// a list to tick, with a search field once it gets long
 function PickList({ label, items, chosen, onChange, empty }) {
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
@@ -116,7 +112,7 @@ function GroupDialog({ group, onDone, onClose }) {
 
 export default function NotifyGroups({ SetCard }) {
   const { data: groups, error, reload, setData } = useLoad('notify-groups', (signal) => api.get('/api/notify-groups', signal));
-  const [open, setOpen] = useState(null); // {} for a new group
+  const [open, setOpen] = useState(null);
   const done = (list) => { setData(list); setOpen(null); };
   const about = (g) => [g.users.length ? counted(g.users.length, 'Benutzer', 'Benutzer') : 'noch kein Benutzer', g.devices.length ? counted(g.devices.length, 'Gerät', 'Geräte') : 'noch kein Gerät'].join(' · ');
   return (
@@ -135,7 +131,7 @@ export default function NotifyGroups({ SetCard }) {
           ))}
         </div>
       )}
-      {/* outside the settings column, like the dialogs in UserSettings.jsx */}
+      {/* outside the settings column, see UserSettings.jsx */}
       {open && createPortal(<GroupDialog group={open.id ? open : null} onDone={done} onClose={() => setOpen(null)} />, document.body)}
     </SetCard>
   );

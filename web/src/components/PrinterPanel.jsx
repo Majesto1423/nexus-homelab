@@ -13,7 +13,6 @@ export const faultTexts = (p) => p.faults.map((f) => FAULTS[f] || f);
 const amount = (s) => (s.percent !== null ? `${s.percent} %${s.waste ? ' frei' : ''}` : s.some ? 'vorhanden' : 'unbekannt');
 const isLow = (s, limit) => s.percent !== null && s.percent <= (limit || 0);
 
-// small level bars for the device list
 export function InkBars({ printer, limit }) {
   const inks = printer.supplies.filter((s) => s.ink);
   const known = inks.filter((s) => s.percent !== null);

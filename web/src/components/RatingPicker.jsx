@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { Star } from 'lucide-react';
 
-// shared by Filme & Serien, Spiele and Essen (recipes)
 export const stars = (v) => Number(v).toLocaleString('de-DE');
 
-// 10 stars, each split in a left (half) and a right (full) half; clicking the current value clears it
 export default function RatingPicker({ value, onChange }) {
   const [hover, setHover] = useState(0);
   const shown = hover || value || 0;

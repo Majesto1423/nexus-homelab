@@ -19,11 +19,8 @@ export const KIND_ICONS = {
 };
 
 export const monitored = (d) => d.monitor === 'ping' || d.monitor === 'snmp' || d.monitor === 'unifi';
-// online, offline, switched off (allowed for this device), checking or not monitored – what the list and filters group by
 export const stateOf = (d) => (!monitored(d) ? 'none' : d.status === 'up' || d.status === 'warn' ? 'up' : d.status === 'down' ? (d.may_be_off ? 'off' : 'down') : 'unknown');
 export const ms = (v) => (v === null || v === undefined ? '–' : `${v < 10 ? v.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : Math.round(v)} ms`);
-
-// ---------- Ping tool ----------
 
 function PingBars({ result }) {
   const bySeq = new Map(result.replies.map((r) => [r.seq, r]));
@@ -126,8 +123,6 @@ export function PingTool({ devices, onAdd, compact }) {
   );
 }
 
-// ---------- Device list ----------
-
 export const percent = (v) => (v === null || v === undefined ? '–' : `${Math.round(v)} %`);
 export const availability = (v) => (v === null || v === undefined ? '–' : `${v.toLocaleString('de-DE', { maximumFractionDigits: v === 100 ? 0 : v > 99 ? 2 : 1 })} %`);
 
@@ -208,7 +203,6 @@ function DeviceRow({ d, switchLabel, limits, onEdit, picked, onPick, tree }) {
   );
 }
 
-// a checkbox for several rows: on, off or partly on
 function PickAll({ ids, selected, onChange, label }) {
   const ref = useRef(null);
   const on = ids.filter((id) => selected.has(id)).length;
@@ -221,7 +215,6 @@ function PickAll({ ids, selected, onChange, label }) {
   );
 }
 
-// what can be done with all chosen devices at once; a choice in a menu runs at once
 function BulkBar({ chosen, kinds, locations, groups, plans = [], unifi, onDone, onClear }) {
   const [busy, setBusy] = useState(false);
   const [profiles, setProfiles] = useState([]);
@@ -250,7 +243,6 @@ function BulkBar({ chosen, kinds, locations, groups, plans = [], unifi, onDone, 
   };
   const check = () => run({ action: 'check' }, (c) => (c ? `${c} ${c === 1 ? 'Gerät wird' : 'Geräte werden'} geprüft` : 'Keines davon wird überwacht'));
 
-  // notification groups: who gets the messages about these devices
   const group = async (v) => {
     if (v !== 'new') {
       const g = groups.find((x) => x.id === Number(v.slice(1)));
@@ -273,7 +265,6 @@ function BulkBar({ chosen, kinds, locations, groups, plans = [], unifi, onDone, 
     ...(isAdmin() ? [['new', 'Neue Gruppe …']] : []),
   ];
 
-  // menus: the first entry is the label, choosing anything else acts and shows the label again
   const menu = (label, options, act) => (
     <select value="" disabled={busy} aria-label={label} onChange={(e) => { const v = e.target.value; if (v) act(v); }}>
       <option value="">{label}</option>
@@ -322,7 +313,6 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
   useEffect(() => { api.get('/api/notify-groups').then(setNotifyGroups).catch(() => {}); }, [devices]);
   const [sort, setSortState] = useState(() => (localStorage.getItem(SORT_STORE) in SORTS ? localStorage.getItem(SORT_STORE) : 'ip'));
   const setSort = (v) => { setSortState(v); localStorage.setItem(SORT_STORE, v); };
-  // topology: how devices hang on each other comes from the network plan
   const [plan, setPlan] = useState(null);
   const [planError, setPlanError] = useState('');
   const [folded, setFolded] = useState(() => new Set());
@@ -332,7 +322,7 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
     api.get('/api/net-plan').then((p) => { setPlan(p); setPlanError(''); }).catch((e) => setPlanError(e.message));
   }, 120000, [topo, devices.length]);
   const [selected, setSelected] = useState(() => new Set());
-  const anchor = useRef(null); // the last clicked row, start of a range picked with shift
+  const anchor = useRef(null);
 
   const subnetOf = (ip) => subnets.find((s) => ipInCidr(ip, s.cidr));
   const counts = useMemo(() => {
@@ -342,7 +332,6 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
   }, [devices]);
   const kinds = useMemo(() => [...new Set(devices.map((d) => d.kind).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), [devices]);
 
-  // filtered devices, grouped by subnet in subnet order; everything else lands in "Sonstige"
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = devices.filter((d) => (filter === 'all' || stateOf(d) === filter || (filter === 'down' && stateOf(d) === 'off'))
@@ -360,7 +349,6 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
       const shownIds = new Set(list.map((d) => d.id));
       const byId = new Map(devices.map((d) => [d.id, d]));
       const t = topology(plan, devices, (a, b) => byId.get(a).hostname.localeCompare(byId.get(b).hostname, 'de', { numeric: true }));
-      // a folded device hides everything behind it; a filter hides single rows, the others keep their place
       const items = [];
       const loose = [];
       const info = new Map();
@@ -388,7 +376,6 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
     if (bySubnet.has('other')) ordered.push(bySubnet.get('other'));
     for (const g of ordered) g.items.sort(cmp);
     return ordered;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [devices, subnets, query, filter, kind, group, sort, plan, folded]);
   const shown = groups.reduce((n, g) => n + g.items.length, 0);
   // only what is shown counts as chosen, so a filter never hides a device that would be deleted
@@ -410,7 +397,6 @@ export default function NetDevices({ devices, subnets, switchLabel, limits, onEd
     anchor.current = id;
   };
   const clear = () => { setSelected(new Set()); anchor.current = null; };
-  // fold or unfold a device; with Alt also every device behind it
   const fold = (id, deep) => setFolded((f) => {
     const next = new Set(f);
     const close = !f.has(id);

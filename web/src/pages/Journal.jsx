@@ -14,8 +14,6 @@ import { money, parseAmount, relative } from '../format.js';
 import { moduleOn } from '../modules.js';
 import { addDays, isDay, isoOf, monthStart, pad, parseIso, todayIso, weekStart } from '../planner.js';
 
-// ---------- dates (local, as YYYY-MM-DD) ----------
-
 const parse = parseIso;
 const longDay = (iso) => parse(iso).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const shortDay = (iso) => parse(iso).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -41,7 +39,6 @@ const minutesOf = (e) => {
   return Math.max(0, span - (Number(e.work_break) || 0));
 };
 
-// HTML from the editor as plain text with line breaks, for the text and CSV export
 function htmlToText(html) {
   const doc = new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html');
   doc.querySelectorAll('li').forEach((li) => {
@@ -63,7 +60,6 @@ function streakOf(entries) {
   return n;
 }
 
-// closes a popover or drawer on Escape, on Back and on a click outside of it
 function useDismiss(open, onClose, ref) {
   useLayer(onClose, '', open);
   useEffect(() => {
@@ -73,8 +69,6 @@ function useDismiss(open, onClose, ref) {
     return () => document.removeEventListener('mousedown', down);
   }, [open, onClose, ref]);
 }
-
-// ---------- week strip and month calendar ----------
 
 function WeekStrip({ selected, byDate, onPick }) {
   const start = weekStart(selected);
@@ -134,8 +128,6 @@ function MonthCalendar({ selected, byDate, onPick }) {
     </div>
   );
 }
-
-// ---------- drawer with all entries ----------
 
 function EntriesDrawer({ entries, date, onClose }) {
   const ref = useRef();
@@ -214,8 +206,6 @@ function EntriesDrawer({ entries, date, onClose }) {
     </>
   );
 }
-
-// ---------- export of the work sections ----------
 
 function WorkExport({ date, onClose }) {
   const presets = useMemo(() => {
@@ -326,8 +316,6 @@ function WorkExport({ date, onClose }) {
     </Modal>
   );
 }
-
-// ---------- food: meals with costs, booked in Finanzen ----------
 
 const MEAL_TYPES = [
   ['breakfast', 'Frühstück', Coffee], ['lunch', 'Mittag', Sandwich], ['dinner', 'Abend', UtensilsCrossed], ['snack', 'Snack', Cookie], ['drink', 'Getränk', CupSoda],
@@ -471,15 +459,13 @@ function MealsSlip({ date, meals, onChange, startOpen, onClosedEmpty }) {
   );
 }
 
-// ---------- one day: the page and the work slip ----------
-
 const emptyDay = (date) => ({ date, title: '', mood: null, content: '', work: false, work_content: '', work_start: null, work_end: null, work_break: null, created_at: null, updated_at: null, meals: [] });
 
 function EntryEditor({ date, onSaved, onExport, lastYear }) {
   const [entry, setEntry] = useState(null);
   const [error, setError] = useState(null);
   const [foodOpen, setFoodOpen] = useState(false);
-  const [start, setStart] = useState(0); // the editors start over: empty after deleting, or with the text from another device
+  const [start, setStart] = useState(0);
   const navigate = useNavigate();
   const saving = useAutosave(`/api/journal/${date}`, {
     name: `Der Eintrag vom ${shortDay(date)}`, version: 'updated_at',
@@ -492,7 +478,7 @@ function EntryEditor({ date, onSaved, onExport, lastYear }) {
   const { state, change: save, flush, load: get, remove: del } = saving;
 
   const load = () => { setError(null); get().then(setEntry, setError); };
-  useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, []);
 
   const change = (patch, wait) => {
     setEntry((e) => ({ ...e, ...patch }));
@@ -636,9 +622,7 @@ function EntryEditor({ date, onSaved, onExport, lastYear }) {
   );
 }
 
-// ---------- page ----------
-
-// the Android app injects this bridge; there the side sections always stay below the page
+// the Android app injects this bridge; there the side sections stay below the page
 const IN_APP = typeof window !== 'undefined' && !!window.HomelabApp;
 
 export default function Journal() {

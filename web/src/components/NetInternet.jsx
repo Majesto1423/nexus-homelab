@@ -7,9 +7,6 @@ import MetricChart, { SERIES_COLORS as C } from './MetricChart.jsx';
 import { availability, ms, percent } from './NetDevices.jsx';
 import { Skeleton, toast, usePoll, usePolled } from './ui.jsx';
 
-// The internet line: is it up, how fast does it answer, when was it gone, which public address it had, and
-// (if switched on) how fast it is.
-
 const RANGES = [['day', '24 Stunden'], ['week', '7 Tage'], ['month', '30 Tage'], ['quarter', '90 Tage']];
 const mbit = (v) => (v === null || v === undefined ? '–' : `${v < 10 ? v.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : Math.round(v).toLocaleString('de-DE')} Mbit/s`);
 const STATUS = {

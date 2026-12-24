@@ -56,7 +56,6 @@ export function isConfigured() {
   return Boolean(c.url && c.apiKey);
 }
 
-// random photos for the dashboard slideshow; older Immich versions only have GET /assets/random
 export async function randomPhotos(count = 30) {
   const size = Math.max(1, Math.min(100, Number(count) || 30));
   let list;
@@ -93,8 +92,7 @@ function mapAsset(x) {
 
 const isoDate = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? `${String(v).slice(0, 10)}T00:00:00.000Z` : undefined);
 
-// one page of the photo library, newest or oldest first, or ranked by Immich's smart search when there is a query.
-// localDateTime is the wall-clock time the photo was taken, encoded as if it were UTC, so the client formats it with timeZone UTC.
+// localDateTime is the wall-clock time the photo was taken, encoded as if it were UTC
 export async function library({ page = 1, order = 'desc', type, favorite, person, after, before, query } = {}) {
   const body = { page: Math.max(1, Number(page) || 1), size: 250, withExif: true };
   if (type === 'IMAGE' || type === 'VIDEO') body.type = type;
@@ -113,7 +111,6 @@ export async function library({ page = 1, order = 'desc', type, favorite, person
   return { items: (a.items || []).map(mapAsset), nextPage: a.nextPage ? Number(a.nextPage) : null };
 }
 
-// everything above the timeline; each part is optional because older keys may lack the permission
 export async function overview() {
   const [stats, favs, buckets, people, memories] = await Promise.allSettled([
     immich('/assets/statistics'),
@@ -141,7 +138,6 @@ export async function overview() {
     .slice(0, 24)
     .map((p) => ({ id: p.id, name: p.name }));
 
-  // "on this day": the memories Immich shows today, one entry per year
   const now = Date.now();
   const today = [];
   for (const m of ok(memories) || []) {
@@ -165,7 +161,7 @@ export async function overview() {
   };
 }
 
-// counts and disk usage for the dashboard card; the storage call needs the server.storage permission and is optional
+// the storage call needs the server.storage permission
 export async function stats() {
   const [all, favs, storage] = await Promise.allSettled([
     immich('/assets/statistics'),
@@ -184,7 +180,6 @@ export async function stats() {
   };
 }
 
-// details for the info panel of the viewer
 export async function asset(id) {
   if (!UUID.test(id)) throw new HttpError(400, 'Ungültige ID');
   const x = await immich(`/assets/${id}`);
@@ -213,7 +208,6 @@ export async function personThumbnail(id) {
   return immich(`/people/${id}/thumbnail`, null, { raw: true });
 }
 
-// video stream with range support so the browser can seek
 export async function video(id, range) {
   if (!UUID.test(id)) throw new HttpError(400, 'Ungültige ID');
   return immich(`/assets/${id}/video/playback`, null, { raw: true, headers: range ? { range } : {} });

@@ -5,11 +5,8 @@ import { pingOnce } from './monitor.js';
 import { normalizeMac } from './netneigh.js';
 import { unifiData, unifiReady } from './unifi.js';
 
-// Devices from UniFi become devices under Netzwerk → Geräte. How each one is monitored is decided by asking it:
-// SNMP when one of the stored SNMP accesses answers within three tries, ping when only ping answers, and the status
-// in UniFi when neither does (a firewall in between) or UniFi knows no address. A device that UniFi reports offline
-// cannot be asked; it gets SNMP for now, so its first check after it is back shows whether the access is right.
-// Chosen in the dialog instead: the status in UniFi for all of them, without asking.
+// SNMP when one of the stored accesses answers within three tries, ping when only ping answers, else the status in
+// UniFi. A device that is offline gets SNMP for now, so its first check shows whether the access is right.
 
 const TRIES = 3;
 const PAUSE = 1000;
@@ -23,7 +20,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const unifiImportReady = () => unifiReady();
 
-// documented devices by MAC; written by hand, so in any spelling
 function documented() {
   const map = new Map();
   for (const d of db.prepare("SELECT id, hostname, ip, mac FROM net_devices WHERE mac IS NOT NULL AND mac != ''").all()) {
@@ -46,7 +42,6 @@ function candidates(data) {
   ];
 }
 
-/** what UniFi knows, with the documented devices that have the same MAC */
 export async function unifiImportList() {
   if (!unifiReady()) throw new HttpError(400, 'UniFi ist noch nicht eingerichtet (Einstellungen → UniFi)');
   const data = await unifiData({ fresh: true });
@@ -54,11 +49,9 @@ export async function unifiImportList() {
   const seen = new Set();
   const items = candidates(data).filter((c) => !seen.has(c.mac) && seen.add(c.mac)).map((c) => ({ ...c, existing: known.get(c.mac) || [] }));
   const profiles = db.prepare('SELECT id, name, version FROM snmp_profiles ORDER BY name COLLATE NOCASE').all();
-  // several controllers: the list says which one knows a device, and which did not answer
   return { mode: data.mode, items, profiles, several: data.count > 1, errors: data.errors };
 }
 
-// a few pings; null when there is no ping to try with (then ping is kept, as before there was this question)
 async function answersPing(ip) {
   for (let attempt = 1; attempt <= TRIES; attempt++) {
     try {
@@ -71,7 +64,6 @@ async function answersPing(ip) {
   return false;
 }
 
-// three tries; each try asks every access in turn, the first that answers wins
 async function askSnmp(ip, accesses) {
   for (let attempt = 1; attempt <= TRIES; attempt++) {
     for (const access of accesses) {
@@ -91,10 +83,6 @@ export function unifiImportStatus() {
   return { id, total, finished, done, started, error, results };
 }
 
-/**
- * body: { items: [{ mac, action: create | duplicate | update, target }], profile: 'all' | id, monitor: 'auto' | 'unifi' }
- * save(action, target, values) writes one device and returns its row; it is given by the route, which validates
- */
 export function startUnifiImport(body, save) {
   if (job && !job.done) throw new HttpError(409, 'Es läuft bereits eine Übernahme aus UniFi');
   if (!unifiReady()) throw new HttpError(400, 'UniFi ist noch nicht eingerichtet (Einstellungen → UniFi)');
@@ -124,13 +112,12 @@ export function startUnifiImport(body, save) {
 async function run(current, items, accesses, save, way) {
   const data = await unifiData();
   const byMac = new Map(candidates(data).map((c) => [c.mac, c]));
-  const wins = new Map(); // access id -> devices that answered to it
+  const wins = new Map();
   const one = async (item) => {
     const c = byMac.get(item.mac);
     const result = { mac: item.mac, name: c?.name || c?.ip || item.mac, ip: c?.ip || null, action: item.action };
     try {
       if (!c) throw new Error('UniFi kennt dieses Gerät nicht mehr');
-      // decided in the browser without knowing about it: ask again instead of making a second one
       const twins = documented().get(item.mac) || [];
       if (item.action === 'create' && twins.length) throw new Error(`Gibt es inzwischen schon als „${twins[0].hostname}“`);
       if (item.action === 'update' && !twins.some((t) => t.id === item.target)) throw new Error('Das vorhandene Gerät hat nicht mehr diese MAC-Adresse');
@@ -138,7 +125,6 @@ async function run(current, items, accesses, save, way) {
       let monitor = 'ping';
       let profile = null;
       let found = null;
-      // only ping and SNMP were not good enough: is there a ping answer at least, or only UniFi to ask
       const pingOrUnifi = async (why) => {
         const pong = await answersPing(c.ip);
         if (pong === false) {
@@ -198,7 +184,6 @@ async function run(current, items, accesses, save, way) {
           kind: c.kind || (printer ? 'Drucker' : '') || null,
           notes: c.model ? `UniFi ${c.model}` : null,
           notify: 1,
-          // printers are switched off now and then
           may_be_off: printer ? 1 : 0,
           ...watch,
         });
@@ -218,13 +203,11 @@ async function run(current, items, accesses, save, way) {
       while (i < list.length) await one(list[i++]);
     }));
   };
-  // offline devices last: they get the access the others answered to
   const offline = (item) => byMac.get(item.mac) && !byMac.get(item.mac).online;
   await pool(items.filter((x) => !offline(x)));
   await pool(items.filter(offline));
 }
 
-// UniFi sets SNMP for the whole site, so what works for the other devices most likely works for one that is offline
 function likely(accesses, wins) {
   const best = [...wins].sort((a, b) => b[1] - a[1])[0];
   if (best) return accesses.find((p) => p.id === best[0]);

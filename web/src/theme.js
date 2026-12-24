@@ -1,5 +1,4 @@
-// Appearance: a design (colors + shape) and a light/dark mode, both stored per device.
-// index.html applies them before the first paint; this module changes them at runtime.
+// index.html applies design and mode before the first paint; this module changes them at runtime.
 import { api } from './api.js';
 
 export const DESIGNS = [
@@ -50,10 +49,8 @@ export function effectiveTheme() {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-/* ---------- Eigene Anpassungen (custom colors, shape, type, sidebar, motion) ----------
-   Stored as JSON under `hl-custom`; the generated stylesheet is cached under `hl-custom-css`
-   so index.html can put it in place before the first paint. The style uses !important on
-   custom properties so it beats every design block, and a doubled :root for the few rules. */
+/* The generated stylesheet is cached under `hl-custom-css` so index.html can put it in place before the first paint.
+   !important on custom properties beats every design block. */
 
 export const CUSTOM_DEFAULTS = {
   primary: '', primaryDark: '', secondary: '', secondaryDark: '',
@@ -64,7 +61,6 @@ export const CUSTOM_DEFAULTS = {
 
 export const SWATCHES = ['#b8460a', '#c2410c', '#b45309', '#a16207', '#2f7d4f', '#0f766e', '#0e7490', '#2563eb', '#4f46e5', '#7c3aed', '#be185d', '#b91c1c', '#3f3f46'];
 
-// ----- colour helpers -----
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export function validHex(s) { return /^#[0-9a-f]{6}$/i.test(s || ''); }
 function rgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
@@ -89,7 +85,6 @@ function lum(hex) {
 }
 export function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
 export function mix(a, b, t) { const x = rgb(a), y = rgb(b); return toHex(x.map((v, i) => v + (y[i] - v) * t)); }
-// readable text on a coloured fill: whichever of near-black / white contrasts more
 export function onColor(hex) { return contrast(hex, '#ffffff') >= contrast(hex, '#141414') ? '#ffffff' : '#141414'; }
 // shift lightness (darker on light grounds, lighter on dark ones) until the colour reads as text on `ground`
 export function fitContrast(hex, ground, target = 4.5) {
@@ -103,15 +98,13 @@ export function fitContrast(hex, ground, target = 4.5) {
   }
   return out;
 }
-// the dark-mode version of a light colour. More than 4.5 on a card, because it also has to read on the lighter bars and lists in it
+// more than 4.5 on a card, because it also has to read on the lighter bars and lists in it
 export function autoDark(hex, surface) { return fitContrast(hex, surface, 5.1); }
-// tint of a colour as the ground for text in that colour: weaker until the text reads, but always visible on the card
 function softOf(hex, surface, share) {
   const soft = mix(surface, hex, share), fit = contrast(hex, surface) < 4.5 ? soft : fitContrast(soft, hex, 4.5);
   return contrast(fit, surface) >= 1.08 ? fit : mix(surface, hex, share / 2);
 }
 
-// ----- storage -----
 export function getCustom() {
   try { return { ...CUSTOM_DEFAULTS, ...JSON.parse(localStorage.getItem('hl-custom') || '{}') }; } catch { return { ...CUSTOM_DEFAULTS }; }
 }
@@ -124,7 +117,6 @@ function cleanCustom(c) {
   return out;
 }
 
-// ----- palette -----
 const designOf = (id) => DESIGNS.find((d) => d.id === id) || DESIGNS[0];
 const TINTS = { neutral: [0, 0], warm: [36, 20], cool: [214, 16] };
 function tintHS(c, design) {
@@ -141,7 +133,6 @@ function sidebarVars(kind, h, s, v) {
   if (kind === 'dark') return { sidebar: hsl(h, s * 0.5, 8), 'sidebar-text': '#c4c5c1', 'sidebar-active': hsl(h, s * 0.5, 15), 'sidebar-strong': '#ffffff', 'sidebar-dim': '#808280', 'sidebar-line': hsl(h, s * 0.5, 16.5), 'sidebar-field': hsl(h, s * 0.5, 21), 'sidebar-edge': 'none' };
   if (kind === 'primary') {
     const bg = v.accent, ink = onColor(bg);
-    // headings stay fainter than the entries and the current entry stands out, both only as far as the text still reads
     let dim = 0.62, on = 0.16;
     while (dim < 1 && contrast(mix(bg, ink, dim), bg) < 4.5) dim += 0.02;
     while (on > 0.06 && contrast(ink, mix(bg, ink, on)) < 4.5) on -= 0.02;
@@ -151,7 +142,6 @@ function sidebarVars(kind, h, s, v) {
   return {};
 }
 
-// the variables one mode needs; `dark` picks the mode, `c` the custom settings
 function modeVars(c, design, dark) {
   const v = {};
   const base = design[dark ? 'dark' : 'light'];
@@ -190,7 +180,6 @@ function block(sel, vars) {
   return body ? `${sel}{${body}}` : '';
 }
 
-// stylesheet text for a design + custom settings ('' when nothing is customised)
 export function buildCustomCss(c, designId = getDesign()) {
   if (!isCustomized(c)) return '';
   const design = designOf(designId);
@@ -211,7 +200,6 @@ export function buildCustomCss(c, designId = getDesign()) {
   ];
   if (c.font === 'mono' || (c.font === 'design' && design.mono)) css.push(`${R} body{letter-spacing:0}`);
   if (c.font !== 'design' && c.font !== 'mono' && (design.mono || design.wide)) css.push(`${R} body{font-size:calc(14px * var(--fs, 1))}`);
-  // secondary colour: selection, active navigation, tabs, chips, progress, "today"
   if (validHex(c.secondary)) {
     css.push(
       `${R} .nav a.active{box-shadow:inset 3px 0 0 var(--accent-2)}`,
@@ -281,7 +269,6 @@ export function chooseDesign(id) {
   pushSoon();
 }
 
-/* ---------- sync across devices (server keeps design + custom; light/dark stays per device) ---------- */
 export function isLocalOnly() { try { return localStorage.getItem('hl-appearance-local') === '1'; } catch { return false; } }
 
 let pushTimer = null;
@@ -290,7 +277,7 @@ function pushSoon() {
   clearTimeout(pushTimer);
   pushTimer = setTimeout(() => {
     api.put('/api/appearance', { design: getDesign(), custom: cleanCustom(getCustom()) })
-      .catch((e) => { e.message = `Das Aussehen ist nur in diesem Browser gespeichert: ${e.message}`; throw e; }); // shown by main.jsx
+      .catch((e) => { e.message = `Das Aussehen ist nur in diesem Browser gespeichert: ${e.message}`; throw e; });
   }, 600);
 }
 
@@ -302,7 +289,6 @@ function applyRemote(r) {
   changed();
 }
 
-// after login: take the shared look, or publish this device's look if the server has none yet
 export async function syncAppearance() {
   if (isLocalOnly()) return;
   try {
@@ -317,5 +303,4 @@ export async function setLocalOnly(on) {
   if (!on) await syncAppearance();
 }
 
-// regenerate once per load, so a newer app version rewrites the cached stylesheet
 renderCustom();

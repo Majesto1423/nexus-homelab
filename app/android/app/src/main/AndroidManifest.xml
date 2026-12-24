@@ -24,7 +24,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- homelab://open[/portal-path] — click action of ntfy push messages and target of the launcher shortcuts -->
+            <!-- homelab://open[/portal-path]: ntfy push messages and launcher shortcuts -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -47,7 +47,7 @@
         </provider>
     </application>
 
-    <!-- Android 11+ only lets the app see Spotify (to start it for "Auf diesem Handy abspielen") when it is named here -->
+    <!-- Android 11+ only lets the app see Spotify when it is named here -->
     <queries>
         <package android:name="com.spotify.music" />
         <intent>
@@ -56,11 +56,9 @@
         </intent>
     </queries>
 
-    <!-- Permissions -->
-
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Android 17+: connections into the home network (portal, WebView included); asked for before connecting -->
+    <!-- Android 17+, needed for the WebView too -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
-    <!-- self-update: hand the downloaded APK to the system installer -->
+    <!-- self-update -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

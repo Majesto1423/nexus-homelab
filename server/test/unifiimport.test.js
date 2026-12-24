@@ -1,5 +1,4 @@
-// Devices from UniFi into Netzwerk → Geräte (Geräte → „Aus UniFi“): a stand-in controller and a real SNMP agent
-// on 127.0.0.1. Addresses elsewhere on the loopback net get no SNMP answer.
+// Addresses elsewhere on the loopback net get no SNMP answer.
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, before, test } from 'node:test';
@@ -99,7 +98,6 @@ test('SNMP when an access answers, ping when none does, SNMP for offline devices
   });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(r.data.total, 4);
-  // one import at a time
   assert.equal((await admin.post('/api/net-devices/unifi/import', { items: [{ mac: 'bc:24:11:00:00:05', action: 'create' }] })).status, 409);
 
   const job = await finished();
@@ -121,11 +119,9 @@ test('SNMP when an access answers, ping when none does, SNMP for offline devices
   assert.equal(ap.monitor, 'ping');
   assert.equal(ap.snmp_profile, null);
   const garden = list.find((d) => d.mac === 'aa:bb:cc:00:00:03');
-  // offline: the access the switch answered to, not simply the first one
   assert.equal(garden.monitor, 'snmp');
   assert.equal(garden.snmp_profile, right);
   assert.notEqual(garden.snmp_profile, wrong);
-  // updated: address and monitoring from UniFi, the rest stays
   const k = list.find((d) => d.id === keller.id);
   assert.equal(k.hostname, 'Mein Kellerswitch');
   assert.equal(k.location, 'Keller');
@@ -156,7 +152,6 @@ test('bad requests', async () => {
   assert.equal((await admin.post('/api/net-devices/unifi/import', { items: [{ mac: 'kaputt', action: 'create' }] })).status, 400);
   assert.equal((await admin.post('/api/net-devices/unifi/import', { items: [{ mac: 'aa:bb:cc:00:00:02', action: 'update' }] })).status, 400);
   assert.equal((await admin.post('/api/net-devices/unifi/import', { profile: 9999, items: [{ mac: 'aa:bb:cc:00:00:02', action: 'create' }] })).status, 400);
-  // the client has no SNMP: with a single access it is a quick "ping"
   const r = await admin.post('/api/net-devices/unifi/import', { profile: (await admin.get('/api/snmp-profiles')).data[1].id, items: [{ mac: 'bc:24:11:00:00:05', action: 'create' }] });
   assert.equal(r.status, 200);
   const job = await finished();

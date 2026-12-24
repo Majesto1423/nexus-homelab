@@ -5,12 +5,10 @@ import { bytes, pct, pctText } from '../format.js';
 import { Count } from '../motion.jsx';
 import { isPaused } from '../pages/Services.jsx';
 
-// Key figures for the dashboard (2026-12-21): one number per module, as a tile with a trend line or, in a
-// tall enough cell, as a gauge. Which form shows is decided by the cell's size (container queries in styles.css).
+// The cell's size decides between tile and gauge (container queries in styles.css).
 
 const r1 = (v) => (v ?? 0).toLocaleString('de-DE', { maximumFractionDigits: 1 });
 
-// 270° gauge; the value sits in the middle
 export function Gauge({ value, text, tone = '' }) {
   const R = 46;
   const C = 2 * Math.PI * R;
@@ -27,7 +25,6 @@ export function Gauge({ value, text, tone = '' }) {
   );
 }
 
-// a trend line with a soft area below; pointing at it shows the value at that time
 export function Spark({ points, format = r1, max, label }) {
   const id = useId().replace(/:/g, '');
   const ref = useRef(null);
@@ -76,7 +73,6 @@ export function Spark({ points, format = r1, max, label }) {
   );
 }
 
-// one small square per thing (service, guest, device); the title names it
 function Squares({ list }) {
   if (!list?.length) return null;
   return (
@@ -102,7 +98,6 @@ function Tile({ to, label, value, sub, tone = '', gauge, gaugeText, spark, squar
 
 const toneOf = (p) => (p >= 90 ? 'is-err' : p >= 80 ? 'is-warn' : '');
 
-// ---- node history (CPU and memory of the last hour), shared by the CPU and the memory module ----
 const hist = { key: '', at: 0, data: null, wait: null };
 async function loadHistory(nodes) {
   const lists = await Promise.all(nodes.map((n) => api.get(`/api/proxmox/rrd/node?node=${encodeURIComponent(n)}&timeframe=hour`).catch(() => [])));

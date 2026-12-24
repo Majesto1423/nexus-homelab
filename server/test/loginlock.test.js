@@ -1,4 +1,3 @@
-// The login lock must hold when many passwords are tried at the same moment, not only one after the other.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer } from './helpers.js';

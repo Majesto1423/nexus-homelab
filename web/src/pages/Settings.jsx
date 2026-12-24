@@ -23,16 +23,11 @@ function randomTopic() {
   return 'nexus-' + Array.from(bytes, (b) => chars[b % chars.length]).join('');
 }
 
-/* ---------- building blocks ---------- */
-
-// anchor id of a card, also used by the section bar and the deep search on the overview
 function slug(text) {
   return String(text).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-// one section of a settings page: title, state and explanation on the left (above on narrow screens),
-// the controls on a panel to the right. `nav` is the short label in the index and the section chips (defaults to the title).
 function SetCard({ title, nav, status, description, children, actions }) {
   const label = typeof (nav || title) === 'string' ? (nav || title) : null;
   return (
@@ -54,13 +49,11 @@ function SetCard({ title, nav, status, description, children, actions }) {
   );
 }
 
-// for SecuritySettings.jsx, which renders its content through a Section component
 const SECTION_NAV = { 'Zwei-Faktor-Anmeldung': 'Zwei-Faktor', 'Sitzungen und Anmeldungen': 'Sitzungen' };
 function Section({ icon, title, description, children }) {
   return <SetCard icon={icon} title={title} nav={SECTION_NAV[title]} description={description}><div className="stack">{children}</div></SetCard>;
 }
 
-// setup instructions; open until the thing is set up, then folded away
 function Guide({ open, children, label = 'Anleitung' }) {
   const count = Array.isArray(children) ? children.filter(Boolean).length : 1;
   return (
@@ -71,7 +64,6 @@ function Guide({ open, children, label = 'Anleitung' }) {
   );
 }
 
-// small label between groups of rows inside one card
 function RowsHead({ children }) {
   return <div className="set-rows-head">{children}</div>;
 }
@@ -85,7 +77,6 @@ function Toggle({ checked, onChange, disabled, label }) {
   );
 }
 
-// a row with title/description on the left and a control on the right
 function SetRow({ title, description, children, onClick }) {
   const body = (
     <>
@@ -124,7 +115,7 @@ function Result({ value }) {
   return <div className={value.ok ? 'ok-box' : 'error-box'}>{value.text}</div>;
 }
 
-// the portal's own address for the Spotify login; Spotify only accepts it over https
+// Spotify only accepts it over https
 const spotifyCallback = () => `${window.location.origin}/api/spotify/callback`;
 
 function SpotifyAccount({ saved, onChanged }) {
@@ -134,17 +125,14 @@ function SpotifyAccount({ saved, onChanged }) {
   const sp = saved.spotify;
   const ready = Boolean(sp.clientId && sp.hasSecret);
   const missing = isAdmin() ? 'Speichere zuerst oben Client-ID und Client-Secret.' : 'Ein Admin muss zuerst die Spotify-App eintragen. Dein Spotify-Konto muss dort außerdem unter „User Management“ freigeschaltet sein.';
-  // with the portal's own callback address Spotify sends the browser straight back, no copying needed
   const direct = sp.redirectUri === spotifyCallback();
   const [params, setParams] = useSearchParams();
 
-  // back from Spotify (see /api/spotify/callback)
   useEffect(() => {
     if (params.get('spotify') === 'ok') setRes({ ok: true, text: `Verbunden als ${params.get('name') || 'dein Konto'}. Unter „Musik“ geht es los.` });
     else if (params.get('spotify_error')) setRes({ ok: false, text: params.get('spotify_error') });
     else return;
     setParams((p) => { p.delete('spotify'); p.delete('name'); p.delete('spotify_error'); return p; }, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const login = async () => {
@@ -221,8 +209,6 @@ function SpotifyAccount({ saved, onChanged }) {
   );
 }
 
-/* ---------- Planer ---------- */
-
 const hourOptions = Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>);
 
 const LAYER_TAB = { food: ['food'], trips: ['travel'], warranty: ['inventory'], maintenance: ['services', 'proxmox'] };
@@ -239,13 +225,12 @@ function PlannerSettings() {
   const [cities, setCities] = useState(null);
   const [preview, setPreview] = useState(null);
 
-  // street search, debounced
   useEffect(() => {
     if (!p || streetQ.trim().length < 2) { setStreets(null); return undefined; }
     const stop = new AbortController();
     const t = setTimeout(() => api.get(`/api/planner/waste/streets?q=${encodeURIComponent(streetQ.trim())}`, stop.signal).then(setStreets).catch((e) => setRes({ ok: false, text: e.message })), 250);
     return () => { clearTimeout(t); stop.abort(); };
-  }, [streetQ, p?.waste.city_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [streetQ, p?.waste.city_id]);
   useEffect(() => {
     if (cityQ.trim().length < 2) { setCities(null); return undefined; }
     const stop = new AbortController();
@@ -390,8 +375,6 @@ function PlannerSettings() {
   );
 }
 
-/* ---------- Nexus Android app (only shown inside the app) ---------- */
-
 const appBridge = () => (typeof window !== 'undefined' ? window.HomelabApp : null);
 const IN_APP = !!appBridge();
 
@@ -417,7 +400,6 @@ function AppSettings() {
 
   useEffect(() => {
     if (!supported) return undefined;
-    // the app fires this once the lock prompt is done (confirmed or cancelled)
     const sync = () => { setSt(readApp()); setPending(false); };
     window.addEventListener('homelab-app-settings', sync);
     // a cancelled prompt on an old WebView might not report back: read again when the page is visible
@@ -478,8 +460,6 @@ function AppSettings() {
   );
 }
 
-/* ---------- modules ---------- */
-
 function ModuleSettings() {
   const off = useModulesOff();
   const [busy, setBusy] = useState(false);
@@ -506,9 +486,6 @@ function ModuleSettings() {
   );
 }
 
-/* ---------- updates ---------- */
-
-// update.sh in the folder of Nexus, for the finished image and for whoever builds Nexus themselves
 const UPDATE_COMMAND = './update.sh';
 
 function UpdateSettings({ info, onInfo }) {
@@ -558,10 +535,8 @@ function UpdateSettings({ info, onInfo }) {
   );
 }
 
-/* ---------- categories ---------- */
-
-// `sections`: the cards of that page as [section-bar label, extra search words]; the overview search finds them
-// and jumps straight to the card (#slug). Keep the labels in sync with the `nav`/`title` of the SetCards.
+// `sections`: [section-bar label, extra search words]. The overview search jumps to the card (#slug), so keep the
+// labels in sync with the `nav`/`title` of the SetCards.
 const GROUPS = [
   {
     title: 'Homelab',
@@ -622,7 +597,6 @@ const GROUPS = [
     ],
   },
 ];
-// what the pages are about for somebody who only sees their own part of them
 const OWN = {
   airtrail: { text: 'Eigenes AirTrail-Konto verbinden' },
   media: { title: 'Jellyfin', text: 'Gesehenes mit deinem Jellyfin-Benutzer abgleichen', sections: [['Jellyfin', 'mediaserver benutzer gesehen'], ['Abgleich', 'jellyfin synchronisieren übertragen']] },
@@ -634,16 +608,13 @@ const OWN = {
 };
 const mine = (i) => (isAdmin() || !OWN[i.id] ? i : { ...i, ...OWN[i.id] });
 const ITEMS = Object.fromEntries(GROUPS.flatMap((g) => g.items).map((i) => [i.id, i]));
-// pages that belong to a module disappear with it; their address still works
 const itemOn = (i) => (!i.admin || isAdmin()) && (!i.appOnly || IN_APP) && (!i.module || moduleOn(i.module));
 const visibleGroups = () => GROUPS.map((g) => ({ ...g, items: g.items.filter(itemOn).map(mine) })).filter((g) => g.items.length);
-// things that count as "connected" in the overview summary
 const SERVICES = ['proxmox', 'homeassistant', 'unifi', 'immich', 'airtrail', 'media', 'games', 'spotify'];
 
-// can Nexus send this person a mail? Without admin rights only `ready` is known about the server
 const mailOk = (saved) => Boolean((saved.smtp.host || saved.smtp.ready) && saved.smtp.to);
 
-// status of one settings page: tone ok (set up), warn (needs attention), off (not set up), info (just a value)
+// ok (set up), warn (needs attention), off (not set up), info (just a value)
 function statusInfo(id, saved, sec) {
   const setup = (ok, text) => (ok ? { tone: 'ok', text: text || 'Eingerichtet' } : { tone: 'off', text: 'Nicht eingerichtet' });
   if (saved.own) {
@@ -698,20 +669,17 @@ function statusInfo(id, saved, sec) {
   }
 }
 
-// state as text with a dot; colour only says something when it is a problem
 function Pill({ info }) {
   if (!info) return null;
   return <span className={`set-pill ${info.tone}`}><i />{info.text}</span>;
 }
 
-// right edge of an index entry: a dot, or the problem in words
 function Mark({ st }) {
   if (!st || st.tone === 'info') return null;
   if (st.tone === 'warn') return <span className="set-ix-warn">{st.text}</span>;
   return <i className={`set-dot ${st.tone}`} title={st.text} />;
 }
 
-// search over pages and their cards
 function useSettingsSearch(q) {
   return useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -735,14 +703,12 @@ function useSettingsSearch(q) {
 const attentionOf = (saved, sec) => visibleGroups().flatMap((g) => g.items)
   .map((i) => ({ i, st: statusInfo(i.id, saved, sec) })).filter((x) => x.st?.tone === 'warn');
 
-// the sections of the open page and the one in view; feeds the index (wide) and the chip bar (narrow)
 function useSections(stackRef) {
   const [cards, setCards] = useState([]);
   const [active, setActive] = useState('');
   const location = useLocation();
   const jumped = useRef(false);
 
-  // the sections appear asynchronously (loading states), so watch the page
   useEffect(() => {
     const el = stackRef.current;
     if (!el) return undefined;
@@ -761,7 +727,6 @@ function useSections(stackRef) {
     return () => mo.disconnect();
   }, [stackRef, location.hash]);
 
-  // scroll spy: the last section whose top passed the upper fifth of the screen
   useEffect(() => {
     if (cards.length < 2) return undefined;
     const onScroll = () => {
@@ -788,7 +753,6 @@ function useSections(stackRef) {
   return { cards: cards.length > 1 ? cards : [], active, jump };
 }
 
-// chips for the sections; only on narrow screens, where the index is not visible
 function SectionBar({ cards, active, onJump }) {
   const barRef = useRef(null);
   useEffect(() => {
@@ -808,13 +772,11 @@ function SectionBar({ cards, active, onJump }) {
   );
 }
 
-// the register of all settings pages: left column on wide screens, the start page on narrow ones
 function SettingsIndex({ saved, sec, current, sections, active, onJump }) {
   const [q, setQ] = useState('');
   const navigate = useNavigate();
   const found = useSettingsSearch(q);
   const attention = attentionOf(saved, sec);
-  // Enter: a matching section is the more precise hit, so it wins over the page
   const first = found && (found.cards[0] ? `/settings/${found.cards[0].item.id}#${slug(found.cards[0].label)}` : found.pages[0] ? `/settings/${found.pages[0].id}` : null);
   const go = (to) => { setQ(''); navigate(to); };
 
@@ -894,7 +856,6 @@ function SettingsIndex({ saved, sec, current, sections, active, onJump }) {
   );
 }
 
-// index + content; `head` is the page title block, the sections go below it
 function Shell({ id, saved, sec, head, children }) {
   const stackRef = useRef(null);
   const { cards, active, jump } = useSections(stackRef);
@@ -930,7 +891,6 @@ function SubPage({ id, saved, sec, children }) {
 
 const hostOf = (url) => { try { return new URL(url).host; } catch { return url || ''; } };
 
-// what each connection points to, for the table on the start page
 function detailOf(id, saved) {
   if (saved.own) {
     switch (id) {
@@ -955,7 +915,6 @@ function detailOf(id, saved) {
   }
 }
 
-// start page (wide screens): what is connected where, what needs doing, and the switches one changes often
 function Overview({ saved, sec, onSaved }) {
   const { design, mode } = useAppearance();
   const [busy, setBusy] = useState(false);
@@ -1025,7 +984,6 @@ function Overview({ saved, sec, onSaved }) {
   );
 }
 
-// the streaming services the user subscribes to; TMDB lists the ones of the selected region
 function ServicePicker({ value, onChange, enabled }) {
   const { data: list, error, reload } = useLoad(enabled, (signal) => (enabled ? api.get('/api/media/services', signal) : null));
   const [all, setAll] = useState(false);
@@ -1051,7 +1009,6 @@ function ServicePicker({ value, onChange, enabled }) {
   );
 }
 
-// state of the daily IMDb ratings download
 function ImdbCard() {
   const [st, setSt] = useState(null);
   const [error, setError] = useState(null);
@@ -1088,7 +1045,6 @@ function ImdbCard() {
   );
 }
 
-// state of the Steam sync, with a button to run it now
 function SteamSyncCard({ enabled }) {
   const [st, setSt] = useState(null);
   const [error, setError] = useState(null);
@@ -1128,15 +1084,11 @@ function SteamSyncCard({ enabled }) {
   );
 }
 
-// without admin rights: the server is set up already, here somebody only says who they are there
-// ---------- UniFi: one card per controller, each with a network plan of the same name ----------
-
 const UNIFI_ABOUT = 'API-Schlüssel in UniFi Network im Bereich „Integrationen“ (eigener Punkt in der linken Seitenleiste) erstellen. Ein Schlüssel aus dem Site Manager (unifi.ui.com) funktioniert hier nicht. Der Schlüssel bleibt auf dem Server. Nexus liest nur, es ändert nichts am Controller.';
 
 function UnifiSettings({ saved, onSaved }) {
   const list = saved.unifi || [];
   const [adding, setAdding] = useState(false);
-  // plans made by hand that a controller can take over (a new installation has one, „Zuhause“)
   const free = (saved.netPlans || []).filter((p) => !p.unifi);
   return (
     <>
@@ -1155,7 +1107,6 @@ function UnifiSettings({ saved, onSaved }) {
 function UnifiCard({ saved, free = [], first = false, several = false, description, onSaved, onCancel }) {
   const fresh = () => {
     if (saved) return { name: saved.name, url: saved.url, apiKey: '', site: saved.site, verifyTls: saved.verifyTls, neighbors: saved.neighbors };
-    // the first controller takes over the plan that is already there
     const plan = first && free.length === 1 ? free[0] : null;
     return { name: plan?.name || '', plan: plan?.id ?? '', url: '', apiKey: '', site: 'default', verifyTls: false, neighbors: true };
   };
@@ -1163,10 +1114,9 @@ function UnifiCard({ saved, free = [], first = false, several = false, descripti
   const [busy, setBusy] = useState('');
   const [res, setRes] = useState(null);
   const savedJson = JSON.stringify(saved);
-  useEffect(() => { setV(fresh()); }, [savedJson]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setV(fresh()); }, [savedJson]);
   const set = (k, x) => setV((o) => {
     const next = { ...o, [k]: x };
-    // choosing a plan: its name, unless one was typed
     if (k === 'plan') {
       const before = free.find((p) => String(p.id) === String(o.plan))?.name || '';
       if (!o.name || o.name === before) next.name = free.find((p) => String(p.id) === String(x))?.name || '';
@@ -1268,7 +1218,6 @@ function JellyfinOwn({ saved, onSaved }) {
   );
 }
 
-// state of the Jellyfin sync, with buttons to run it now and to send the portal's history over once
 function JellyfinSyncCard({ enabled }) {
   const [st, setSt] = useState(null);
   const [error, setError] = useState(null);
@@ -1321,10 +1270,6 @@ function JellyfinSyncCard({ enabled }) {
   );
 }
 
-/* ---------- page ---------- */
-
-/* ---------- appearance ---------- */
-
 function useAppearance() {
   const read = () => ({ design: getDesign(), mode: getMode(), theme: effectiveTheme(), custom: getCustom(), local: isLocalOnly() });
   const [v, setV] = useState(read);
@@ -1338,7 +1283,6 @@ function useAppearance() {
   return v;
 }
 
-// a tiny drawing of the portal in that design: sidebar, page and two cards
 function DesignPreview({ d, theme }) {
   const [bg, surface, sidebar, accent] = d[theme];
   const r = (px) => px * d.round;
@@ -1360,7 +1304,6 @@ function DesignPreview({ d, theme }) {
   );
 }
 
-// segmented choice; options are [id, label] pairs
 function Choice({ value, options, onChange, label }) {
   return (
     <div className="seg ap-choice" role="radiogroup" aria-label={label}>
@@ -1371,7 +1314,6 @@ function Choice({ value, options, onChange, label }) {
   );
 }
 
-// one setting inside a card: label + hint on top, control below
 function ApRow({ title, hint, children }) {
   return (
     <div className="ap-row">
@@ -1410,7 +1352,6 @@ function ColorField({ value, onChange, fallback, label }) {
   );
 }
 
-// warns when a colour is hard to read as text on the page or carries weak button text
 function ContrastNote({ color, ground, where, onFix }) {
   if (!validHex(color)) return null;
   const asText = contrast(color, ground), onFill = contrast(color, onColor(color));
@@ -1427,7 +1368,6 @@ function ContrastNote({ color, ground, where, onFix }) {
 
 const ROUND_PRESETS = [[null, 'Wie Vorlage'], [0, 'Eckig'], [0.35, 'Leicht'], [0.6, 'Abgerundet'], [1, 'Rund'], [1.4, 'Sehr rund']];
 
-// the real classes of the app, so every setting shows here exactly as it will look
 function LivePreview() {
   return (
     <div className="ap-pv" aria-hidden="true" inert="">
@@ -1594,7 +1534,6 @@ function Appearance() {
   );
 }
 
-// alerts that belong to a module
 const ALERT_TAB = {
   serviceDown: 'services', guestDown: 'proxmox', deviceDown: 'network', deviceLimits: 'network', deviceEvents: 'network', newDevices: 'network', printerAlerts: 'network', wanDown: 'network', proxmoxDown: 'proxmox', backupAlerts: 'proxmox', diskHealth: 'proxmox',
   newEpisodes: 'media', gameReleases: 'games', financeReminder: 'finance', travelReminders: 'travel',
@@ -1602,15 +1541,15 @@ const ALERT_TAB = {
 
 export default function Settings() {
   const { section } = useParams();
-  useModulesOff(); // the index and the pages follow the switches
-  const [saved, setSaved] = useState(null); // last state from the server
-  const [s, setS] = useState(null); // edited state
-  const [error, setError] = useState(null); // why there is none
+  useModulesOff();
+  const [saved, setSaved] = useState(null);
+  const [s, setS] = useState(null);
+  const [error, setError] = useState(null);
   const [result, setResult] = useState({});
   const [pw, setPw] = useState({ current: '', next: '', repeat: '' });
   const [busy, setBusy] = useState('');
   const [jfUsers, setJfUsers] = useState(null);
-  const [sec, setSec] = useState(null); // 2FA state for the status pills
+  const [sec, setSec] = useState(null);
 
   const apply = (x) => {
     setSaved(x);

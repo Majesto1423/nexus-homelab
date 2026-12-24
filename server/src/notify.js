@@ -5,18 +5,13 @@ import { alertSettings } from './monitor.js';
 import { sendNtfy } from './ntfy.js';
 import { HttpError, counted, logLine, text } from './util.js';
 
-// Notification groups (Einstellungen → Meldungen): people and network devices. Whoever is in a group gets the messages
-// about its devices by mail, whatever they have chosen for their own messages, and as a push message if they use ntfy.
-// Admins still get every message through the channels they switched on; being in a group as well makes it one mail, not two.
+// Admins get every message anyway; being in a group as well makes it one mail, not two.
 
 const PREFIX = { ok: 'OK', warning: 'Warnung', test: 'Test' };
 export const prefixOf = (level) => PREFIX[level] || 'Fehler';
 
-// ---------- the groups ----------
-
 const MAX_GROUPS = 100;
 
-/** Map device id → ids of its groups */
 export function groupsByDevice() {
   const out = new Map();
   for (const r of db.prepare('SELECT device_id, group_id FROM notify_group_devices ORDER BY group_id').all()) {
@@ -26,12 +21,10 @@ export function groupsByDevice() {
 }
 export const groupsOf = (id) => db.prepare('SELECT group_id FROM notify_group_devices WHERE device_id = ? ORDER BY group_id').all(id).map((r) => r.group_id);
 
-/** the names of the groups the signed-in person is in */
 export function myGroups() {
   return db.prepare(`SELECT g.name FROM notify_groups g JOIN notify_group_users u ON u.group_id = g.id WHERE u.user_id = ? ORDER BY g.name COLLATE NOCASE`).all(currentUser().id).map((r) => r.name);
 }
 
-/** every group with the ids of its devices, and with `people` those of its users */
 export function groupList({ people = false } = {}) {
   const collect = (sql) => {
     const map = new Map();
@@ -50,21 +43,18 @@ const needGroup = (id) => {
   if (!g) throw new HttpError(404, 'Diese Gruppe gibt es nicht mehr');
   return g;
 };
-/** checks the groups chosen for a device */
 export const checkGroups = (v) => ids(v).map((id) => needGroup(id).id);
 
 const LINKS = {
   devices: { table: 'notify_group_devices', column: 'device_id', of: 'net_devices' },
   users: { table: 'notify_group_users', column: 'user_id', of: 'users' },
 };
-// people and devices that were deleted in the meantime are left out
 function link(kind, group, list) {
   const { table, column, of } = LINKS[kind];
   const add = db.prepare(`INSERT OR IGNORE INTO ${table} (group_id, ${column}) SELECT ?, id FROM ${of} WHERE id = ?`);
   return ids(list).reduce((n, id) => n + add.run(group, id).changes, 0);
 }
 
-/** a new group (id null) or changes to one; only what is in `body` changes */
 export function saveGroup(id, body = {}) {
   if (id) needGroup(id);
   return db.transaction(() => {
@@ -88,23 +78,18 @@ export function saveGroup(id, body = {}) {
 }
 export const deleteGroup = (id) => db.prepare('DELETE FROM notify_groups WHERE id = ?').run(needGroup(id).id);
 
-/** the groups of one device, already checked */
 export function setDeviceGroups(device, groups) {
   db.transaction(() => {
     db.prepare('DELETE FROM notify_group_devices WHERE device_id = ?').run(device);
     for (const g of groups) link('devices', g, [device]);
   })();
 }
-/** several devices into a group or out of it; returns for how many that changed something */
 export function moveDevices(group, devices, into) {
   const { id } = needGroup(group);
   const remove = db.prepare('DELETE FROM notify_group_devices WHERE group_id = ? AND device_id = ?');
   return db.transaction(() => (into ? link('devices', id, devices) : ids(devices).reduce((n, d) => n + remove.run(id, d).changes, 0)))();
 }
 
-// ---------- sending ----------
-
-// who is in a group with one of these devices: Map user id → Map device id → [names of the groups]
 function listeners(devices) {
   const out = new Map();
   const rows = db.prepare(`SELECT u.user_id, g.name FROM notify_group_devices d JOIN notify_groups g ON g.id = d.group_id
@@ -118,13 +103,11 @@ function listeners(devices) {
   }
   return out;
 }
-/** the names of the groups of a device */
 export const groupNames = (device) => db.prepare('SELECT g.name FROM notify_groups g JOIN notify_group_devices d ON d.group_id = g.id WHERE d.device_id = ? ORDER BY g.name COLLATE NOCASE').all(device).map((r) => r.name);
 const groupText = (names) => `${names.length > 1 ? 'Gruppen' : 'Gruppe'} ${names.join(', ')}`;
 
 const ownAddress = () => getSetting('smtp', SMTP_DEFAULTS).to;
 
-// one mail about one or more devices; `groups`: Map device id → names of the groups, `member`: the groups are the reader's own
 const MAX_DESCRIBED = 5;
 async function deviceMail({ level, message, groups, member, describe }) {
   const names = [...new Set([...groups.values()].flat())];
@@ -139,7 +122,6 @@ async function deviceMail({ level, message, groups, member, describe }) {
     [`${message}\n${new Date().toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })} Uhr`, ...parts].join('\n\n'));
 }
 
-// the description is the same for everybody, so it is made once, and only when somebody gets a mail
 function describer() {
   const made = new Map();
   return (id) => {
@@ -151,7 +133,6 @@ function describer() {
 const mailFailed = (e) => console.error('E-Mail fehlgeschlagen:', e.message);
 const pushFailed = (e) => console.error('ntfy fehlgeschlagen:', e.message);
 
-/** a message about a network device: to every admin as before, and to the people in its groups */
 export function notifyDevice(level, source, message, device) {
   const members = listeners([device]);
   const describe = describer();
@@ -173,10 +154,8 @@ export function notifyDevice(level, source, message, device) {
 const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names.at(-1)}` : names[0]);
 
 /**
- * Devices that are cut off (level 'error') or back again ('ok') because of something in front of them. `items`:
- * [{ id, name, gates: [{ key, name }] }], gates = the causes, which were reported. Tells the people in the groups of
- * the devices, unless they heard about the cause: one message for all of their devices. Returns the ids of the devices
- * somebody was told about.
+ * `items`: [{ id, name, gates: [{ key, name }] }], gates = the causes, which were reported. Whoever heard about a cause
+ * gets nothing here. Returns the ids of the devices somebody was told about.
  */
 export function notifyBehind(level, items) {
   const told = new Set();
@@ -207,7 +186,6 @@ export function notifyBehind(level, items) {
   return told;
 }
 
-/** a sample to everybody in a group, about one of its devices; returns { sent: [names], failed: [{ name, error }] } */
 export async function testGroup(id) {
   const group = needGroup(id);
   if (!mailReady()) throw new HttpError(400, 'Es ist noch kein Mailserver eingerichtet (Einstellungen → E-Mail)');

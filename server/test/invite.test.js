@@ -1,4 +1,3 @@
-// An e-mail address for every account, and invitations to it: a link that sets the password once.
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { mailServer, setupAdmin, startServer } from './helpers.js';
@@ -18,7 +17,7 @@ after(async () => { await server?.stop(); await mail?.close(); });
 beforeEach(() => { mail.mails.length = 0; });
 
 const user = (r, name) => r.data.users.find((u) => u.username === name);
-const tokenIn = (text) => /https:\/\/nexus\.example\.org\/invite#([\w-]{43})/.exec(text)?.[1]; // the address in URL_
+const tokenIn = (text) => /https:\/\/nexus\.example\.org\/invite#([\w-]{43})/.exec(text)?.[1];
 
 test('without a mail server the admin gets the link to pass on', async () => {
   const r = await admin.post('/api/users', { username: 'ohne', email: 'ohne@example.org', invite: true, url: URL_, perms: {} });
@@ -37,7 +36,6 @@ test('each account has one address, the same as under Einstellungen → E-Mail',
   const lea = server.client();
   await lea.login('lea', PASS);
   assert.equal((await lea.get('/api/settings')).data.smtp.to, 'lea@example.org');
-  // changed by herself, seen by the admin; changing the rights leaves it alone
   assert.equal((await lea.put('/api/settings/smtp', { to: 'neu@example.org' })).status, 200);
   r = await admin.put(`/api/users/${user(r, 'lea').id}`, { perms: { planner: 'edit' } });
   assert.equal(user(r, 'lea').email, 'neu@example.org');
@@ -48,7 +46,6 @@ test('each account has one address, the same as under Einstellungen → E-Mail',
   r = await admin.put(`/api/users/${user(r, 'lea').id}`, { email: '' });
   assert.equal(user(r, 'lea').email, '');
   assert.equal(user(r, 'falsch'), undefined, 'a wrong address creates no account');
-  // several addresses an admin entered for themselves do not block the dialog
   await admin.put('/api/settings/smtp', { ...mail.settings, to: 'a@example.org, b@example.org' });
   r = await admin.put(`/api/users/${user(r, 'admin').id}`, { email: 'a@example.org, b@example.org', username: 'admin' });
   assert.equal(r.status, 200);
@@ -78,7 +75,6 @@ test('an invitation sets the password once and signs in', async () => {
   assert.equal((await guest.post('/api/auth/invite/accept', { token, password: PASS })).status, 200);
   assert.equal((await guest.get('/api/auth/status')).data.user.username, 'Jörg');
   assert.equal((await guest.get('/api/settings')).data.smtp.to, 'joerg@example.org');
-  // used up
   assert.equal((await server.client().post('/api/auth/invite/accept', { token, password: 'anderes-123' })).status, 410);
   await server.client().login('Jörg', PASS);
   j = user(await admin.get('/api/users'), 'Jörg');

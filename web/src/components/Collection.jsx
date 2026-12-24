@@ -7,35 +7,26 @@ import { Modal, SaveState, TabRow, opens, toast } from './ui.jsx';
 import RatingPicker from './RatingPicker.jsx';
 import { Unfold } from '../motion.jsx';
 
-// Building blocks shared by the collection pages Spiele (Games.jsx) and Filme & Serien (Media.jsx).
-// Both use the `mv-` classes; the pages only bring their own data, wording and cover component.
-
 export const n1 = (v) => (v == null ? '–' : Number(v).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
 export const sign = (v) => `${v > 0 ? '+' : ''}${n1(v)}`;
 export const day = (d) => (d ? new Date(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-// "A", "A und B", "A, B und 3 weiteren"
 export function names(list) {
   if (list.length <= 1) return list[0] || '';
   if (list.length === 2) return `${list[0]} und ${list[1]}`;
   return `${list.slice(0, 2).join(', ')} und ${list.length - 2} weiteren`;
 }
 
-// per-page settings in localStorage (`games.tab`, `media.sort` …)
 export const makePref = (ns) => ({
   get: (k, d) => { try { return localStorage.getItem(`${ns}.${k}`) ?? d; } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem(`${ns}.${k}`, v); } catch {} },
 });
 
-// a preference-backed useState
 export function usePref(pref, key, fallback) {
   const [v, setV] = useState(() => pref.get(key, fallback));
   return [v, (next) => { setV(next); pref.set(key, next); }];
 }
 
-/* ---------- cards ---------- */
-
-// poster card: cover area (children) plus title and a small line below
 export function PosterCard({ title, tip, sub, coverClass, onOpen, children }) {
   return (
     <div className="mv-card" role="button" {...opens(onOpen)} title={tip || title}>
@@ -56,7 +47,6 @@ export function KeepButton({ busy, onClick }) {
   );
 }
 
-// search hit: "Merken" or, if already in the list, its status
 export function ResultCard({ r, statusMap, cover, badges, sub, coverClass, busy, onOpen, onAdd }) {
   const st = r.own && statusMap[r.own.status];
   return (
@@ -70,9 +60,6 @@ export function ResultCard({ r, statusMap, cover, badges, sub, coverClass, busy,
   );
 }
 
-/* ---------- search ---------- */
-
-// debounced search; `url` null means no search (term too short or source not set up)
 export function useSearch(url) {
   const [results, setResults] = useState(null);
   const [searching, setSearching] = useState(false);
@@ -92,7 +79,6 @@ export function useSearch(url) {
   return { results, setResults, searching, searchErr };
 }
 
-// search field plus sort select; children (extra filters) sit between the two
 export function SearchBar({ q, setQ, searching, placeholder, sorts, sort, setSort, showSort, children }) {
   return (
     <div className="mv-searchbar">
@@ -124,7 +110,6 @@ export function StatusTabs({ tabs, counts, active, onChange }) {
   );
 }
 
-// hits from the online source below the own list
 export function SearchResults({ source, term, results, searchErr, children }) {
   return (
     <>
@@ -137,10 +122,6 @@ export function SearchResults({ source, term, results, searchErr, children }) {
   );
 }
 
-/* ---------- suggestions ---------- */
-
-// "Vorschläge für dich": a collapsible row of cards with "Merken" and "Nicht interessiert".
-// The page brings the query (it carries every filter), the API calls and how a card looks.
 export function Suggestions({
   pref, query, version, idOf, coverClass, hint, emptyText, tools, renderCover,
   onAdd, onHide, onUnhide, onAdded, onOpen,
@@ -156,7 +137,6 @@ export function Suggestions({
     if (!open) return undefined;
     let alive = true;
     setErr('');
-    // another filter: show the placeholders instead of the old row
     if (lastQuery.current !== query) { lastQuery.current = query; setData(null); }
     api.get(query).then((d) => alive && setData(d)).catch((e) => { if (alive) { setErr(e.message); setData(null); } });
     return () => { alive = false; };
@@ -225,10 +205,6 @@ export function Suggestions({
   );
 }
 
-/* ---------- detail ---------- */
-
-// One entry: an own one, whose `texts` save themselves while you type, or an online preview. `fill` gets the loaded entry
-// for the form fields.
 export function useItem(url, own, fill, onChanged) {
   const [item, setItem] = useState(null);
   const [err, setErr] = useState('');
@@ -239,11 +215,10 @@ export function useItem(url, own, fill, onChanged) {
     setErr('');
     (own ? texts.load() : api.get(url)).then((x) => { if (alive) { setItem(x); fill(x); } }).catch((e) => alive && setErr(e.message));
     return () => { alive = false; };
-  }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [url]);
   return { item, setItem, err, texts };
 }
 
-// runs an API call with busy flag and toast; an answer with an id replaces the item
 export function useAct(setItem, onChanged) {
   const [busy, setBusy] = useState(false);
   const act = async (fn, msg) => {
@@ -281,7 +256,6 @@ export function StatusField({ statuses, statusMap, item, busy, save, children })
   );
 }
 
-// rating and notes, the last two fields of every own entry
 export function RatingNotes({ item, save, notes, onNotes, texts, placeholder }) {
   return (
     <>
@@ -297,9 +271,6 @@ export function RatingNotes({ item, save, notes, onNotes, texts, placeholder }) 
   );
 }
 
-/* ---------- statistics ---------- */
-
-// modal with the year switch; children(d) renders the loaded stats
 export function StatsModal({ url, onClose, children }) {
   const [year, setYear] = useState('');
   const [d, setD] = useState(null);
@@ -328,7 +299,6 @@ export function StatsModal({ url, onClose, children }) {
   );
 }
 
-// hours per month/year; `tip` is the tooltip element
 export function TimelineChart({ data, tip }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -349,7 +319,6 @@ function DistTip({ active, payload, noun }) {
   return <div className="chart-tip"><div className="t">{Number(d.label) - 0.5 > 0 ? `${n1(Number(d.label) - 0.5)}–${d.label}` : d.label} Sterne</div><strong>{d.n} {d.n === 1 ? noun[0] : noun[1]}</strong></div>;
 }
 
-// "Deine Bewertungen": how often each star value was given; noun = [one, many]
 export function RatingsCard({ ratings, noun }) {
   return (
     <section className="card">
@@ -371,7 +340,6 @@ export function RatingsCard({ ratings, noun }) {
   );
 }
 
-// horizontal bars (genres, most played); rows: { key, label, value, text?, tip? }
 export function BarList({ title, rows, empty, className }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
@@ -394,7 +362,6 @@ export function BarList({ title, rows, empty, className }) {
   );
 }
 
-// "Du und IMDb/IGDB": titles where the own rating differs most; other(x) is the comparison value
 export function VsRows({ list, source, other }) {
   return list.map((x) => (
     <div key={x.title} className="mv-vs">

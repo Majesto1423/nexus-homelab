@@ -1,4 +1,3 @@
-// Several network devices at once (Netzwerk → Geräte, chosen with the checkboxes): delete, change, check.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setupAdmin, startServer } from './helpers.js';

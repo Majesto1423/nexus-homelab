@@ -43,23 +43,15 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Turns the Capacitor WebView into a shell for the homelab portal:
- * the portal is loaded from the server address chosen on the start page,
- * links to other hosts open in the system browser, and downloads (server files
- * as well as blob:/data: exports like PDFs or rack images) land in "Downloads".
- *
- * Runs in load(), i.e. before the bridge loads the start page, so the
- * JavaScript interface is already available there.
+ * Runs in load(), i.e. before the bridge loads the start page, so the JavaScript interface is already available there.
  */
 @CapacitorPlugin(name = "Portal")
 public class PortalPlugin extends Plugin {
 
-    /** only shown as a hint in empty address fields */
     static final String EXAMPLE_SERVER = "http://192.168.1.20";
     private static final String TAG = "HomelabPortal";
 
-    // makes <a download> work for blob:/data: links (not supported by Android WebView) and
-    // routes <a download> to server files through the native download manager
+    // Android's WebView does not support <a download> for blob:/data: links
     private static final String DOWNLOAD_HOOK = """
         (function () {
           if (window.__homelabApp || !window.HomelabApp) return;
@@ -119,9 +111,8 @@ public class PortalPlugin extends Plugin {
     private volatile String currentUrl = "";
     private volatile boolean refreshBlocked = true;
     private SwipeRefreshLayout refresher;
-    private static boolean updateChecked = false; // once per app process
-    private boolean clearHistory = false; // set when the server changed, applied once the next page is loaded
-    // portal path from a push message or shortcut, opened as soon as the portal is (re)loaded
+    private static boolean updateChecked = false;
+    private boolean clearHistory = false;
     static volatile String pendingPath = null;
 
     @Override
@@ -136,7 +127,6 @@ public class PortalPlugin extends Plugin {
         );
     }
 
-    /** wraps the WebView in a SwipeRefreshLayout; only active on portal pages scrolled to the top */
     private void addPullToRefresh(WebView webView) {
         ViewGroup parent = (ViewGroup) webView.getParent();
         int index = parent.indexOfChild(webView);
@@ -157,7 +147,6 @@ public class PortalPlugin extends Plugin {
         refresher.setOnRefreshListener(webView::reload);
     }
 
-    /** jumps to a page of the portal; before the first connection the start page picks it up in open() */
     void openPath(String path) {
         String server = savedServer();
         if (server.isEmpty() || !isPortal(Uri.parse(currentUrl))) {
@@ -176,7 +165,6 @@ public class PortalPlugin extends Plugin {
         return prefs.getString("server", "");
     }
 
-    /** true if the url belongs to the configured portal (same scheme, host and port) */
     private boolean isPortal(Uri url) {
         String server = savedServer();
         if (server.isEmpty() || url == null || url.getHost() == null) return false;
@@ -189,7 +177,6 @@ public class PortalPlugin extends Plugin {
         bridge.executeOnMainThread(() -> bridge.getWebView().loadUrl(url));
     }
 
-    /** loads the portal once Android 17+ has asked for the local network permission (MainActivity.withLocalNetwork) */
     private void withLocalNetwork(Runnable load) {
         if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).withLocalNetwork(load);
         else load.run();
@@ -202,9 +189,8 @@ public class PortalPlugin extends Plugin {
     private static final String SPOTIFY = "com.spotify.music";
 
     /**
-     * Opens the Spotify app. A bare "spotify:" link may match none of Spotify's intent filters, and
-     * Capacitor drops a failed link silently, so the app is launched directly (needs the queries
-     * entry in the manifest); without Spotify the Play Store page opens.
+     * A bare "spotify:" link may match none of Spotify's intent filters, and Capacitor drops a failed link silently, so
+     * the app is launched directly (needs the queries entry in the manifest).
      */
     private void openSpotify(Uri link) {
         Context ctx = getContext();
@@ -217,9 +203,7 @@ public class PortalPlugin extends Plugin {
             toast("Spotify ist auf diesem Handy nicht installiert");
             try {
                 ctx.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + SPOTIFY)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } catch (Exception ignored) {
-                // no Play Store either
-            }
+            } catch (Exception ignored) {}
         }
     }
 
@@ -236,12 +220,10 @@ public class PortalPlugin extends Plugin {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             if (isPortal(request.getUrl())) return false;
-            // "Auf diesem Handy abspielen" in the music tab: start the Spotify app so it signs in as a device
             if ("spotify".equalsIgnoreCase(request.getUrl().getScheme())) {
                 openSpotify(request.getUrl());
                 return true;
             }
-            // everything else: local start page stays, other hosts open externally
             return super.shouldOverrideUrlLoading(view, request);
         }
 
@@ -276,9 +258,8 @@ public class PortalPlugin extends Plugin {
     }
 
     /**
-     * The JavaScript interface is visible in every frame, including services embedded in the portal
-     * (iframes from other hosts). Calls that change the app may therefore only come while the bundled
-     * start page is shown; the portal itself never needs them.
+     * The JavaScript interface is visible in every frame, also in iframes from other hosts. Calls that change the app
+     * may therefore only come while the bundled start page is shown.
      */
     private boolean onStartPage() {
         String local = bridge.getLocalUrl();
@@ -312,7 +293,6 @@ public class PortalPlugin extends Plugin {
             bridge.executeOnMainThread(() -> withLocalNetwork(() -> bridge.getWebView().loadUrl(target)));
         }
 
-        /** start page, after the local network permission was refused: the app's page in the system settings */
         @JavascriptInterface
         public void openAppSettings() {
             if (!onStartPage()) return;
@@ -328,7 +308,6 @@ public class PortalPlugin extends Plugin {
 
         @JavascriptInterface
         public void setLock(boolean enabled) {
-            // only the bundled start page may change it, not the loaded portal
             if (!onStartPage()) return;
             prefs.edit().putBoolean(MainActivity.PREF_LOCK, enabled).apply();
             bridge.executeOnMainThread(() -> {
@@ -336,11 +315,9 @@ public class PortalPlugin extends Plugin {
             });
         }
 
-        // ---- Einstellungen › Handy-App in the portal. The bridge is visible to embedded iframes as well,
-        // so nothing here changes the app silently: switching the lock off asks for fingerprint/PIN,
-        // and a new server address is only what the user types into a native dialog ----
+        // Embedded iframes see these calls too, so nothing here changes the app silently: switching the lock off asks
+        // for fingerprint/PIN, a new server address is typed into a native dialog.
 
-        /** {server, lock, deviceLock, version} or "{}" outside the portal */
         @JavascriptInterface
         public String appSettings() {
             if (!portalShown()) return "{}";
@@ -359,7 +336,6 @@ public class PortalPlugin extends Plugin {
             }
         }
 
-        /** on: applies at once; off: only after the system's fingerprint/face/PIN prompt. Fires "homelab-app-settings". */
         @JavascriptInterface
         public void requestLock(boolean enabled) {
             if (!portalShown()) return;
@@ -368,7 +344,6 @@ public class PortalPlugin extends Plugin {
             });
         }
 
-        /** seconds in the background until the lock comes back; longer only after fingerprint/PIN. Fires "homelab-app-settings". */
         @JavascriptInterface
         public void requestLockTimeout(int seconds) {
             if (!portalShown()) return;
@@ -377,7 +352,6 @@ public class PortalPlugin extends Plugin {
             });
         }
 
-        /** native dialog for the server address; on "Verbinden" the app switches to that portal */
         @JavascriptInterface
         public void requestServerChange() {
             if (!portalShown()) return;
@@ -411,19 +385,15 @@ public class PortalPlugin extends Plugin {
 
         @JavascriptInterface
         public void download(String url, String name) {
-            // only files of the portal; the request carries the portal's login cookie
+            // the request carries the portal's login cookie, so only files of the portal
             if (url == null || !isPortal(Uri.parse(url))) return;
             String file = name == null || name.isEmpty() ? fileName(url, null, null) : sanitize(name);
             enqueueDownload(url, bridge.getWebView().getSettings().getUserAgentString(), file, null);
         }
 
-        // most bridge calls only work while the portal is shown
         private boolean portalShown() {
             return isPortal(Uri.parse(currentUrl));
         }
-
-        // ---- offline travel documents: the Reisen tab saves a trip (summary + tickets) into the app's
-        // private storage; the bundled start page shows them when the portal cannot be reached ----
 
         @JavascriptInterface
         public void offlineSave(String id, String tripJson, String filesJson) {
@@ -431,7 +401,7 @@ public class PortalPlugin extends Plugin {
             new Thread(() -> saveOfflineTrip(id, tripJson, filesJson)).start();
         }
 
-        /** {savedAt, files, failed} of a saved trip, or "" (no trip contents: iframes of embedded services see this too) */
+        /** no trip contents: iframes of embedded services see this too */
         @JavascriptInterface
         public String offlineStatus(String id) {
             if (!(portalShown() || onStartPage()) || id == null || !id.matches("\\d{1,9}")) return "";
@@ -449,7 +419,6 @@ public class PortalPlugin extends Plugin {
             return deleteTree(offlineDir(id));
         }
 
-        /** all saved trips with their contents: start page only */
         @JavascriptInterface
         public String offlineList() {
             if (!onStartPage()) return "[]";
@@ -470,7 +439,6 @@ public class PortalPlugin extends Plugin {
             return out.toString();
         }
 
-        /** opens a saved ticket in the phone's viewer: start page only */
         @JavascriptInterface
         public void offlineOpen(String id, String name) {
             if (!onStartPage() || id == null || !id.matches("\\d{1,9}") || name == null) return;
@@ -506,8 +474,6 @@ public class PortalPlugin extends Plugin {
         }
     }
 
-    // ---- offline trips ----
-
     private static final long MAX_OFFLINE_FILE = 60L * 1024 * 1024;
 
     private File offlineRoot() {
@@ -540,7 +506,7 @@ public class PortalPlugin extends Plugin {
         return f.delete();
     }
 
-    /** summary + every ticket of a trip; written to a temporary folder and swapped in when complete */
+    /** written to a temporary folder and swapped in when complete */
     private void saveOfflineTrip(String id, String tripJson, String filesJson) {
         File tmp = new File(offlineRoot(), "trip-" + id + ".tmp");
         int saved = 0;
@@ -580,7 +546,7 @@ public class PortalPlugin extends Plugin {
         }
     }
 
-    /** GET with the portal's login cookie; returns the size or -1 */
+    /** returns the size or -1 */
     private long fetchTo(String url, File target) {
         HttpURLConnection conn = null;
         try {
@@ -609,14 +575,12 @@ public class PortalPlugin extends Plugin {
         }
     }
 
-    /** tells the portal page (event "homelab-app-settings") to read appSettings() again */
     private void notifyAppSettings() {
         bridge.executeOnMainThread(() -> {
             if (isPortal(Uri.parse(currentUrl))) bridge.getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('homelab-app-settings'))", null);
         });
     }
 
-    /** tells the portal page (event "homelab-offline") that saving finished */
     private void notifyOffline(String id, boolean ok, int saved, int failed, String error) {
         try {
             String detail = new JSONObject().put("id", id).put("ok", ok).put("saved", saved).put("failed", failed).put("error", error == null ? JSONObject.NULL : error).toString();
@@ -624,14 +588,10 @@ public class PortalPlugin extends Plugin {
             bridge.executeOnMainThread(() -> {
                 if (isPortal(Uri.parse(currentUrl))) bridge.getWebView().evaluateJavascript(js, null);
             });
-        } catch (Exception ignored) {
-            // nothing to tell
-        }
+        } catch (Exception ignored) {}
     }
 
-    // ---- updates: build.sh puts homelab-<version>.apk into the portal's common folder "Gemeinsam" ----
-
-    // "" = the person's own files, where it was before there were several accounts
+    // where build.sh puts homelab-<version>.apk; "" = the person's own files, where it was before there were several accounts
     private static final String[] UPDATE_FOLDERS = { "", "Gemeinsam" };
 
     private static final Pattern APK_NAME = Pattern.compile("^homelab-(\\d+)\\.(\\d+)\\.(\\d+)\\.apk$");
@@ -641,7 +601,6 @@ public class PortalPlugin extends Plugin {
         return m.find() ? Integer.parseInt(m.group(1)) * 10000 + Integer.parseInt(m.group(2)) * 100 + Integer.parseInt(m.group(3)) : 0;
     }
 
-    /** the entries of a folder under Dateien, or null if the portal does not give them out */
     private JSONArray listFiles(String server, String folder) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(server + "/api/files?path=" + Uri.encode(folder)).openConnection();
         try {
@@ -703,7 +662,6 @@ public class PortalPlugin extends Plugin {
         }).start();
     }
 
-    /** downloads the APK into the app's own folder and hands it to the system installer */
     private void installUpdate(String server, String file) {
         try {
             String url = server + "/api/files/download?path=" + Uri.encode(file);
@@ -795,7 +753,7 @@ public class PortalPlugin extends Plugin {
         }
     }
 
-    /** filename from Content-Disposition (RFC 5987 filename* first, as sent by Express for non-ASCII names) */
+    /** RFC 5987 filename* first, as sent by Express for non-ASCII names */
     static String fileName(String url, String contentDisposition, String mimeType) {
         if (contentDisposition != null) {
             Matcher m = Pattern.compile("filename\\*\\s*=\\s*[Uu][Tt][Ff]-8''([^;]+)").matcher(contentDisposition);

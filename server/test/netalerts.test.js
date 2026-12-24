@@ -1,5 +1,4 @@
-// Outages behind outages: when a switch goes down, only the switch is reported, not everything plugged into it.
-// db.js opens its database on import, so the data folder is set to an empty temporary one before anything is loaded.
+// db.js opens its database on import, so the data folder is set before anything is loaded.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, beforeEach, describe, test } from 'node:test';
@@ -102,7 +101,6 @@ describe('reporting after a round (evaluate + reportOutages)', () => {
   };
   const device = (id, hostname) => ({ id, hostname, ip: `10.0.0.${id}`, monitor: 'ping', status: 'up', notify: 1, last_check: T - MIN, alert_state: null });
   const alerts = () => db.prepare('SELECT level, message FROM alerts ORDER BY id').all();
-  // one check of a device: what evaluate decides is stored like netmon.js does
   const check = (id, status, now) => {
     const d = rows.find((x) => x.id === id);
     const state = evaluate(d, { status }, now);
@@ -125,7 +123,6 @@ describe('reporting after a round (evaluate + reportOutages)', () => {
     round(T + MIN);
     assert.equal(alerts().length, 1, 'no second message');
 
-    // back again: only the switch says so
     for (const id of [3, 2, 4]) check(id, 'up', T + 5 * MIN);
     assert.deepEqual(alerts().slice(1), [{ level: 'ok', message: '"switch" ist wieder erreichbar' }]);
   });

@@ -1,8 +1,6 @@
 import { db } from './db.js';
 
-// History of the network devices. Every check writes one row to net_metrics (ping time, reachable, CPU, memory,
-// temperature) and one per active port to net_traffic. Once an hour the finished quarter hours are averaged into
-// the _15 tables; the raw rows stay 3 days, the averages 90.
+// Raw rows stay 3 days, the quarter-hour averages (_15 tables) 90.
 
 const STEP = 15 * 60000;
 const DAY = 86400000;
@@ -22,7 +20,6 @@ export function recordMetric(id, m) {
 }
 
 const lastBucket = (table) => db.prepare(`SELECT MAX(ts) AS t FROM ${table}`).get().t;
-// start of what the averages don't cover yet
 const rawFrom = (table) => { const t = lastBucket(table); return t === null ? 0 : t + STEP; };
 
 export function rollup(now = Date.now()) {
@@ -51,7 +48,6 @@ export function netHousekeeping(now = Date.now()) {
   })();
 }
 
-// averages plus the raw rows since the last one; a single day comes from the raw rows alone
 function source(kind, span) {
   const metrics = kind === 'metrics';
   const where = metrics ? 'device_id = @id' : 'device_id = @id AND port = @port';
@@ -98,10 +94,7 @@ export function uptimeOf(id) {
 // bridges, VLANs and shaping interfaces (ifb) only mirror traffic of real ports
 export const VIRTUAL_PORT = /^(ifb|br|switch|vlan|bond|veth|docker|virbr|tun|tap|wg|lo)|\./i;
 
-/**
- * bytes per port in the last 24 hours: Map port → { in, out, hours: how much of the day was measured }.
- * A rate counts for the time since the one before it, but not for a gap: nothing is known about that.
- */
+/** A rate counts for the time since the one before it, but not for a gap. */
 const MAX_STEP = 10 * 60000;
 export function dayTraffic(id, now = Date.now()) {
   const rows = db.prepare(`SELECT port, SUM(in_rate * dt) / 8000 AS i, SUM(out_rate * dt) / 8000 AS o, SUM(dt) AS t FROM (
@@ -110,7 +103,6 @@ export function dayTraffic(id, now = Date.now()) {
   return new Map(rows.map((r) => [r.port, { in: r.i, out: r.o, hours: r.t / 3600000 }]));
 }
 
-// 24 hourly buckets and the share of successful checks per device, for the device list
 export function dayOverview() {
   const now = Date.now();
   const map = new Map();

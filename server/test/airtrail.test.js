@@ -1,4 +1,3 @@
-// AirTrail figures on the travel page: an AirTrail update that drops a field must not break the page.
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, before, test } from 'node:test';

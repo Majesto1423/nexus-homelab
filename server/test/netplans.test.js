@@ -1,5 +1,3 @@
-// Several network plans: one for each UniFi controller (named like it), more made by hand, and "all" of them
-// together with VPN lines between them. Two stand-in controllers play home and the parents' house.
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import path from 'node:path';
@@ -67,18 +65,15 @@ test('a new installation has one plan; a controller can take it over and gives i
 
   let s = ok(await admin.post('/api/settings/unifi', { plan: first.id, name: 'Daheim', url: `http://127.0.0.1:${ports.home}`, apiKey: 'k1' }));
   assert.deepEqual(s.unifi.map((u) => [u.id, u.name, u.hasKey, u.apiKey]), [[first.id, 'Daheim', true, '']]);
-  // a second one brings a plan of its own
   s = ok(await admin.post('/api/settings/unifi', { name: 'Eltern', url: `http://127.0.0.1:${ports.parents}`, apiKey: 'k2' }));
   assert.deepEqual(s.unifi.map((u) => u.name), ['Daheim', 'Eltern']);
   ids.parents = s.unifi[1].id;
   assert.deepEqual((await plans()).map((p) => [p.name, p.main, p.unifi]), [['Daheim', true, true], ['Eltern', false, true]]);
 
-  // names are unique, a controller needs address and key
   assert.equal((await admin.post('/api/settings/unifi', { name: 'eltern', url: 'http://127.0.0.1:9', apiKey: 'x' })).status, 400);
   assert.equal((await admin.post('/api/settings/unifi', { name: 'Ohne Schlüssel', url: 'http://127.0.0.1:9' })).status, 400);
   assert.equal((await admin.post('/api/settings/unifi', { plan: ids.parents, name: 'Doppelt', url: 'http://127.0.0.1:9', apiKey: 'x' })).status, 400);
 
-  // and plans made by hand
   ids.garden = ok(await admin.post('/api/net-plans', { name: 'Gartenhaus' })).id;
   assert.equal((await admin.post('/api/net-plans', { name: 'gartenhaus' })).status, 400);
   assert.equal((await admin.post('/api/net-plans', { name: '  ' })).status, 400);
@@ -115,13 +110,11 @@ test('every device lands in the plan it belongs to', async () => {
   const garden = await view(ids.garden);
   assert.deepEqual(keys(garden), [`dev:${ids.Kamera}`, `dev:${ids['Hinter der Kamera']}`, `inet:${ids.garden}`].sort());
 
-  // each plan has its own internet in front of its router; only the main plan's is checked by Nexus
   const wan = (v, plan) => v.links.find((l) => l.kind === 'wan' && [l.a, l.b].includes(`inet:${plan}`));
   assert.ok([wan(home, ids.home).a, wan(home, ids.home).b].includes(`uni:${mac('01', 1)}`));
   assert.ok([wan(parents, ids.parents).a, wan(parents, ids.parents).b].includes(`uni:${mac('02', 1)}`));
   assert.equal(parents.nodes.find((n) => n.key === `inet:${ids.parents}`).href, null);
 
-  // the device list keeps getting all of it
   const all = await view('all');
   assert.equal(all.plan, 'all');
   assert.equal(all.nodes.find((n) => n.key === `inet:${ids.parents}`).label, 'Internet · Eltern');
@@ -136,7 +129,6 @@ test('a VPN joins two plans without moving anything from one to the other', asyn
   assert.equal(far.foreign, true);
   assert.equal(far.plan, ids.parents);
   assert.ok(home.links.some((l) => l.kind === 'vpn'));
-  // the far end's own lines stay in its plan
   assert.ok(!home.nodes.some((n) => n.key === `uni:${mac('02', 2)}`));
   assert.ok((await view(ids.parents)).nodes.find((n) => n.key === `uni:${mac('01', 1)}`).foreign);
   assert.deepEqual(keys(await view(ids.home)), keys(home));
@@ -155,28 +147,22 @@ test('positions are kept per plan', async () => {
 test('renaming, the main plan, removing a controller and deleting plans', async () => {
   ok(await admin.put(`/api/net-plans/${ids.garden}`, { name: 'Laube', main: true }));
   assert.deepEqual((await plans()).map((p) => [p.name, p.main]), [['Daheim', false], ['Eltern', false], ['Laube', true]]);
-  // the plan of a controller is renamed with it
   ok(await admin.put(`/api/settings/unifi/${ids.parents}`, { name: 'Mama & Papa' }));
   assert.equal((await plans()).find((p) => p.id === ids.parents).name, 'Mama & Papa');
-  // its key stays where it is when the field is empty
   const s = ok(await admin.get('/api/settings'));
   assert.equal(s.unifi.find((u) => u.id === ids.parents).hasKey, true);
 
-  // without its controller the plan stays, as one made by hand
   ok(await admin.del(`/api/settings/unifi/${ids.parents}`));
   assert.equal((await plans()).find((p) => p.id === ids.parents).unifi, false);
   assert.ok(!(await view(ids.parents)).nodes.some((n) => n.type === 'unifi'));
 
-  // deleting the main plan makes another one the main plan; what was set to it is found out again
   ok(await admin.del(`/api/net-plans/${ids.garden}`));
   const left = await plans();
   assert.deepEqual(left.map((p) => p.name), ['Daheim', 'Mama & Papa']);
   assert.equal(left.filter((p) => p.main).length, 1);
   ok(await admin.del(`/api/net-plans/${ids.parents}`));
-  // the device that was set to it is free again: no error, it goes where the plan puts it
   assert.equal(ok(await admin.get(`/api/net-devices/${ids.Fest}`)).plan_id, null);
   assert.equal((await admin.del(`/api/net-plans/${ids.home}`)).status, 400);
-  // a plan that is gone: the main plan is shown
   assert.equal((await view(ids.parents)).plan, ids.home);
 });
 

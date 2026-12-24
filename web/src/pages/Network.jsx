@@ -18,7 +18,6 @@ const TABS = ['devices', 'plan', 'internet', 'new', 'subnets', 'tools'];
 
 export default function Network() {
   const [params, setParams] = useSearchParams();
-  // the network scan used to have its own tab; old links land in the tools
   const asked = params.get('tab') === 'scan' ? 'tools' : params.get('tab');
   const tab = TABS.includes(asked) ? asked : 'devices';
   const setTab = (t) => setParams(t === 'devices' ? {} : { tab: t }, { replace: true });
@@ -27,22 +26,21 @@ export default function Network() {
     ? { ip: params.get('ip') || '', hostname: params.get('hostname') || '', kind: params.get('kind') || '', mac: params.get('mac') || '', monitor: 'ping' }
     : null));
   const [initialQuery] = useState(() => params.get('q') || '');
-  useEffect(() => { if (params.get('new') || params.get('q')) setParams({}, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (params.get('new') || params.get('q')) setParams({}, { replace: true }); }, []);
   const [devices, setDevices] = useState(null);
-  const [noDevices, setNoDevices] = useState(null); // why there are none
+  const [noDevices, setNoDevices] = useState(null);
   const { data: subnets, error: noSubnets, reload: loadSubnets, setData: setSubnets } = useLoad('subnets', (signal) => api.get('/api/subnets', signal));
   const [neighbors, setNeighbors] = useState(null);
   const [noNeighbors, setNoNeighbors] = useState(null);
   const [limits, setLimits] = useState({});
-  const [profiles, setProfiles] = useState(null); // open dialog with the SNMP access profiles
-  const [version, setVersion] = useState(0); // counts saved changes, so the plan loads again
+  const [profiles, setProfiles] = useState(null);
+  const [version, setVersion] = useState(0);
   const [unifi, setUnifi] = useState({ ready: false, open: false });
   const [plans, setPlans] = useState([]);
   const switches = useSwitches();
 
   const loadDevices = () => api.get('/api/net-devices').then(setDevices).catch(setNoDevices);
   const loadNeighbors = () => api.get('/api/net-neighbors').then(setNeighbors).catch(setNoNeighbors);
-  // keep the status fresh
   usePoll(() => { if (tab === 'devices' || tab === 'subnets' || tab === 'tools') loadDevices(); }, 30000, [tab]);
   usePoll(loadNeighbors, 60000, []);
 
@@ -58,7 +56,6 @@ export default function Network() {
     setVersion((x) => x + 1);
     loadDevices();
     loadNeighbors();
-    // the first check of a new device takes a moment
     setTimeout(loadDevices, 2500);
   };
   const openProfiles = () => api.get('/api/snmp-profiles').then(setProfiles).catch((e) => toast(e.message, true));

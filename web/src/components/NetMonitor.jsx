@@ -28,7 +28,7 @@ export function NetworkScan({ subnets, onImported }) {
   useEffect(() => { api.get('/api/scan').then((s) => s && setScan(s)).catch(() => {}); }, []);
   useEffect(() => {
     if (!form.cidr && subnets[0]) setForm((f) => ({ ...f, cidr: subnets[0].cidr }));
-  }, [subnets]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [subnets]);
 
   useEffect(() => {
     if (!scan || scan.done) return undefined;
@@ -36,10 +36,9 @@ export function NetworkScan({ subnets, onImported }) {
     return () => clearTimeout(t);
   }, [scan]);
 
-  // preselect new devices once the scan finishes
   useEffect(() => {
     if (scan?.done) setSelected(new Set(scan.results.filter((r) => !r.existing && r.snmp).map((r) => r.ip)));
-  }, [scan?.done, scan?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scan?.done, scan?.id]);
 
   const start = async (e) => {
     e?.preventDefault();

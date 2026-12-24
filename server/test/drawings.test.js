@@ -1,4 +1,3 @@
-// The gallery only fetches a preview that is there: a drawing that was never saved has none.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setupAdmin, startServer } from './helpers.js';

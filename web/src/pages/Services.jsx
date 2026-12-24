@@ -46,17 +46,13 @@ export function ServiceIcon({ service, size }) {
   );
 }
 
-// ---------- maintenance windows ----------
-
 // Monday first, values as in Date.getDay()
 export const WEEKDAYS = [[1, 'Mo'], [2, 'Di'], [3, 'Mi'], [4, 'Do'], [5, 'Fr'], [6, 'Sa'], [0, 'So']];
 const DAY_NAME = Object.fromEntries(WEEKDAYS);
 
-// manual maintenance mode or a running maintenance window: no checks, no alerts
 export const isPaused = (s) => !!s.paused || !!s.in_maintenance;
 
 const clock = (ts) => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-// "04:30" today, otherwise with the weekday, e.g. "Di 04:30"
 export function whenText(ts) {
   const d = new Date(ts);
   return d.toDateString() === new Date().toDateString() ? clock(ts) : `${DAY_NAME[d.getDay()]} ${clock(ts)}`;
@@ -113,7 +109,6 @@ export function MaintenanceEditor({ value, onChange, description = 'Regelmäßig
   );
 }
 
-// one status for badges, filters and card colours
 export function serviceState(s) {
   if (s.paused) return { key: 'paused', cls: 'warn', label: 'Wartung' };
   if (s.in_maintenance) return { key: 'paused', cls: 'warn', label: 'Wartungsfenster' };

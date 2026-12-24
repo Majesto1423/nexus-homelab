@@ -4,10 +4,7 @@ import { alert, alertSettings, pingHost, publicIp } from './monitor.js';
 import { moduleJob } from './modules.js';
 import { HttpError } from './util.js';
 
-// The internet line: every minute a few public addresses are pinged. One row per check goes to wan_checks (kept
-// 90 days); runs of failed checks become outages in wan_outages. When nothing answers, the router is pinged too,
-// so an outage says whether the line or the home network was down. A speed test against Cloudflare runs only
-// when switched on (wan_speed).
+// When nothing answers, the router is pinged too, so an outage says whether the line or the home network was down.
 
 const MINUTE = 60000;
 const DAY = 86400000;
@@ -50,9 +47,6 @@ export function saveWanSettings(body = {}) {
   return next;
 }
 
-// ---------- Checks ----------
-
-// the router: a network device of that kind with an address, else the first subnet's gateway
 function routerIp() {
   const r = db.prepare("SELECT ip FROM net_devices WHERE kind IN ('Router', 'Firewall') AND ip IS NOT NULL AND ip != '' ORDER BY kind = 'Firewall', id LIMIT 1").get();
   if (r) return r.ip.trim();
@@ -82,7 +76,7 @@ const median = (list) => {
 const round = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
 
 let speedRunning = false;
-let lastCheck = null; // the most recent check, for the status line
+let lastCheck = null;
 
 const openOutage = () => db.prepare('SELECT * FROM wan_outages WHERE end IS NULL ORDER BY start DESC LIMIT 1').get();
 const REASONS = { router: 'Router antwortet nicht', line: 'Router erreichbar, Internet nicht', unknown: 'Keine Antwort' };
@@ -98,7 +92,6 @@ export function durationText(ms) {
   return `${Math.floor(h / 24)} Tage ${h % 24} Std`;
 }
 
-// one check at a time; a manual one during the scheduled one waits for it and then looks again
 let queue = Promise.resolve();
 export function checkWan() {
   const run = queue.then(() => checkOnce(Date.now()));
@@ -111,10 +104,8 @@ async function checkOnce(now) {
   const pings = await Promise.all(targets.map((h) => pingHost(h, 3).catch(() => null)));
   const answered = pings.filter((p) => p && p.received > 0);
   const up = answered.length > 0;
-  // public resolvers drop some pings on purpose (rate limits); a lossy line loses packets to every target, so the
-  // best target counts
+  // public resolvers drop some pings on purpose; a lossy line loses packets to every target, so the best one counts
   const loss = up ? Math.min(...answered.map((p) => p.loss)) : 100;
-  // during a speed test the line is full on purpose
   const latency = up && !speedRunning ? round(median(answered.map((p) => p.avg)), 2) : null;
   const dnsMs = up ? await dnsTime() : null;
   let reason = null;
@@ -164,8 +155,6 @@ function closeStaleOutage() {
   if (Date.now() - last > 5 * MINUTE) db.prepare('UPDATE wan_outages SET end = ? WHERE id = ?').run(last + MINUTE, open.id);
 }
 
-// ---------- Speed test ----------
-
 const UA = { 'user-agent': 'Nexus-Homelab/1.0 (speed test)' };
 
 async function timed(url, init) {
@@ -175,7 +164,7 @@ async function timed(url, init) {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   let n = 0;
   for await (const chunk of r.body) n += chunk.length;
-  // Cloudflare says how long it worked on the request ("cfSpeedEdge;dur=5, cfSpeedWorker;dur=20"); that is no line time
+  // "cfSpeedEdge;dur=5, cfSpeedWorker;dur=20": how long Cloudflare worked on it, which is no line time
   const server = [...String(r.headers.get('server-timing') || '').matchAll(/dur=([\d.]+)/g)].reduce((sum, m) => sum + Number(m[1]), 0);
   return { bytes: n, total: performance.now() - t0, ttfb: head - t0, server };
 }
@@ -190,7 +179,6 @@ async function latencyOf() {
   return { ping: median(list), jitter };
 }
 
-// bigger and bigger transfers until one takes long enough to be meaningful; the best rate counts
 async function throughput(sizes, run, ping) {
   let best = null;
   for (const size of sizes) {
@@ -215,12 +203,10 @@ export async function runSpeedTest() {
   try {
     const lat = await latencyOf();
     const down = await throughput([1e5, 1e6, 1e7, 2.5e7, 1e8], (n) => timed(`${SPEED_URL}/__down?bytes=${n}`), lat.ping);
-    // what counts is what went up, not the short answer
     const up = await throughput([1e5, 1e6, 5e6, 1e7, 2.5e7], async (n) => ({
       ...(await timed(`${SPEED_URL}/__up`, { method: 'POST', body: Buffer.alloc(n), headers: { 'content-type': 'application/octet-stream' } })),
       bytes: n,
     }), lat.ping);
-    // the Cloudflare location that answered, e.g. FRA
     const colo = process.env.SPEEDTEST_URL ? null : (await publicIp().catch(() => null))?.colo || null;
     const row = { ts, down: round(down, 1), up: round(up, 1), ping: round(lat.ping, 1), jitter: round(lat.jitter, 1), server: colo, error: null };
     db.prepare('INSERT INTO wan_speed (ts, down, up, ping, jitter, server, error) VALUES (@ts, @down, @up, @ping, @jitter, @server, @error)').run(row);
@@ -238,12 +224,10 @@ async function scheduledSpeedTest() {
   const s = wanSettings();
   if (!s.speedtest || speedRunning) return;
   const last = db.prepare('SELECT MAX(ts) AS t FROM wan_speed').get().t || 0;
-  // not while the line is down; a few minutes of slack so the test does not drift by one round
+  // a few minutes of slack so the test does not drift by one round
   if (Date.now() - last < s.speedEvery * 3600000 - 5 * MINUTE || openOutage()) return;
   await runSpeedTest();
 }
-
-// ---------- Reading ----------
 
 const RANGES = { day: [DAY, 10 * MINUTE], week: [7 * DAY, 3600000], month: [30 * DAY, 4 * 3600000], quarter: [90 * DAY, 12 * 3600000] };
 export const WAN_RANGES = Object.keys(RANGES);
@@ -272,7 +256,7 @@ function outageStats(ms) {
   return { count: rows.length, minutes: Math.round(rows.reduce((sum, o) => sum + ((o.end ?? Date.now()) - Math.max(o.start, from)), 0) / MINUTE) };
 }
 
-// for the plan and the dashboard: up, down, warn (answers, but loses packets or has no DNS) or none
+// warn: answers, but loses packets or has no DNS
 export function wanSummary() {
   const last = lastCheck || (() => {
     const r = db.prepare('SELECT * FROM wan_checks ORDER BY ts DESC LIMIT 1').get();
@@ -280,7 +264,6 @@ export function wanSummary() {
   })();
   if (!last || Date.now() - last.ts > 10 * MINUTE) return { status: 'none' };
   const open = openOutage();
-  // packet loss over the last five minutes, so one unlucky ping does not count as trouble
   const recent = db.prepare('SELECT AVG(loss) AS loss FROM wan_checks WHERE ts > ? AND ok = 1').get(Date.now() - 5.5 * MINUTE).loss ?? 0;
   const status = !last.up ? 'down' : recent >= 10 || last.dns === null ? 'warn' : 'up';
   const since = open ? open.start : db.prepare('SELECT MAX(end) AS t FROM wan_outages').get().t;
@@ -306,8 +289,6 @@ export function wanOverview() {
     since: db.prepare('SELECT MIN(ts) AS t FROM wan_checks').get().t,
   };
 }
-
-// ---------- Jobs ----------
 
 function wanHousekeeping() {
   const now = Date.now();

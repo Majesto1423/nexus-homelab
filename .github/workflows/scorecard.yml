@@ -10,8 +10,7 @@ on:
 permissions: read-all
 
 jobs:
-  # Scorecard reports app/android/gradle/wrapper/gradle-wrapper.jar unless the workflow that checks this file (ci.yml) has
-  # already succeeded for the same commit. Both start with the same push, so Scorecard has to wait for CI.
+  # Scorecard reports gradle-wrapper.jar unless ci.yml, which checks it, has already succeeded for the same commit.
   ci:
     name: Auf CI warten
     if: github.event_name == 'push'
@@ -35,7 +34,7 @@ jobs:
   analysis:
     name: Scorecard
     needs: ci
-    # also without a CI run to wait for (schedule) and after a failed one
+    # also without a CI run (schedule) and after a failed one
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:

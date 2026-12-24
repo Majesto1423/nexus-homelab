@@ -9,11 +9,6 @@ import { HttpError, ah, isoDay, text, optDate, uploadLimit } from '../util.js';
 // planner.js creates its tables (tasks, task_lists) on import; ours refer to them
 import './planner.js';
 
-// Briefe: paper mail photographed with the phone (or an existing PDF), stored as one PDF under
-// Dateien/Briefe/<Jahr>/ so it shows up in the file manager too. Page previews and the OCR text come from
-// poppler (pdftoppm/pdftotext) and tesseract, which run in the background one letter at a time.
-// A deadline creates a task in the Planer (link_type 'letter'); finishing either side finishes the other.
-
 personalSchema(() => {
   db.exec(`
   CREATE TABLE IF NOT EXISTS letters (
@@ -41,7 +36,6 @@ personalSchema(() => {
   );
   CREATE INDEX IF NOT EXISTS idx_letters_date ON letters(received_date);
   `);
-  // interrupted by a restart
   db.prepare("UPDATE letters SET ocr_state = 'pending' WHERE ocr_state = 'running'").run();
 });
 
@@ -72,9 +66,6 @@ function run(cmd, args, { timeout = 120000, maxBuffer = 16 * 1024 * 1024 } = {})
   });
 }
 
-// ---------- PDF from photographed pages ----------
-
-// width, height and colour components from a JPEG's frame header
 export function jpegInfo(buf) {
   if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
   let i = 2;
@@ -94,7 +85,7 @@ export function jpegInfo(buf) {
 
 const pdfString = (s) => `<FEFF${Buffer.from(String(s), 'utf16le').swap16().toString('hex').toUpperCase()}>`;
 
-// One page per JPEG, the long edge on A4 length; the JPEG data goes in unchanged (DCTDecode).
+// the JPEG data goes in unchanged (DCTDecode)
 export function pdfFromJpegs(images, title) {
   const chunks = [];
   const offsets = [];
@@ -129,8 +120,6 @@ export function pdfFromJpegs(images, title) {
   return Buffer.concat(chunks);
 }
 
-// ---------- file placement ----------
-
 const absPath = (rel) => {
   const root = filesRoot();
   const full = path.resolve(root, `.${path.sep}${rel}`);
@@ -155,7 +144,6 @@ function uniqueIn(dir, stem, ext, keep) {
   return name;
 }
 
-// writes a new PDF, or moves the current one when date, sender or subject changed
 function placeFile(l, buf) {
   const { folder, name } = wantedName(l);
   const dir = path.join(filesRoot(), folder);
@@ -175,8 +163,6 @@ function placeFile(l, buf) {
 
 const cacheDir = (id) => path.join(userDir('letters'), String(Number(id)));
 const clearCache = (id) => fs.rmSync(cacheDir(id), { recursive: true, force: true });
-
-// ---------- page previews ----------
 
 const rendering = new Map();
 function renderPage(l, page, kind) {
@@ -203,12 +189,9 @@ async function pageCount(file) {
   return Number(m[1]);
 }
 
-// ---------- OCR ----------
-
 const MONTHS = { januar: 1, jänner: 1, februar: 2, märz: 3, maerz: 3, april: 4, mai: 5, juni: 6, juli: 7, august: 8, september: 9, oktober: 10, november: 11, dezember: 12 };
 const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
-// the first plausible date in the text, usually the letter's date in the header
 export function guessDate(txt, today = isoDay()) {
   const found = [];
   const re = /(?<![\d.])(\d{1,2})\.\s?(?:(\d{1,2})\.\s?|([A-Za-zÄÖÜäöü]{3,9})\.?\s)(\d{4}|\d{2})(?![\d])/g;
@@ -223,7 +206,6 @@ export function guessDate(txt, today = isoDay()) {
     const t = new Date(`${d}T00:00:00Z`);
     if (Number.isNaN(t.getTime()) || t.getUTCDate() !== day) continue;
     const diff = (t - new Date(`${today}T00:00:00Z`)) / 86400000;
-    // letters are dated in the past few years; dates far ahead are usually deadlines or birthdays
     if (diff > 14 || diff < -365 * 3) continue;
     found.push({ d, at: m.index });
   }
@@ -254,7 +236,7 @@ async function ocrLetter(l) {
   }
 }
 
-// one letter at a time, also across the accounts: text recognition needs the whole processor
+// one at a time, also across the accounts: text recognition needs the whole processor
 let ocrBusy = false;
 let ocrAgain = false;
 async function ocrQueue() {
@@ -279,7 +261,6 @@ async function ocrLetters() {
     try {
       const txt = (await ocrLetter(l)).slice(0, 400000);
       const still = db.prepare('SELECT stamp FROM letters WHERE id = ?').get(l.id);
-      // replaced or deleted meanwhile: the new file gets its own run
       if (!still || still.stamp !== l.stamp) continue;
       db.prepare("UPDATE letters SET ocr_state = 'done', ocr_text = ?, date_guess = ? WHERE id = ?").run(txt, guessDate(txt.slice(0, 4000)), l.id);
     } catch (e) {
@@ -292,8 +273,6 @@ async function ocrLetters() {
 export function startLetters() {
   ocrQueue().catch((e) => console.error('Briefe: OCR-Warteschlange', e));
 }
-
-// ---------- deadline → planner task ----------
 
 const taskTitle = (l) => `Frist: ${l.title}${l.sender ? ` (${l.sender})` : ''}`.slice(0, 200);
 
@@ -319,8 +298,6 @@ function syncTask(l) {
     VALUES (?, ?, ?, ?, 2, ?, ?, ?, 'letter', ?, ?, ?, ?)`).run(list.id, taskTitle(l), notes, l.due_date, l.remind, doneAt, sort, String(l.id), currentUser().id, now, now);
   db.prepare('UPDATE letters SET task_id = ? WHERE id = ?').run(lastInsertRowid, l.id);
 }
-
-// ---------- API ----------
 
 const STAMP = () => Date.now();
 
@@ -395,7 +372,6 @@ lettersRouter.get('/letters/:id', (req, res) => res.json(shape(get(req.params.id
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 30 * 1024 * 1024, files: MAX_PAGES, fields: 30 } });
 const uploadFields = [uploadLimit(200), keepUser(upload.fields([{ name: 'pages', maxCount: MAX_PAGES }, { name: 'file', maxCount: 1 }]))];
 
-// the uploaded pages (JPEGs from the scanner) or a ready PDF → PDF buffer and page count
 async function pdfFromUpload(req, title) {
   const pages = req.files?.pages || [];
   const file = req.files?.file?.[0];
@@ -409,7 +385,7 @@ async function pdfFromUpload(req, title) {
   }
   if (file) {
     if (file.buffer.subarray(0, 5).toString('latin1') !== '%PDF-') throw new HttpError(400, 'Bitte ein PDF oder Fotos hochladen');
-    // a folder of its own (random name, only readable by Nexus): two uploads at once never share a file
+    // two uploads at once must never share a file
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-letter-'));
     const tmp = path.join(dir, 'upload.pdf');
     try {
@@ -468,7 +444,6 @@ lettersRouter.put('/letters/:id', (req, res) => {
   res.json(shape(get(prev.id), true));
 });
 
-// replace the scan (e.g. a forgotten page) – keeps all details
 lettersRouter.post('/letters/:id/file', uploadFields, ah(async (req, res) => {
   const l = get(req.params.id);
   const doc = await pdfFromUpload(req, l.title);

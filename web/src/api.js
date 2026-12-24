@@ -1,10 +1,9 @@
 import { currentUser } from './access.js';
 
-// Every request says whose page it comes from. When somebody else has signed in in another tab meanwhile, the server
-// refuses, instead of mixing the two accounts.
+// When somebody else has signed in in another tab meanwhile, the server refuses, instead of mixing the two accounts.
 const headersOf = () => ({ 'X-HL': '1', ...(currentUser() && { 'X-HL-User': String(currentUser().id) }) });
 
-// Errors of a request carry `request`, so that main.jsx can show the ones nobody else shows; no `status` = no answer at all.
+// `request` lets main.jsx show the errors nobody else shows; no `status` = no answer at all.
 const failure = (message, more) => Object.assign(new Error(message), { request: true }, more);
 const OFFLINE = 'Keine Verbindung zu Nexus';
 const refusal = (status, data) => failure(data?.error || (status >= 502 && status <= 504 ? `Nexus antwortet gerade nicht (Fehler ${status})` : `Fehler ${status}`), { status, code: data?.code });
@@ -34,7 +33,6 @@ async function request(method, url, body, signal, plain) {
 
 export const api = {
   get: (url, signal) => request('GET', url, undefined, signal),
-  /** the content of a file as text, also when it is JSON */
   text: (url, signal) => request('GET', url, undefined, signal, true),
   post: (url, body = {}) => request('POST', url, body),
   put: (url, body = {}) => request('PUT', url, body),
@@ -60,8 +58,6 @@ export function uploadWithProgress(url, formData, onProgress) {
   });
 }
 
-// A photo from a phone is 4,000 px wide and has several megabytes. No page shows a picture that large, and lists load the
-// same file. Left as they are: small files, animations and drawings (SVG).
 async function smaller(file, side) {
   if (file.size < 500_000 || !/^image\/(jpeg|png)$/.test(file.type)) return file;
   try {
@@ -76,7 +72,6 @@ async function smaller(file, side) {
   }
 }
 
-/** side: the longest side in pixels that is worth keeping */
 export async function uploadImage(file, side = 1600) {
   const fd = new FormData();
   fd.append('file', await smaller(file, side));

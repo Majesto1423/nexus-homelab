@@ -1,15 +1,12 @@
-// Shared helpers for the Planer: local ISO dates, labels and the German quick-add parser.
-
 export const pad = (n) => String(n).padStart(2, '0');
 export const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const todayIso = () => isoOf(new Date());
 export const parseIso = (iso) => new Date(`${iso}T00:00:00`);
-// a day that exists; February 31st would become March 3rd
+// February 31st would become March 3rd
 export const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && isoOf(parseIso(v)) === v;
 export const addDays = (iso, n) => { const d = parseIso(iso); d.setDate(d.getDate() + n); return isoOf(d); };
 export const diffDays = (a, b) => Math.round((parseIso(b) - parseIso(a)) / 86400000);
 export const weekdayOf = (iso) => parseIso(iso).getDay();
-// Monday of the week
 export const weekStart = (iso) => addDays(iso, -((weekdayOf(iso) + 6) % 7));
 export const monthStart = (iso) => `${iso.slice(0, 7)}-01`;
 export function addMonthsIso(iso, n) {
@@ -28,7 +25,6 @@ export const WD_SHORT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 export const WD_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 export const fmtDay = (iso, opts = { weekday: 'short', day: 'numeric', month: 'numeric' }) => parseIso(iso).toLocaleDateString('de-DE', opts);
 
-// "Heute", "Morgen", "Gestern", else "Fr, 6.11."
 export function relDay(iso, today = todayIso()) {
   const d = diffDays(today, iso);
   if (d === 0) return 'Heute';
@@ -69,29 +65,24 @@ export const remindLabel = (m) => {
 
 export const PRIORITIES = [[0, 'Keine', null], [1, 'Niedrig', 'var(--accent)'], [2, 'Mittel', 'var(--warn)'], [3, 'Hoch', 'var(--err)']];
 
-// ---------- quick add ----------
-
 const WD = { so: 0, sonntag: 0, mo: 1, montag: 1, di: 2, dienstag: 2, mi: 3, mittwoch: 3, do: 4, donnerstag: 4, fr: 5, freitag: 5, sa: 6, samstag: 6 };
 const WD_RE = 'mo(?:ntags?)?|di(?:enstags?)?|mi(?:ttwochs?)?|do(?:nnerstags?)?|fr(?:eitags?)?|sa(?:mstags?)?|so(?:nntags?)?';
 const wdOf = (w) => WD[w.toLowerCase().slice(0, 2)];
 const UNIT = (u) => (/^t/.test(u) ? 'day' : /^w/.test(u) ? 'week' : /^m/.test(u) ? 'month' : 'year');
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 
-// next date with that weekday, today included
 const nextWeekday = (wd, from) => addDays(from, (wd - weekdayOf(from) + 7) % 7);
 
 /**
- * Turns "Müll rausbringen jeden Do 18 Uhr #haushalt !!" into its parts.
- * Recognised: heute/morgen/übermorgen, weekdays, 12.11.(2026), "in 3 Tagen/Wochen", "nächste Woche",
- * times (18 Uhr, 18:30, um 9, 9-10 Uhr), repetition (täglich, jeden Mo und Do, alle 2 Wochen, werktags, monatlich …),
- * !/!!/!!! priority, #list, @place, "erinnern 1h/30min/1 Tag".
+ * "Müll rausbringen jeden Do 18 Uhr #haushalt !!": days and dates, times, repetition, !/!!/!!! priority, #list, @place,
+ * "erinnern 1h/30min/1 Tag".
  */
 export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
   let s = ` ${input} `;
   const out = { title: '', date: null, time: null, endTime: null, repeat: null, priority: 0, listId: null, remind: null, location: null, chips: [] };
   const take = (re, fn) => {
     for (const m of s.matchAll(new RegExp(re, `${re.flags}g`))) {
-      if (fn(m) === false) continue; // not meant that way, the words stay in the title
+      if (fn(m) === false) continue;
       s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length);
       return true;
     }
@@ -103,7 +94,6 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
     const u = m[2].toLowerCase();
     out.remind = /^m/.test(u) ? n : /^(h|s)/.test(u) ? n * 60 : n * 1440;
   });
-  // @place runs until a #list, a priority or the end
   take(/\s@([^#!]+?)(?=\s#|\s!|\s*$)/, (m) => { out.location = m[1].trim(); });
   take(/\s#(\S+)/, (m) => {
     const key = norm(m[1]);
@@ -113,7 +103,6 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
   });
   take(/\s(!{1,3})(?=\s)/, (m) => { out.priority = m[1].length; });
 
-  // repetition
   take(/\s(täglich|jeden\s+tag)(?=\s)/i, () => { out.repeat = { every: 1, unit: 'day' }; });
   take(/\swerktags(?=\s)/i, () => { out.repeat = { every: 1, unit: 'week', days: [1, 2, 3, 4, 5] }; });
   take(/\s(wöchentlich|jede\s+woche)(?=\s)/i, () => { out.repeat = { every: 1, unit: 'week' }; });
@@ -143,7 +132,6 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
     || take(/\s(?:um\s+)?([01]?\d|2[0-3])\s*(?:uhr|h)(?=\s)/i, (m) => { out.time = hm(m[1]); })
     || take(/\sum\s+([01]?\d|2[0-3])(?=\s)/i, (m) => { out.time = hm(m[1]); });
 
-  // date
   take(/\s(heute)(?=\s)/i, () => { out.date = today; })
     || take(/\s(übermorgen)(?=\s)/i, () => { out.date = addDays(today, 2); })
     || take(/\s(morgen)(?=\s)/i, () => { out.date = addDays(today, 1); })
@@ -185,7 +173,6 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
   if (out.time && !out.date) out.date = today;
 
   out.title = s.replace(/\s+/g, ' ').trim();
-  // events: a place or a time range; everything else is a task (the form can switch it)
   out.kind = out.location || out.endTime ? 'event' : 'task';
 
   if (out.date) out.chips.push(['date', `${relDay(out.date, today)}${out.time ? ` ${out.time}${out.endTime ? `–${out.endTime}` : ''}` : ''}`]);
@@ -197,7 +184,6 @@ export function parseQuick(input, { lists = [], today = todayIso() } = {}) {
   return out;
 }
 
-// Dark text on light bin colours (yellow Wertstoff), white on dark ones
 export function textOn(hex) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
   if (!m) return 'inherit';

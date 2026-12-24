@@ -1,5 +1,4 @@
-// Behind an own reverse proxy (browser → proxy → Caddy → Nexus) every device keeps its own address, otherwise five wrong
-// passwords from one device would lock the login for everybody. The test itself plays Caddy (127.0.0.1).
+// The test itself plays Caddy (127.0.0.1).
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer } from './helpers.js';
@@ -29,7 +28,6 @@ test('the device behind the reverse proxy counts, not the proxy', async () => {
 test('a device can not choose its address itself', async () => {
   // the proxy appends the real address, whatever the browser sent before it stays unread
   assert.equal((await login(PASSWORD, `203.0.113.99, 203.0.113.8, ${PROXY}`)).status, 429);
-  // an unknown proxy is a device like any other
   await login('falsch', '203.0.113.7, 198.51.100.4');
   const [last] = (await admin.get('/api/auth/security')).data.logins.filter((l) => !l.ok);
   assert.equal(last.ip, '198.51.100.4');

@@ -15,9 +15,6 @@ import {
 } from '../planner.js';
 import { MotionList, Unfold } from '../motion.jsx';
 
-// Planer: week board (default), month grid and task lists. Tasks, own events and read-only layers
-// (waste collection, holidays, fixed costs, trips …) come from /api/planner. CSS prefix `pl-`.
-
 const LIST_COLORS = ['#64748b', '#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c'];
 const EVENT_COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#64748b'];
 const useMobile = () => {
@@ -32,7 +29,6 @@ const useMobile = () => {
   return m;
 };
 
-// items of one day in board order: holiday banner apart, then bins, all-day spans, timed, open tasks, other layers
 function dayItems(items, iso) {
   const list = items.filter((i) => (i.end_date ? i.date <= iso && iso <= i.end_date : i.date === iso));
   const rank = (i) => {
@@ -59,11 +55,9 @@ function Check0({ done, priority, disabled, onClick, small }) {
   );
 }
 
-// ---------- quick add ----------
-
 function QuickAdd({ lists, defaults = {}, onCreated, autoFocus, placeholder = 'Neue Aufgabe oder Termin – z. B. „Müll rausbringen jeden Do 18 Uhr #haushalt“', compact, inputRef }) {
   const [text, setText] = useState('');
-  const [kind, setKind] = useState(null); // null = as parsed
+  const [kind, setKind] = useState(null);
   const [busy, setBusy] = useState(false);
   const p = useMemo(() => parseQuick(text, { lists, today: todayIso() }), [text, lists]);
   const effKind = kind || p.kind;
@@ -111,8 +105,6 @@ function QuickAdd({ lists, defaults = {}, onCreated, autoFocus, placeholder = 'N
     </div>
   );
 }
-
-// ---------- repetition editor ----------
 
 // may be empty while a new number is typed; leaving it like that brings back the last one
 function Interval({ value, onChange }) {
@@ -167,8 +159,6 @@ function RepeatEditor({ value, onChange, anchor }) {
   );
 }
 
-// ---------- task drawer ----------
-
 function TaskDrawer({ id, lists, onClose, onChanged }) {
   const [t, setT] = useState(null);
   const [error, setError] = useState(null);
@@ -188,9 +178,8 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
   useFocusInside(box);
 
   const load = () => get().then((x) => { savedTitle.current = x.title; setT(x); setError(null); }, (e) => (t ? toast(e.message, true) : setError(e)));
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, []);
 
-  // text fields save after a pause, everything else right away
   const change = (patch, wait = 0) => {
     setT((x) => ({ ...x, ...patch }));
     save(patch, wait);
@@ -332,8 +321,6 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
   );
 }
 
-// ---------- event dialog ----------
-
 function EventModal({ id, date, preset, onClose, onChanged }) {
   const [e, setE] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -341,7 +328,6 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
     if (id) api.get(`/api/planner/events/${id}`).then(setE).catch((err) => { toast(err.message, true); onClose(); });
     else setE({ title: '', start_date: date || todayIso(), start_time: '', end_date: '', end_time: '', location: '', notes: '', color: '', repeat: null, remind: null, ...preset });
   // only a different event starts over; onClose is a new function on every render
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, date]);
   if (!e) return null;
   const set = (patch) => setE((x) => ({ ...x, ...patch }));
@@ -406,8 +392,6 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
   );
 }
 
-// ---------- list dialog ----------
-
 function ListModal({ list, onClose, onChanged }) {
   const [l, setL] = useState(list || { name: '', color: LIST_COLORS[1], kind: 'tasks' });
   const [busy, once] = useBusy();
@@ -440,8 +424,6 @@ function ListModal({ list, onClose, onChanged }) {
     </Modal>
   );
 }
-
-// ---------- board item ----------
 
 function Item({ it, onTask, onEvent, onToggle, onCheck, dragging, setDragging, compact }) {
   const navigate = useNavigate();
@@ -486,7 +468,6 @@ function Item({ it, onTask, onEvent, onToggle, onCheck, dragging, setDragging, c
       </button>
     );
   }
-  // read-only layers
   return (
     <button type="button" className={`pl-item layer ${it.source} ${it.end_date ? 'span' : ''}`} style={{ '--c': it.color }} onClick={() => it.url && navigate(it.url)} title={[it.title, it.sub].filter(Boolean).join(' · ')}>
       <span className="pl-item-text">
@@ -496,8 +477,6 @@ function Item({ it, onTask, onEvent, onToggle, onCheck, dragging, setDragging, c
     </button>
   );
 }
-
-// ---------- week board ----------
 
 function WeekBoard({ anchor, items, tasks, lists, overdue, mobile, actions, reload }) {
   const start = weekStart(anchor);
@@ -575,8 +554,6 @@ function WeekBoard({ anchor, items, tasks, lists, overdue, mobile, actions, relo
   );
 }
 
-// ---------- month grid ----------
-
 function MonthGrid({ anchor, items, onPick, actions }) {
   const first = monthStart(anchor);
   const start = weekStart(first);
@@ -618,8 +595,6 @@ function MonthGrid({ anchor, items, onPick, actions }) {
   );
 }
 
-// ---------- lists view ----------
-
 const SMART = [
   ['open', 'Alle offenen', Inbox],
   ['today', 'Heute & überfällig', CalendarDays],
@@ -651,7 +626,6 @@ function ListsView({ tasks, lists, sel, setSel, actions, reload, onEditList, mob
   const counts = Object.fromEntries(SMART.map(([k]) => [k, top.filter(filter[k]).length]));
   const list = isList ? listOf(sel) : null;
 
-  // drag to reorder inside a list
   const reorder = async (targetId) => {
     if (!dragId || dragId === targetId) return;
     const ids = shown.map((t) => t.id).filter((id) => id !== dragId);
@@ -742,9 +716,7 @@ function ListsView({ tasks, lists, sel, setSel, actions, reload, onEditList, mob
   );
 }
 
-// ---------- page ----------
-
-const NOTHING = [[], [], [], { overdue: [] }]; // until lists, tasks, agenda and overview are loaded
+const NOTHING = [[], [], [], { overdue: [] }];
 
 export default function Planner() {
   const { tab: rawTab } = useParams();
@@ -775,7 +747,6 @@ export default function Planner() {
   ]), [tab]);
   const loaded = Boolean(data);
   const [lists, tasks, items, { overdue }] = data || NOTHING;
-  // refresh when coming back to the tab (e.g. after ticking something off on the phone)
   useEffect(() => {
     const on = () => document.visibilityState === 'visible' && reload();
     document.addEventListener('visibilitychange', on);
@@ -798,11 +769,11 @@ export default function Planner() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // opening a task or an event is a step of its own, so that "back" closes it; closing it otherwise takes that step back
+  // a step of its own in the history, so that "back" closes it; closing it otherwise takes that step back
   const open = (what) => setParams((p) => { for (const [k, v] of Object.entries(what)) p.set(k, v); return p; }, { state: { opened: true } });
   const close = () => {
     if (step?.opened) return stepBack(navigate);
-    setParams((p) => { for (const k of ['task', 'event', 'edate']) p.delete(k); return p; }, { replace: true }); // came by a link
+    setParams((p) => { for (const k of ['task', 'event', 'edate']) p.delete(k); return p; }, { replace: true });
   };
   const go = (t, date) => navigate(`/planner${t === 'week' ? '' : `/${t}`}${date && date !== todayIso() ? `?date=${date}` : ''}`);
   const page = (n) => go(tab, tab === 'month' ? addMonthsIso(anchor, n) : addDays(weekStart(anchor), 7 * n));
@@ -822,7 +793,6 @@ export default function Planner() {
     onCheck: async (it) => {
       try { await api.post('/api/planner/check', { key: `waste:${it.date}`, done: !it.done }); reload(); } catch (e) { toast(e.message, true); }
     },
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [reload, setParams]);
 
   const s = weekStart(anchor);

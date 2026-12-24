@@ -72,7 +72,7 @@ export function TwoFactorSection({ Section }) {
         </>
       )}
 
-      {/* outside the settings column, see UserSettings */}
+      {/* outside the settings column, see UserSettings.jsx */}
       {step && createPortal(
         <Modal title={step.kind === 'disable' ? 'Zwei-Faktor-Anmeldung ausschalten' : step.kind === 'regenerate' ? 'Neue Wiederherstellungscodes' : 'Zwei-Faktor-Anmeldung einrichten'}
           onClose={step.kind === 'codes' ? null : close} asks={false}

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Starts a Nexus image with an empty data folder and checks that it really works. Used by ci.yml and release.yml.
-# Usage: bash .github/smoke-test.sh <image> [port]
+# Starts an image with an empty data folder and checks it. Usage: bash .github/smoke-test.sh <image> [port]
 set -euo pipefail
 IMAGE="$1"
 PORT="${2:-3000}"

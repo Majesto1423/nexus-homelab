@@ -54,8 +54,7 @@ export async function pve(method, path, params, override) {
 
 const byName = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
-// The portal talks to one Proxmox host; in a cluster that host answers for every node.
-// `node` in the settings only picks the default node (dashboard), the Proxmox page shows all of them.
+// In a cluster one host answers for every node; `node` in the settings only picks the default.
 export async function nodeName(override) {
   const c = override || config();
   if (c.node) return c.node;
@@ -64,7 +63,6 @@ export async function nodeName(override) {
   return nodes.map((n) => n.node).sort(byName)[0];
 }
 
-// a node from the browser: must exist, empty means the default node
 export async function resolveNode(node) {
   if (!node) return nodeName();
   const nodes = await pve('GET', '/nodes');
@@ -72,7 +70,6 @@ export async function resolveNode(node) {
   return node;
 }
 
-// the node a guest currently runs on (VMIDs are unique in the cluster, guests can migrate)
 export async function guestNode(type, vmid) {
   checkGuest(type, vmid);
   const list = await pve('GET', '/cluster/resources', { type: 'vm' });
@@ -106,7 +103,6 @@ export async function overview() {
   const c = config();
   const [{ cluster, nodes }, resources] = await Promise.all([clusterNodes(), pve('GET', '/cluster/resources')]);
   if (!nodes.length) throw new HttpError(502, 'Kein Proxmox-Node gefunden');
-  // an offline node has no status; the others still show
   const statuses = await Promise.all(nodes.map((n) => (n.online ? pve('GET', `/nodes/${n.node}/status`).catch(() => null) : null)));
   const guests = resources
     .filter((r) => r.type === 'qemu' || r.type === 'lxc')
@@ -136,7 +132,6 @@ export async function overview() {
   rememberHosts(list, guests, ips, c.url);
   return {
     cluster,
-    // default node, for the dashboard
     node: primary.node,
     status: primary.status,
     nodes: list,
@@ -179,9 +174,6 @@ export async function guestAction(type, vmid, action) {
   return pve('POST', `/nodes/${node}/${type}/${vmid}/status/${action}`, {});
 }
 
-// ---------- Guest addresses ----------
-
-// IPv4/IPv6 per interface; containers report them directly, VMs only through the qemu guest agent
 function parseInterfaces(list) {
   return (list || [])
     .filter((i) => i.name !== 'lo' && !/^(lo|Loopback)/i.test(i.name))
@@ -211,8 +203,7 @@ export async function guestInterfaces(type, vmid, knownNode) {
   }
 }
 
-// all running guests at once for the overview; refreshed in the background every minute
-// so a slow guest agent never holds up the page, which polls every few seconds
+// refreshed in the background: a slow guest agent must not hold up the page
 let ipCache = { ts: 0, value: {}, running: false };
 export function guestIps(guests) {
   if (Date.now() - ipCache.ts > 60000 && !ipCache.running) {
@@ -229,8 +220,6 @@ export function guestIps(guests) {
   }
   return ipCache.value;
 }
-
-// ---------- Node hardware & network ----------
 
 const PCI_CLASSES = { '01': 'Speicher-Controller', '02': 'Netzwerk', '03': 'Grafik', '0c': 'USB / Bus' };
 
@@ -268,7 +257,6 @@ export async function diskSmart(devpath, nodeParam) {
 export async function nodeNetwork(nodeParam) {
   const node = await resolveNode(nodeParam);
   const [ifaces, resources] = await Promise.all([pve('GET', `/nodes/${node}/network`), pve('GET', '/cluster/resources')]);
-  // which guest NICs hang on which bridge
   const guests = resources.filter((r) => (r.type === 'qemu' || r.type === 'lxc') && r.node === node);
   const configs = await Promise.all(guests.map((g) => pve('GET', `/nodes/${node}/${g.type}/${g.vmid}/config`).then((c) => [g, c]).catch(() => [g, {}])));
   const attached = {};
@@ -300,8 +288,6 @@ export async function nodeNetwork(nodeParam) {
   };
 }
 
-// ---------- Console ----------
-
 export async function consoleTicket(type, vmid) {
   const node = await guestNode(type, vmid);
   try {
@@ -313,7 +299,6 @@ export async function consoleTicket(type, vmid) {
   }
 }
 
-// upstream WebSocket address and headers for a console session
 export function consoleUpstream({ node, port, ticket }, type, vmid) {
   const c = config();
   const base = trimSlashes(c.url.trim()).replace(/\/api2\/json$/, '').replace(/^http/i, 'ws');

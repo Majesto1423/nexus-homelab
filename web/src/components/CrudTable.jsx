@@ -3,9 +3,7 @@ import { Plus, Search, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
 import { api } from '../api.js';
 import { Field, Modal, opens, toast } from './ui.jsx';
 
-// Generic list + add/edit dialog for simple tables (inventory, network devices, subnets).
-// `fields` may be a function of the form values when options depend on other fields;
-// a field's `resets` lists keys to clear when it changes.
+// `fields` may be a function of the form values; a field's `resets` lists keys to clear when it changes.
 export default function CrudTable({
   endpoint, columns, fields: fieldsProp, title, singular, defaultSort, sortValue, summary, rows: externalRows, onChange, emptyText,
 }) {

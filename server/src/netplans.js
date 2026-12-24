@@ -1,18 +1,13 @@
 import { db, getSetting, setSetting } from './db.js';
 import { HttpError, text } from './util.js';
 
-// The network plans. Every UniFi controller brings its own plan, named like the controller; more can be made by
-// hand (a network without UniFi, the parents' house …). One of them is the main plan: the network Nexus itself runs
-// in. Its internet box shows the internet check, and whatever the plan cannot place anywhere else ends up there.
-// Which plan a device belongs to is found out in netplan.js; this file only keeps the plans themselves.
-
 const parse = (s, fallback) => {
   try { return s ? JSON.parse(s) : fallback; } catch { return fallback; }
 };
 const MAX_PLANS = 50;
 const ALL_POS = 'net_plan_all';
 
-// up to 1.8 there was one plan (positions in the setting net_plan) and at most one controller (setting unifi)
+// up to 1.8 there was one plan and at most one controller
 function migrate() {
   db.transaction(() => {
     if (db.prepare('SELECT COUNT(*) AS n FROM net_plans').get().n) return;
@@ -25,7 +20,6 @@ function migrate() {
     db.prepare('UPDATE net_plans SET pos = ? WHERE id = ?').run(JSON.stringify(pos), id);
     db.prepare("UPDATE net_links SET a = ? WHERE a = 'inet'").run(`inet:${id}`);
     db.prepare("UPDATE net_links SET b = ? WHERE b = 'inet'").run(`inet:${id}`);
-    // "Neu im Netz" was filled once already: the next round brings news, not the inventory
     if (getSetting('unifi_synced', false) && unifi) setSetting('unifi_synced', { plans: [id] });
   })();
 }
@@ -43,12 +37,11 @@ function rows() {
   return list;
 }
 
-/** all plans, with their UniFi connection (secrets included: only for the server) */
+/** secrets included: only for the server */
 export const plans = () => rows().map((p) => ({ id: p.id, name: p.name, sort: p.sort, main: !!p.main, unifi: parse(p.unifi, null) }));
 export const mainPlan = () => plans().find((p) => p.main);
 export const planById = (id) => plans().find((p) => p.id === Number(id)) || null;
 
-/** what the browser may know */
 export const planList = () => plans().map(({ id, name, main, unifi }) => ({ id, name, main, unifi: !!unifi }));
 
 function checkName(name, id = null) {
@@ -95,12 +88,9 @@ export function deletePlan(id) {
     db.prepare('DELETE FROM net_plans WHERE id = ?').run(p.id);
     db.prepare('DELETE FROM net_links WHERE a = ? OR b = ?').run(`inet:${p.id}`, `inet:${p.id}`);
   })();
-  rows(); // a new main plan, if it was the main one
+  rows();
 }
 
-// ---------- Positions ----------
-
-/** where boxes were moved to by hand, in one plan or in the view of all plans ('all') */
 export function planPositions(plan) {
   if (plan === 'all') {
     const pos = getSetting(ALL_POS, {}).pos;

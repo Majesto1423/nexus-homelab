@@ -1,4 +1,3 @@
-// The colour wheel of the drawing editor (web/src/draw/color.js).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hexToHsv, hsvToHex, parseHex, wheelColor, wheelPoint } from '../../web/src/draw/color.js';
@@ -9,7 +8,6 @@ test('every colour survives the way to the wheel and back', () => {
     const hsv = hexToHsv(hex);
     assert.equal(hsvToHex(hsv), hex);
     const { x, y } = wheelPoint(hsv);
-    // almost grey colours lie so close to the middle that a pointer there means grey
     if (hsv.s >= 0.05) assert.equal(hsvToHex({ ...hsv, ...wheelColor(x, y) }), hex);
   }
 });

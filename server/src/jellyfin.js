@@ -4,12 +4,6 @@ import { HttpError, trimSlashes } from './util.js';
 import * as media from './media.js';
 import { moduleJob } from './modules.js';
 
-// Jellyfin (own media server) next to the Filme & Serien tab:
-// - which titles of the list are in the own library, with a link to play them there
-// - plays in Jellyfin become "seen" in the portal (films, episodes), new titles can be added on the way
-// - marking something as seen in the portal marks it played in Jellyfin as well
-// The portal talks to Jellyfin server-side with an API key; the browser only gets links to the Jellyfin web UI.
-
 export const JELLYFIN_DEFAULTS = { url: '', publicUrl: '', apiKey: '', userId: '', verifyTls: false, importWatched: true, autoAdd: true, pushWatched: true };
 const SYNC_EVERY = 10 * 60000;
 const ADD_PER_RUN = 40;
@@ -95,8 +89,8 @@ export async function testConnection(override) {
   return { server: info?.ServerName, version: info?.Version, users, userId, movies: counts?.MovieCount ?? null, series: counts?.SeriesCount ?? null };
 }
 
-// Somebody without admin rights proves with the Jellyfin password which user is theirs, otherwise everybody could
-// read what the others watch. The password is only used for this and not stored.
+// The password proves which Jellyfin user is theirs, otherwise anybody could read what the others watch. It is not
+// stored.
 export async function login(username, password) {
   const c = config();
   if (!c.url || !c.apiKey) throw new HttpError(400, 'Jellyfin ist noch nicht eingerichtet');
@@ -116,8 +110,6 @@ export async function login(username, password) {
   if (res.statusCode >= 400 || !data?.User?.Id) throw new HttpError(502, `Jellyfin-Fehler ${res.statusCode}`);
   return { id: data.User.Id, name: data.User.Name };
 }
-
-// ---------- reading the library ----------
 
 async function items(type, extra = {}) {
   const out = [];
@@ -143,7 +135,6 @@ const pid = (x, key) => {
 const playedAt = (x) => Date.parse(x.UserData?.LastPlayedDate || '') || Date.now();
 
 let serverId = null;
-// every account has an own Jellyfin user, so also an own sync
 const mem = perUser(() => ({
   state: { syncedAt: null, error: null, imported: { movies: 0, episodes: 0, added: 0 }, ...getSetting('jellyfin_state', {}), running: false, pushing: false },
   job: null,
@@ -160,7 +151,6 @@ export function status() {
   return { configured: isConfigured(c), ...mem().state, movies: n.movies || 0, series: n.series || 0, listed: n.listed || 0 };
 }
 
-// films and series of the library, matched to TMDB (Jellyfin usually has the TMDB ID; otherwise IMDb/TVDB)
 async function readLibrary() {
   const [movies, series] = await Promise.all([items('Movie'), items('Series')]);
   const rows = [];
@@ -210,7 +200,6 @@ async function syncNow() {
       return { id: x?.id, added: Boolean(x) };
     };
 
-    // films
     for (const m of lib.filter((r) => r.kind === 'movie' && r.played && r.tmdb_id)) {
       if (!isNew(m.item_id, m.at)) continue;
       const { id, added } = await ensure('movie', m.tmdb_id, 'done');
@@ -220,7 +209,6 @@ async function syncNow() {
       seenSet.run(m.item_id, m.at);
     }
 
-    // episodes, grouped by series
     const series = new Map(lib.filter((r) => r.kind === 'tv' && r.tmdb_id).map((r) => [r.item_id, r]));
     const eps = await items('Episode', { isPlayed: 'true' });
     const bySeries = new Map();
@@ -264,8 +252,6 @@ export function sync() {
   return m.job;
 }
 
-// ---------- what the Filme & Serien tab shows ----------
-
 function webBase() {
   const c = config();
   return base(c.publicUrl || c.url);
@@ -273,7 +259,6 @@ function webBase() {
 
 const linkOf = (itemId) => `${webBase()}/web/#/details?id=${itemId}${serverId ? `&serverId=${serverId}` : ''}`;
 
-// key "movie:603" → Jellyfin item; only once set up
 export function index() {
   if (!isConfigured()) return null;
   const m = new Map();
@@ -286,8 +271,6 @@ export function decorate(item, idx = index()) {
   const itemId = idx.get(`${item.kind}:${item.tmdb_id}`);
   return { ...item, jellyfin: itemId ? { id: itemId, url: linkOf(itemId) } : null };
 }
-
-// ---------- portal → Jellyfin ----------
 
 async function setPlayed(itemId, played, at = Date.now()) {
   await call(`/UserPlayedItems/${encodeURIComponent(itemId)}`, {
@@ -304,7 +287,7 @@ async function seriesEpisodes(seriesId) {
 
 const libItem = db.prepare('SELECT item_id FROM jellyfin_items WHERE kind = ? AND tmdb_id = ?');
 
-// called after a change in the portal; never throws, Jellyfin being down must not break marking
+// never throws: Jellyfin being down must not break marking
 export function pushChange(before, after) {
   const c = config();
   if (!isConfigured(c) || !c.pushWatched || !after) return;
@@ -332,15 +315,12 @@ export function pushChange(before, after) {
   })().catch((e) => console.error('Jellyfin markieren:', e.message));
 }
 
-// Portal history → Jellyfin. By hand ("Gesehenes nach Jellyfin übertragen") for everything; once a day
-// only for films and episodes that are new on the server. Jellyfin items that were already compared are
-// remembered, so something deliberately reset in Jellyfin (to watch it again) is not marked again the next day.
+// Compared items are remembered, so something reset in Jellyfin on purpose is not marked again the next day.
 const knownHas = db.prepare('SELECT 1 FROM jellyfin_known WHERE item_id = ?');
 const knownAdd = db.prepare('INSERT OR IGNORE INTO jellyfin_known (item_id) VALUES (?)');
 const remember = (ids) => db.transaction(() => { for (const id of ids) knownAdd.run(id); })();
 
 async function pushHistory({ onlyNew }) {
-  // the first daily run only notes what is there; the button covers the past
   const baseline = onlyNew && !db.prepare('SELECT 1 FROM jellyfin_known LIMIT 1').get();
   const fresh = (id) => !onlyNew || (!baseline && !knownHas.get(id));
   const result = { movies: 0, episodes: 0 };
@@ -355,7 +335,6 @@ async function pushHistory({ onlyNew }) {
   remember(db.prepare("SELECT item_id FROM jellyfin_items WHERE kind = 'movie'").all().map((r) => r.item_id));
   const seenStmt = db.prepare('SELECT season, episode, watched_at FROM media_episodes WHERE media_id = ? AND season > 0');
   for (const r of lib.filter((x) => x.kind === 'tv')) {
-    // episodes of shows without a tick are compared once the first tick is there
     const mine = new Map(seenStmt.all(r.id).map((w) => [`${w.season}:${w.episode}`, w.watched_at]));
     if (!mine.size) continue;
     const eps = await seriesEpisodes(r.item_id);
@@ -413,7 +392,6 @@ async function dailyPush() {
 }
 
 export function startJellyfin() {
-  // the daily pass right after a sync, so the library it compares against is current
   const run = moduleJob('media', () => (isConfigured() ? sync().then(dailyPush).catch((e) => console.error(e)) : undefined), { perUser: true });
   setTimeout(run, 90000);
   setInterval(run, SYNC_EVERY);

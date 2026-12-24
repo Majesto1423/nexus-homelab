@@ -1,4 +1,3 @@
-// The same text open on two devices: the later save must not silently replace what the other one wrote.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setupAdmin, startServer } from './helpers.js';
@@ -12,7 +11,6 @@ before(async () => {
 });
 after(async () => { await server?.stop(); });
 
-// address, name of the text and of the field that tells the version
 const TEXTS = [
   ['a document', async () => `/api/docs/${(await admin.post('/api/docs', { title: 'Zwei Geräte', content: '<p>Anfang</p>' })).data.id}`, 'content', 'updated_at'],
   ['a day in the diary', async () => '/api/journal/2026-12-01', 'content', 'updated_at'],
@@ -35,7 +33,6 @@ for (const [name, open, field, version] of TEXTS) {
 
     // the answer to the last save never arrived: the same tab tries again with the old version
     assert.equal((await save('<p>Handy, weiter</p>', { base: start, tab: 'phone' })).status, 200);
-    // "keep mine", and pages from before this check
     assert.equal((await save('<p>PC</p>', { tab: 'pc' })).status, 200);
     const again = await save('<p>PC, weiter</p>', { base: (await admin.get(url)).data[version], tab: 'pc' });
     assert.equal(again.status, 200);

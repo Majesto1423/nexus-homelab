@@ -7,15 +7,13 @@ export const NTFY_DEFAULTS = { server: 'https://ntfy.sh', topic: '', token: '' }
 const PRIORITY = { error: 4, warning: 3, ok: 2 };
 const TAGS = { error: ['rotating_light'], warning: ['warning'], ok: ['white_check_mark'] };
 
-// Admins may use any server, also one at home. Everybody else takes a public one or the one an admin uses, otherwise
-// this would be a way to send requests to the devices in the network.
+// Only admins may name any server, otherwise this would be a way to send requests to devices in the network.
 const serverOf = (c) => trimSlashes(c.server || '').toLowerCase();
 function trusted(c) {
   const me = currentUser();
   return !me || me.admin || allUsers().some((u) => u.admin && serverOf(runAs(u, () => getSetting('ntfy', NTFY_DEFAULTS))) === serverOf(c));
 }
 
-// Push message via ntfy (https://ntfy.sh or self-hosted). Tapping it opens the Homelab Android app.
 export async function sendNtfy(level, title, message, override, extra = {}) {
   const c = override || getSetting('ntfy', NTFY_DEFAULTS);
   if (!c.server || !c.topic) throw new HttpError(400, 'ntfy ist nicht eingerichtet (Server und Thema fehlen)');

@@ -1,6 +1,5 @@
-// Colours for the colour wheel: h 0–360 (0 is red), s and v 0–1.
+// h 0–360 (0 is red), s and v 0–1.
 
-/** '#1e4f8b', '1E4F8B' or '#abc' as '#rrggbb', null when it is no colour */
 export function parseHex(text) {
   const t = String(text ?? '').trim().replace(/^#/, '').toLowerCase();
   if (/^[0-9a-f]{6}$/.test(t)) return `#${t}`;
@@ -25,13 +24,12 @@ export function hsvToHex({ h, s, v }) {
   return `#${channel(5)}${channel(3)}${channel(1)}`;
 }
 
-/** where a colour lies on the wheel, from -1 to 1: red at the top, then clockwise, grey in the middle */
+/** from -1 to 1: red at the top, then clockwise, grey in the middle */
 export function wheelPoint({ h, s }) {
   const a = (h * Math.PI) / 180;
   return { x: Math.sin(a) * s, y: -Math.cos(a) * s };
 }
 
-/** the colour at a point of the wheel; beyond the edge the one on the edge */
 export function wheelColor(x, y) {
   const s = Math.min(1, Math.hypot(x, y));
   // the middle is hard to hit exactly, but white and grey live there

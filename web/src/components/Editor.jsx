@@ -21,7 +21,7 @@ import { toast } from './ui.jsx';
 async function insertImages(view, files, pos) {
   for (const file of files) {
     try {
-      const src = await uploadImage(file, 2560); // a screenshot of a whole monitor stays readable
+      const src = await uploadImage(file, 2560);
       const node = view.state.schema.nodes.image.create({ src, alt: file.name });
       const tr = pos === undefined ? view.state.tr.replaceSelectionWith(node) : view.state.tr.insert(pos, node);
       view.dispatch(tr);
@@ -33,8 +33,8 @@ async function insertImages(view, files, pos) {
 
 const imageFiles = (list) => [...(list || [])].filter((f) => f.type.startsWith('image/'));
 
-// What is typed as a link: without http:// the browser would look for „10.0.0.1/admin“ inside Nexus. IP addresses and
-// names without a dot (nas:5000) are devices at home, which seldom have https.
+// Without http:// the browser would look for „10.0.0.1/admin“ inside Nexus. IP addresses and names without a dot
+// (nas:5000) are devices at home, which seldom have https.
 function toHref(typed) {
   const s = typed.trim();
   if (/^([a-z][a-z\d+.-]*:\/\/|mailto:|tel:|[/#])/i.test(s)) return s;
@@ -43,7 +43,6 @@ function toHref(typed) {
   return `${/^[\d.]+$|^\[/.test(host) || !host.includes('.') ? 'http' : 'https'}://${s}`;
 }
 
-// minimal: a slimmer toolbar for writing prose (no code, tables or H1), used by the diary
 export default function Editor({ content, onChange, placeholder, minimal = false, readOnly = false }) {
   const fileInput = useRef();
   const editor = useEditor({

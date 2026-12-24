@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-// since noVNC 1.7 the package is an ES module and only exports its entry point (core/rfb.js)
 import RFB from '@novnc/novnc';
 import { Expand, Keyboard, Plug, PlugZap, Power } from 'lucide-react';
 import { api } from '../api.js';
 
-// noVNC console for a VM or container, tunnelled through the portal (see server/src/console.js)
 export default function ProxmoxConsole({ guest }) {
   const screen = useRef();
   const rfb = useRef(null);

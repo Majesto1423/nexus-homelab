@@ -5,10 +5,8 @@ import { plainText } from './html.js';
 import { isConfigured, overview } from './proxmox.js';
 import { moduleOn, urlFilter } from './modules.js';
 
-// Everything the portal knows about, in one shape, for the global search and the cross-references.
-// Relations are derived, not stored: same IP or hostname, the same inventory item, a switch port, or a mention in a doc.
+// Relations are derived, not stored: same IP or hostname, inventory item, switch port, or a mention in a doc.
 
-// one Proxmox overview shared by all requests for a short while
 let pveCache = { at: 0, value: null };
 export async function pveOverview() {
   if (!isConfigured() || !moduleOn('proxmox')) return null;
@@ -25,14 +23,12 @@ export function hostOf(url) {
   try { return new URL(url).hostname.replace(/^\[|\]$/g, '').toLowerCase(); } catch { return ''; }
 }
 export const isIp = (h) => /^(?:\d{1,3}\.){3}\d{1,3}$/.test(h);
-// "jellyfin.lan" and "jellyfin" name the same machine
 export const shortName = (h) => String(h || '').toLowerCase().split('.')[0];
 
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// tables of modules; a missing one is skipped
 const rowsOf = (sql) => { try { return db.prepare(sql).all(); } catch { return []; } };
 const dayName = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -152,7 +148,6 @@ export async function entities() {
       url: `/wishlist?wish=${w.id}`, text: [w.title, w.shop, w.category, w.note].filter(Boolean).join(' '),
     });
   }
-  // planner: open tasks (with what they are linked to) and events
   for (const t of rowsOf('SELECT t.id, t.title, t.notes, t.due_date, t.due_time, t.link_type, t.link_id, l.name AS list FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE t.done_at IS NULL')) {
     add({
       type: 'task', id: t.id, title: t.title, sub: ['Aufgabe', t.list, t.due_date ? `fällig ${dayName(t.due_date)}${t.due_time ? ` ${t.due_time}` : ''}` : null].filter(Boolean).join(' · '),
@@ -176,8 +171,6 @@ export async function entities() {
   }
   return out.filter(urlFilter());
 }
-
-// ---------- Search ----------
 
 function filesMatching(q, limit = 8) {
   const hits = [];
@@ -206,8 +199,7 @@ function snippet(text, q) {
   return `${start ? '…' : ''}${text.slice(start, i + q.length + 70).trim()}${i + q.length + 70 < text.length ? '…' : ''}`;
 }
 
-// Only for the search. As cross-references they would be noise: a document that mentions „Rewe“ has nothing to do with
-// every purchase there. `often`: the same name comes back all the time, so only the newest ones are shown.
+// Only for the search, too noisy as cross-references. `often`: only the newest ones are shown.
 const MEAL = { breakfast: 'Frühstück', lunch: 'Mittagessen', dinner: 'Abendessen', snack: 'Snack', drink: 'Getränk' };
 const NEWEST = 5;
 const euro = (n) => n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
@@ -246,7 +238,7 @@ export async function search(query) {
     if (e.often && (found[e.type] = (found[e.type] || 0) + 1) > NEWEST) continue;
     let score = title === q ? 100 : title.startsWith(q) ? 80 : title.includes(q) ? 60 : 20;
     if (e.ips?.includes(q)) score = 90;
-    if (e.often) score -= 25; // behind what exists once and matches almost as well
+    if (e.often) score -= 25;
     const hit = { type: e.type, id: e.id, title: e.title, sub: typeof e.sub === 'function' ? e.sub() : e.sub, url: e.url, status: e.status, score };
     if ((e.type === 'doc' || e.type === 'journal' || e.type === 'letter') && !title.includes(q)) hit.snippet = snippet(e.body, words[0]);
     scored.push(hit);
@@ -254,8 +246,6 @@ export async function search(query) {
   if (moduleOn('files')) for (const f of filesMatching(q)) scored.push({ ...f, score: f.title.toLowerCase().startsWith(q) ? 70 : 40 });
   return scored.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'de')).slice(0, 40);
 }
-
-// ---------- Cross-references ----------
 
 export async function related(type, id) {
   const all = await entities();
@@ -274,7 +264,6 @@ export async function related(type, id) {
   for (const e of all) {
     if (e === self) continue;
     for (const ip of self.ips) if (e.ips.includes(ip)) link(e, `gleiche IP ${ip}`);
-    // hostnames: a service at jellyfin.lan and the VM "jellyfin"
     const theirs = e.names.filter(Boolean).map((n) => n.toLowerCase());
     if (['service', 'guest', 'netdevice', 'rackdevice', 'node'].includes(self.type) && ['service', 'guest', 'netdevice', 'rackdevice', 'node'].includes(e.type)) {
       const shared = names.find((n) => theirs.includes(n) && n.length >= 4);
@@ -283,7 +272,6 @@ export async function related(type, id) {
     if (self.inventory && e.inventory === self.inventory && e.type !== 'node') link(e, 'gleicher Inventar-Eintrag');
   }
 
-  // planner tasks point at a trip, an inventory item, a service …
   const LINKED = { trip: 'trip', inventory: 'inventory', service: 'service', doc: 'doc', journal: 'journal', letter: 'letter' };
   if (self.type === 'task' && self.link) {
     const [lt, lid] = self.link.split(':');
@@ -294,7 +282,6 @@ export async function related(type, id) {
   for (const e of all) if (e.type === 'task' && e.link && mine.has(e.link)) link(e, 'Aufgabe dazu');
 
 
-  // switch ports in the rack
   if (self.type === 'netdevice' && self.switchDevice) {
     const sw = all.find((e) => e.type === 'rackdevice' && e.id === self.switchDevice);
     if (sw) link(sw, `angeschlossen an Port ${self.switchPort + 1}`);
@@ -303,7 +290,6 @@ export async function related(type, id) {
     for (const e of all) if (e.type === 'netdevice' && e.switchDevice === self.id) link(e, `an Port ${e.switchPort + 1}`);
   }
 
-  // VMs run on a Proxmox node, and the node may sit in the rack
   const node = self.type === 'guest' && all.find((e) => e.type === 'node' && e.id === self.node);
   if (node) {
     link(node, 'läuft auf diesem Host');
@@ -311,11 +297,9 @@ export async function related(type, id) {
   }
   if (self.type === 'node') for (const e of all) if (e.type === 'guest' && e.node === self.id) link(e, 'läuft auf diesem Node');
   for (const n of all) {
-    // the rack device or inventory item that is a Proxmox node
     if (n.type === 'node' && n !== self && self.inventory && n.inventory === self.inventory) link(n, 'ist der Proxmox-Host');
   }
 
-  // docs: what a doc mentions, and which docs mention this entity
   if (self.type === 'doc') {
     const body = ` ${self.body} `.toLowerCase();
     for (const e of all) {
@@ -325,7 +309,6 @@ export async function related(type, id) {
       if (n.length >= 4 && new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(n)}([^\\p{L}\\p{N}]|$)`, 'u').test(body)) link(e, 'im Text erwähnt');
     }
   } else {
-    // docs mentioning this entity by name or IP
     const n = self.title.toLowerCase();
     for (const e of all.filter((x) => x.type === 'doc')) {
       const body = ` ${e.title} ${e.body} `.toLowerCase();

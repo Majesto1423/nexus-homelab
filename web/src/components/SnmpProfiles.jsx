@@ -10,7 +10,6 @@ const label = (list, v) => list.find(([k]) => k === v)?.[1];
 
 export const versionText = (v) => (v === '3' ? 'SNMPv3' : v === '1' ? 'SNMPv1' : 'SNMPv2c');
 
-// result line of the connection test, also used in the device form
 export function TestResult({ result }) {
   if (!result) return null;
   if (!result.ok) return <div className="error-box">{result.error}</div>;
@@ -23,7 +22,6 @@ export function TestResult({ result }) {
   );
 }
 
-// one access profile; `host` prefills the address for the test
 export function ProfileEditor({ profile, host: initialHost, onClose, onSaved }) {
   const [v, setV] = useState(() => ({
     name: '', version: '3', port: 161, username: '', auth_protocol: 'sha', priv_protocol: 'aes',

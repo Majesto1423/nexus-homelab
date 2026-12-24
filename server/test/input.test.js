@@ -1,4 +1,3 @@
-// What arrives in a request is checked before it is stored, and no text keeps the server busy for seconds.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupAdmin, startServer } from './helpers.js';
@@ -19,7 +18,6 @@ test('very long input is answered quickly', async () => {
     const r = await quick('ingredients', () => admin.post('/api/food/recipes', { title: 'Lang', ingredients }));
     assert.equal(r.status, 200);
   }
-  // nothing but spaces is an empty field
   for (const [dhcp_range, status] of [[' '.repeat(400000), 200], [`10.0.0.1${' '.repeat(400000)}x`, 400]]) {
     const r = await quick('DHCP range', () => admin.post('/api/subnets', { name: 'Lang', cidr: '10.0.0.0/24', dhcp_range }));
     assert.equal(r.status, status);

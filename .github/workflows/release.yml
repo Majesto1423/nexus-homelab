@@ -1,10 +1,7 @@
 name: Release
 
-# Pushing a tag vX.Y.Z publishes that version:
-# 1. tag, server/package.json and the top of CHANGELOG.md must name the same version, the tests must pass
-# 2. the image is built on amd64 and on arm64 (each natively), started and checked, then uploaded as X.Y.Z-<arch>
-# 3. both together become ghcr.io/<owner>/<repo>:X.Y.Z, :X.Y and :latest, then the GitHub release is created.
-#    Installed portals announce a version only once its release exists (server/src/updates.js).
+# Pushing a tag vX.Y.Z publishes that version. The release is created last: installed portals announce a version
+# only once its release exists (server/src/updates.js).
 
 on:
   push:
@@ -64,7 +61,7 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - name: Abhängigkeiten
         working-directory: server
-        # like the Dockerfile: the prebuilt better-sqlite3 module, npm ci would compile it (it ignores "gypfile": false)
+        # --ignore-scripts: see Dockerfile
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Tests
         working-directory: server

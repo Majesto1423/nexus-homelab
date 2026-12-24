@@ -5,9 +5,7 @@ import { plainText } from '../html.js';
 import { checkBase, savedBy } from '../versions.js';
 import { bookExpense } from './finance.js';
 
-// Diary: one entry per day (date = YYYY-MM-DD). An entry can carry an optional work section
-// (switched on per day) with times and its own text, which can be exported on its own.
-// Switching work off only hides the section; its text stays so switching it back on restores it.
+// Switching work off only hides the section; its text stays.
 
 personalSchema(() => {
   db.exec(`
@@ -40,9 +38,7 @@ personalSchema(() => {
   `);
 });
 
-// ---------- meals, coupled with Finanzen ----------
-// A meal with a cost can become an expense in fin_transactions (fin_tx_id). The booking is the
-// source of truth for the amount, so an edit in Finanzen shows up here; deleting it there unlinks the meal.
+// The booking (fin_tx_id) is the source of truth for the amount; deleting it in Finanzen unlinks the meal.
 
 const MEALS = { breakfast: 'Frühstück', lunch: 'Mittagessen', dinner: 'Abendessen', snack: 'Snack', drink: 'Getränk' };
 const SOURCES = { home: 'Zuhause', out: 'Restaurant', takeaway: 'Unterwegs', delivery: 'Lieferdienst', canteen: 'Kantine' };
@@ -140,7 +136,6 @@ journalRouter.get('/journal', ah(async (req, res) => {
       return terms.every((t) => hay.includes(t));
     });
   }
-  // days that only have meals still show up in the calendar
   const food = new Map(db.prepare(`SELECT m.date, COUNT(*) AS n, GROUP_CONCAT(COALESCE(m.title, ''), ' ') AS titles,
       SUM(COALESCE((SELECT amount FROM fin_transactions t WHERE t.id = m.fin_tx_id), m.cost, 0)) AS cost
     FROM journal_meals m GROUP BY m.date`).all().map((r) => [r.date, r]));
@@ -158,7 +153,6 @@ journalRouter.get('/journal', ah(async (req, res) => {
   res.json(rows.map((r) => ({ ...summary(r), meals: food.get(r.date)?.n || 0, food_cost: round2(food.get(r.date)?.cost || 0) })));
 }));
 
-// full work sections of a period, for the work export (only days with work switched on)
 journalRouter.get('/journal/work', ah(async (req, res) => {
   const from = dateOf(req.query.from);
   const to = dateOf(req.query.to);
@@ -175,7 +169,6 @@ journalRouter.get('/journal/:date', ah(async (req, res) => {
   res.json(full(row || blank(date)));
 }));
 
-// partial update; creates the entry on first write and removes it again when everything is empty
 journalRouter.put('/journal/:date', ah(async (req, res) => {
   const date = dateOf(req.params.date);
   const b = req.body || {};

@@ -15,11 +15,8 @@ import { checkBase, savedBy } from '../versions.js';
 
 export { HA_DEFAULTS };
 
-// Data for the optional dashboard cards: uptime, traffic, notes, weather, Home Assistant, updates, internet,
-// certificates, recent docs, bookmarks and Immich.
 export const widgetsRouter = express.Router();
 
-// tiny in-memory cache so several open dashboards don't hammer external services
 const cache = new Map();
 async function cached(key, ms, fn) {
   const hit = cache.get(key);
@@ -40,8 +37,6 @@ async function getJson(url, { timeout = 10000, headers } = {}) {
   return r.json();
 }
 
-// ---------- Service uptime, 24 hourly buckets ----------
-
 widgetsRouter.get('/widgets/uptime', (req, res) => {
   const services = db.prepare("SELECT id, name, url, icon, status, latency, paused, maintenance, check_target FROM services WHERE check_type != 'none' ORDER BY sort, name COLLATE NOCASE").all();
   const bucketsOf = hourlyBuckets();
@@ -52,8 +47,6 @@ widgetsRouter.get('/widgets/uptime', (req, res) => {
     return { ...s, in_maintenance: inMaintenance({ maintenance }) || !!serviceNodeWindow({ url: s.url, check_target }), buckets, uptime: total ? (ok / total) * 100 : null };
   }));
 });
-
-// ---------- Port traffic ----------
 
 widgetsRouter.get('/widgets/traffic', (req, res) => {
   const hours = Math.max(1, Math.min(72, Number(req.query.hours) || 6));
@@ -72,8 +65,6 @@ widgetsRouter.get('/widgets/traffic', (req, res) => {
   const device = devices.find((d) => d.id === Number(req.query.device)) || devices[0];
   if (!device) return res.json({ devices, device: null, port: null, series: [] });
 
-  // "auto" picks the busiest real port of the period, which is usually the uplink;
-  // bridges, VLANs and shaping interfaces (ifb) only mirror traffic of real ports
   let port = req.query.port && req.query.port !== 'auto' ? Number(req.query.port) : null;
   if (port === null || !device.ports.some((p) => p.index === port)) {
     const real = new Set(device.ports.filter((p) => !VIRTUAL_PORT.test(p.name)).map((p) => p.index));
@@ -85,8 +76,6 @@ widgetsRouter.get('/widgets/traffic', (req, res) => {
     .all(device.id, port, since);
   res.json({ devices, device: device.id, port, auto: !req.query.port || req.query.port === 'auto', series });
 });
-
-// ---------- Notes ----------
 
 const dashboardNotes = () => getSetting('dashboard_notes', { text: '', updated: null });
 widgetsRouter.get('/widgets/notes', (req, res) => res.json(dashboardNotes()));
@@ -101,21 +90,15 @@ widgetsRouter.put('/widgets/notes', (req, res) => {
   res.json(value);
 });
 
-// ---------- Certificates ----------
-
 widgetsRouter.get('/widgets/certs', (req, res) => {
   const services = db.prepare(`SELECT id, name, url, cert_expires, cert_checked, paused FROM services
     WHERE check_type = 'http' AND cert_expires IS NOT NULL ORDER BY cert_expires`).all();
   res.json({ warnDays: Number(getSetting('alerts', ALERT_DEFAULTS).certDays) || 0, services });
 });
 
-// ---------- Recently edited docs ----------
-
 widgetsRouter.get('/widgets/recent-docs', (req, res) => {
   res.json(db.prepare('SELECT id, title, folder, updated_at FROM docs ORDER BY updated_at DESC LIMIT 6').all());
 });
-
-// ---------- Bookmarks ----------
 
 widgetsRouter.get('/widgets/bookmarks', (req, res) => res.json(getSetting('dashboard_bookmarks', { links: [] })));
 
@@ -133,13 +116,9 @@ widgetsRouter.put('/widgets/bookmarks', (req, res) => {
   res.json(value);
 });
 
-// ---------- Immich ----------
-
 widgetsRouter.get('/widgets/immich', ah(async (req, res) => {
   res.json({ ...(await cached('immich-stats', 10 * 60000, immich.stats)), webUrl: immich.webUrl() });
 }));
-
-// ---------- Weather (Open-Meteo, no key needed) ----------
 
 const WEATHER_DEFAULTS = { name: '', lat: null, lon: null };
 
@@ -174,8 +153,6 @@ widgetsRouter.get('/widgets/weather', ah(async (req, res) => {
   })));
   res.json({ location: loc, ...data });
 }));
-
-// ---------- Home Assistant ----------
 
 const haAgents = {
   strict: new Agent({ connect: { rejectUnauthorized: true } }),
@@ -219,7 +196,6 @@ widgetsRouter.get('/widgets/ha', ah(async (req, res) => {
   });
 }));
 
-// live updates as server-sent events, fed by the WebSocket connection to Home Assistant
 widgetsRouter.get('/widgets/ha/stream', (req, res) => {
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
   res.flushHeaders();
@@ -247,12 +223,9 @@ widgetsRouter.post('/widgets/ha/toggle', ah(async (req, res) => {
   const c = getSetting('homeassistant', HA_DEFAULTS);
   if (!c.entities.includes(id)) throw new HttpError(400, 'Diese Entität ist nicht auf dem Dashboard');
   if (!TOGGLE_DOMAINS.has(id.split('.')[0])) throw new HttpError(400, 'Diese Entität kann nicht geschaltet werden');
-  // the new state arrives through the live stream as soon as the device reports it
   await ha('/services/homeassistant/toggle', null, { method: 'POST', body: { entity_id: id } });
   res.json({ ok: true });
 }));
-
-// ---------- Updates (Proxmox) ----------
 
 const KEY_PACKAGES = ['pve-manager', 'proxmox-ve', 'proxmox-kernel', 'qemu-server', 'pve-container', 'proxmox-backup-client', 'zfsutils-linux'];
 
@@ -281,8 +254,6 @@ widgetsRouter.get('/widgets/updates', ah(async (req, res) => {
   res.json(result);
 }));
 
-// ---------- Internet & public IP ----------
-
 widgetsRouter.get('/widgets/internet', ah(async (req, res) => {
   const force = req.query.refresh === '1';
   if (force) cache.delete('internet');
@@ -293,7 +264,6 @@ widgetsRouter.get('/widgets/internet', ah(async (req, res) => {
       dns.resolve4('example.com').then(() => Date.now() - t0, () => null),
       ...['1.1.1.1', '8.8.8.8', '9.9.9.9'].map((h) => pingHost(h, 3).catch(() => ({ host: h, received: 0, avg: null, loss: 100 }))),
     ]);
-    // remember when the public address last changed
     const stored = recordPublicIp(ip?.ip);
     const online = pings.some((p) => p.received > 0);
     return {

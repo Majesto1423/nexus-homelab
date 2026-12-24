@@ -1,4 +1,3 @@
-// /api/health and stopping: SIGTERM lets running requests finish, refuses new ones and closes the databases cleanly.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -31,7 +30,6 @@ test('/api/health can be called in a loop', async () => {
 });
 
 test('private databases are open before the shutdown', async () => {
-  // a second account, so a personal database is open too
   const r = await admin.post('/api/users', { username: 'lea', password: PASSWORD, perms: { finance: 'edit' } });
   assert.equal(r.status, 200);
   const lea = server.client();

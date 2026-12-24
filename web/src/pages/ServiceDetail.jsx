@@ -31,7 +31,7 @@ export default function ServiceDetail() {
   const [error, setError] = useState(null);
   const [tf, setTf] = useState('day');
   const [stats, setStats] = useState(null);
-  const [noStats, setNoStats] = useState(null); // why they are missing
+  const [noStats, setNoStats] = useState(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
 

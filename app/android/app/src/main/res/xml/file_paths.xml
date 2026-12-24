@@ -2,6 +2,5 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <external-path name="my_images" path="." />
     <cache-path name="my_cache_images" path="." />
-    <!-- travel documents saved for offline use (PortalPlugin.offlineOpen) -->
     <files-path name="offline" path="offline/" />
 </paths>

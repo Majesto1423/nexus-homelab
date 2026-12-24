@@ -14,7 +14,6 @@ import PveBackups from '../components/PveBackups.jsx';
 import { MaintenanceEditor, whenText, windowText } from './Services.jsx';
 import { Count } from '../motion.jsx';
 
-// noVNC is only needed once the console tab is opened
 const ProxmoxConsole = lazy(() => import('../components/ProxmoxConsole.jsx'));
 
 const pref = {
@@ -45,7 +44,6 @@ function Tabs({ tabs, value, onChange }) {
   );
 }
 
-// one search parameter, the others stay (?tab=hardware&node=pve2)
 function useParam(name, def) {
   const [params, setParams] = useSearchParams();
   const value = params.get(name) || def;
@@ -58,7 +56,6 @@ function useParam(name, def) {
 }
 const useTab = (def) => useParam('tab', def);
 
-// node switch for the tabs that show one node at a time
 function NodePicker({ nodes, value, onChange }) {
   if (nodes.length < 2) return null;
   return (
@@ -131,8 +128,6 @@ function Meter({ label, value, sub }) {
   );
 }
 
-// ---------- Guests overview ----------
-
 function GuestCard({ g, ips, selected, selecting, onSelect, onOpen, reload }) {
   const running = g.status === 'running';
   const Icon = g.type === 'qemu' ? Monitor : Box;
@@ -200,7 +195,6 @@ function GuestBoard({ ov, reload }) {
   const chosen = ov.guests.filter((g) => selected.has(g.vmid));
 
   const bulk = async (action) => {
-    // only guests the action makes sense for
     const targets = chosen.filter((g) => (action === 'start' ? g.status !== 'running' : g.status === 'running'));
     if (!targets.length) return toast(`Keiner der ausgewählten Gäste kann ${ACTION_LABEL[action]} werden`, true);
     if (!window.confirm(`${targets.length} ${targets.length === 1 ? 'Gast' : 'Gäste'} ${ACTION_LABEL[action]}?\n\n${targets.map((g) => `${g.vmid} ${g.name}`).join('\n')}`)) return;
@@ -267,7 +261,6 @@ function GuestBoard({ ov, reload }) {
       {!shown.length ? (
         <div className="card empty">Keine Gäste für diesen Filter.</div>
       ) : view === 'grid' ? (
-        // all nodes: one group per node, so both are visible at once
         (multi && !node ? ov.nodes.map((n) => [n, shown.filter((g) => g.node === n.node)]).filter(([, list]) => list.length) : [[null, shown]]).map(([n, list]) => (
           <div key={n?.node || 'all'} className="stack" style={{ gap: 8 }}>
             {n && (
@@ -317,8 +310,6 @@ function GuestBoard({ ov, reload }) {
     </div>
   );
 }
-
-// ---------- Node: hardware ----------
 
 function SmartModal({ disk, node, onClose }) {
   const { data, error, reload } = useLoad(disk.devpath, (signal) => api.get(`/api/proxmox/smart?${new URLSearchParams({ disk: disk.devpath, node })}`, signal));
@@ -496,8 +487,6 @@ function HardwareTab({ ov, node }) {
   );
 }
 
-// ---------- Node: network ----------
-
 const IFACE_TYPES = { bridge: 'Bridge', OVSBridge: 'OVS-Bridge', bond: 'Bond', eth: 'Netzwerkkarte', vlan: 'VLAN', alias: 'Alias' };
 
 function NetworkTab({ node }) {
@@ -557,8 +546,6 @@ function NetworkTab({ node }) {
     </div>
   );
 }
-
-// ---------- Node view ----------
 
 function MaintenanceModal({ node, onClose, onSaved }) {
   const [list, setList] = useState(node.maintenance || []);
@@ -706,8 +693,6 @@ function NodeView({ ov, reload }) {
     </>
   );
 }
-
-// ---------- Guest view ----------
 
 const OS_TYPES = {
   l26: 'Linux (Kernel 2.6+)', l24: 'Linux 2.4', win11: 'Windows 11 / 2022 / 2025', win10: 'Windows 10 / 2016 / 2019', win8: 'Windows 8 / 2012',

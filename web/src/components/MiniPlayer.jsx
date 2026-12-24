@@ -3,8 +3,6 @@ import { Link, useLocation } from 'react-router-dom';
 import { Music, X } from 'lucide-react';
 import { Controls, loadStatus, useCoverColor, useMusic, usePlayerPolling, useProgress } from '../music.jsx';
 
-// Small floating player: on other pages while something plays, and on the music page once
-// its big "now playing" area has scrolled out of view (same for the dashboard card).
 export default function MiniPlayer() {
   const { status, player, heroVisible } = useMusic();
   const location = useLocation();
@@ -18,9 +16,7 @@ export default function MiniPlayer() {
   const { progress, pct } = useProgress(player);
   const color = useCoverColor(t?.album?.image);
 
-  // not while the music page hero or the dashboard card is on screen
   const shown = Boolean(status?.connected && player?.active && t && !heroVisible && (onMusic || (player.playing && hiddenFor !== t.id)));
-  // the page keeps its end and what sticks to the bottom clear of the player (--mini in styles.css)
   useEffect(() => {
     document.documentElement.classList.toggle('has-mini', shown);
     return () => document.documentElement.classList.remove('has-mini');

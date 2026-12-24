@@ -1,5 +1,4 @@
-// Starts a real Nexus server for a test file: its own empty data folder, a free port, no internet needed.
-// Background jobs stay asleep, because a new installation waits until the modules are chosen (modules.js).
+// Background jobs stay asleep: a new installation waits until the modules are chosen (modules.js).
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -25,7 +24,6 @@ export function freePort() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** starts the server; `dataDir` may be given to start again on the data of an earlier run */
 export async function startServer({ dataDir = tempDir(), env = {} } = {}) {
   const port = await freePort();
   const output = [];
@@ -36,7 +34,6 @@ export async function startServer({ dataDir = tempDir(), env = {} } = {}) {
   });
   child.stdout.on('data', (d) => output.push(String(d)));
   child.stderr.on('data', (d) => output.push(String(d)));
-  // no server is left running when the test file ends early
   process.once('exit', () => child.kill('SIGKILL'));
   const exited = new Promise((resolve) => child.once('exit', (code, signal) => resolve(code ?? signal)));
   const url = `http://127.0.0.1:${port}`;
@@ -58,7 +55,6 @@ export async function startServer({ dataDir = tempDir(), env = {} } = {}) {
     dataDir,
     output,
     child,
-    /** resolves with the exit code (or the signal that killed the server) */
     exited,
     client: () => client(url),
     async stop({ keepData = false } = {}) {
@@ -74,7 +70,6 @@ export async function startServer({ dataDir = tempDir(), env = {} } = {}) {
   };
 }
 
-/** a browser stand-in: keeps the session cookie and sends the X-HL header like web/src/api.js */
 export function client(base) {
   let cookie = '';
   async function call(method, url, body, { csrf = true, headers = {} } = {}) {
@@ -111,15 +106,12 @@ export function client(base) {
   };
 }
 
-/** creates the first account (admin) and returns its signed-in client */
 export async function setupAdmin(server, username = 'admin', password = 'geheim-12345') {
   const c = server.client();
   const r = await c.post('/api/auth/setup', { username, password });
   if (r.status !== 200) throw new Error(`Einrichtung: ${r.status} ${JSON.stringify(r.data)}`);
   return c;
 }
-
-// ---------- TOTP, independent of auth.js ----------
 
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function base32Decode(str) {
@@ -147,8 +139,6 @@ export function totp(secret, step = totpStepNow()) {
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1000000).padStart(6, '0');
 }
 
-// ---------- a mail server that keeps what it gets ----------
-
 const unquote = (s, underscore) => Buffer.from((underscore ? s.replace(/_/g, ' ') : s.replace(/=\r?\n/g, ''))
   .replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString('utf8');
 
@@ -164,7 +154,6 @@ function readMail(raw) {
   return { to: field('To'), subject, text: text.replace(/\r\n/g, '\n') };
 }
 
-/** { settings (for /api/settings/smtp), mails: [{ to, subject, text }], wait(n), close() } */
 export async function mailServer() {
   const mails = [];
   const server = net.createServer((c) => {
@@ -189,7 +178,7 @@ export async function mailServer() {
   return {
     mails,
     settings: { host: '127.0.0.1', port: server.address().port, from: 'nexus@example.org', user: '', pass: '', secure: false },
-    /** the mails once `n` of them are there; a moment longer, so that one too many shows up as well */
+    /** a moment longer, so that one too many shows up as well */
     async wait(n) {
       const end = Date.now() + 5000;
       while (mails.length < n && Date.now() < end) await sleep(20);

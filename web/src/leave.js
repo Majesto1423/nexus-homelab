@@ -1,6 +1,5 @@
-// What lies above a page (dialogs, the letter scanner, the search) and what is typed on a page but not saved yet.
-// Escape and Back on the phone close the topmost of these instead of leaving the page. Whatever would get lost asks
-// first, also when a link is clicked or the window is closed.
+// Escape and Back on the phone close the topmost layer above a page instead of leaving the page. Whatever would get
+// lost asks first.
 import { useEffect, useRef, useState } from 'react';
 
 export const UNSAVED = 'Nicht gespeicherte Eingaben verwerfen?';
@@ -8,15 +7,13 @@ export const UNSAVED = 'Nicht gespeicherte Eingaben verwerfen?';
 const layers = []; // { close, question }, the topmost last. Without `close` it is the page itself
 const agreed = (layer) => !layer?.question || window.confirm(layer.question);
 
-/** closes a layer, unless something would get lost and the user wants to keep it */
 export const dismiss = (layer) => { if (agreed(layer)) layer.close(); };
 
-/** before the code itself opens another page: false when the user wants to stay */
 export const mayLeave = () => agreed(layers.filter((l) => l.question).at(-1));
 
 /**
- * close: what Escape and Back do; null for a page, which Back may leave as soon as the question is answered.
- * question: asked before; empty while nothing would get lost. on: false as long as the layer is not there.
+ * close: null for a page, which Back may leave as soon as the question is answered. question: empty while nothing would
+ * get lost.
  */
 export function useLayer(close, question = '', on = true) {
   const layer = useRef({}).current;
@@ -35,15 +32,10 @@ export function useLayer(close, question = '', on = true) {
   return layer;
 }
 
-// ---------- Tab ----------
-
 const CAN_FOCUS = 'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]';
-const dialogs = []; // their boxes, the topmost last
+const dialogs = [];
 
-/**
- * For the box of a dialog (with tabIndex -1): the focus goes into it, Tab stays inside while it is the topmost, and when
- * it closes the focus returns to where it was.
- */
+/** The box needs tabIndex -1. */
 export function useFocusInside(ref) {
   const [before] = useState(() => document.activeElement); // now, because a field with autoFocus takes it at once
   useEffect(() => {
@@ -68,20 +60,16 @@ export function useFocusInside(ref) {
   }, [ref, before]);
 }
 
-// ---------- Back ----------
-
 // The browser has already gone back when it tells us. So we go forward again before react-router hears of it, and then
 // close what is on top. react-router numbers its entries in history.state.idx.
 const place = () => window.history.state?.idx;
-let at = place();       // the entry of the page on the screen
-let returnTo = null;    // on the way back to it
+let at = place();
+let returnTo = null;
 let late = 0;
-let wanted = false;     // the page itself goes back
+let wanted = false;
 
-/** after every change of the address */
 export const notePlace = () => { at = place(); };
 
-/** goes back in the history, for a page that wants it: nothing asks or closes */
 export function stepBack(navigate) {
   wanted = true;
   navigate(-1);
@@ -105,8 +93,6 @@ window.addEventListener('popstate', (e) => {
   returnTo = at;
   window.history.go(at - place());
 }, true);
-
-// ---------- links and closing the window ----------
 
 document.addEventListener('click', (e) => {
   const a = e.target.closest?.('a[href]');

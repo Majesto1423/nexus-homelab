@@ -1,4 +1,3 @@
-// What the forms of the homelab accept, and that older entries stay editable.
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -49,7 +48,6 @@ test('subnets', async () => {
   ]);
   const s = (await admin.post('/api/subnets', base)).data;
   assert.equal(s.cidr, '192.168.1.0/24');
-  // the whole form is sent, the net moves and the gateway does not
   assert.match((await admin.put(`/api/subnets/${s.id}`, { ...base, cidr: '10.1.0.0/24' })).data.error, /liegt nicht im Netz 10\.1\.0\.0\/24/);
   assert.equal((await admin.put(`/api/subnets/${s.id}`, { ...base, cidr: '10.1.0.7/24', gateway: '10.1.0.1', dhcp_range: '' })).data.cidr, '10.1.0.0/24');
   assert.equal((await admin.post('/api/subnets', { name: 'Punkt zu Punkt', cidr: '203.0.113.9/32', gateway: '172.31.1.1' })).status, 200);

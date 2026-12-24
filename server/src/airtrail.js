@@ -2,12 +2,8 @@ import { Agent, request } from 'undici';
 import { getSetting } from './db.js';
 import { HttpError, trimSlashes } from './util.js';
 
-// AirTrail (self-hosted flight log), public API v1 with a personal API key.
-// The portal talks to it server-side only; the browser just gets links to the AirTrail web UI.
-
 export const AIRTRAIL_DEFAULTS = { url: '', publicUrl: '', apiKey: '', verifyTls: false };
 
-// scopes the travel tab uses; the key may have more
 export const NEEDED_SCOPES = ['profile.read', 'flight.read.own', 'flight.create.own', 'reference_data.read'];
 export const OPTIONAL_SCOPES = ['stats.read'];
 
@@ -61,7 +57,7 @@ async function call(path, { method = 'GET', body, override } = {}) {
   }
   const raw = await res.body.text().catch(() => '');
   let json = null;
-  try { json = raw ? JSON.parse(raw) : null; } catch { /* not json */ }
+  try { json = raw ? JSON.parse(raw) : null; } catch {}
   if (res.statusCode >= 400) {
     const e = json?.error;
     if (res.statusCode === 401) throw new HttpError(502, 'AirTrail lehnt den API-Schlüssel ab (401).');
@@ -108,7 +104,6 @@ const airport = (a) => (a ? {
   tz: a.timezone || null,
 } : null);
 
-// an instant → wall-clock date and time at the airport, for display next to the portal's own bookings
 export function localParts(iso, tz) {
   const ms = Date.parse(iso || '');
   if (Number.isNaN(ms)) return null;
@@ -144,7 +139,7 @@ function flight(f) {
   };
 }
 
-// flights between two dates (inclusive); the API sorts by date descending, so paging stops once it is past `from`
+// the API sorts by date descending, so paging stops once it is past `from`
 export async function flightsBetween(from, to) {
   const out = [];
   let cursor = null;
@@ -171,7 +166,6 @@ async function airportById(id) {
   return airport((await call(`/airports/${Number(id)}`)).data);
 }
 
-// null for a figure AirTrail does not send (any more)
 export async function stats() {
   const { data } = await call('/stats');
   const s = Object.fromEntries(['flights', 'distanceKm', 'durationSeconds', 'airports'].map((k) => [k, Number.isFinite(data?.[k]) ? data[k] : null]));
@@ -179,7 +173,6 @@ export async function stats() {
   return s;
 }
 
-// "LH 232", "LH232", "4U 123" → airline IATA + flight number
 const FLIGHT_NO = /^([A-Z0-9]{2})\s?(\d{1,4}[A-Z]?)$/i;
 
 async function airlineFor(flightNumber) {
@@ -190,11 +183,10 @@ async function airlineFor(flightNumber) {
     const hit = (r.data || []).find((a) => (a.iata || '').toUpperCase() === m[1].toUpperCase());
     return hit?.id ?? null;
   } catch {
-    return null; // without the airline the flight is still worth saving
+    return null;
   }
 }
 
-// local wall-clock time at an airport → ISO 8601 with that airport's UTC offset
 function offsetMinutes(utcMs, tz) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
     timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
@@ -213,7 +205,7 @@ export function zonedIso(date, time, tz) {
     off = offsetMinutes(wall, tz);
     off = offsetMinutes(wall - off * 60000, tz); // second pass for days when the clocks change
   } catch {
-    off = 0; // unknown time zone: treat as UTC rather than failing
+    off = 0;
   }
   const sign = off < 0 ? '-' : '+';
   const abs = Math.abs(off);
@@ -225,7 +217,6 @@ const CLASSES = ['economy', 'economy+', 'business', 'first', 'private'];
 const REASONS = ['leisure', 'business', 'crew', 'other'];
 const opt = (v, list) => (list.includes(v) ? v : null);
 
-// b: a trip booking (kind flight), body: { fromId, toId, seat, seatNumber, seatClass, flightReason, flightNumber }
 export async function createFromBooking(b, trip, body) {
   if (!b.start_date) throw new HttpError(400, 'Bitte zuerst das Abflugdatum in der Buchung eintragen');
   const fromId = Number(body.fromId);

@@ -1,8 +1,7 @@
 import { downloadBlob } from './api.js';
 import { todayIso } from './planner.js';
 
-// The network plan as a picture for the documentation: the SVG on screen with its colours written into every
-// element (the page's CSS variables mean nothing outside of it), the font built in, and as PNG drawn from that.
+// The colours are written into every element: the page's CSS variables mean nothing outside of it.
 
 const PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing'];
 
@@ -17,7 +16,6 @@ const asDataUrl = (blob) => new Promise((resolve, reject) => {
   r.readAsDataURL(blob);
 });
 
-// @font-face rules of the families in use, Latin only, with the files inlined
 async function fontCss(families) {
   const rules = [];
   for (const sheet of document.styleSheets) {
@@ -42,7 +40,6 @@ async function fontCss(families) {
   return out.join('');
 }
 
-// SVG text of the plan within `box` ({ x, y, w, h } in plan units)
 export async function planSvg(svg, box, background) {
   const clone = svg.cloneNode(true);
   const src = [svg, ...svg.querySelectorAll('*')];

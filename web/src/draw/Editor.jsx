@@ -12,9 +12,6 @@ import { ColorPicker, ColorPopover } from './ColorPicker.jsx';
 import { BLENDS, DrawEngine, emptyMesh, hasMesh, imageCorners, loadImage, warpPoint } from './engine.js';
 import Slider from './Slider.jsx';
 
-// The drawing editor: tool rail left, canvas in the middle, brush settings and layers on the right.
-// Pen pressure, two-finger zoom/pan on touch, Ctrl+V / drag & drop for pictures, autosave.
-
 const TOOLS = [
   ['brush', 'Pinsel', Brush, 'B'],
   ['eraser', 'Radierer', Eraser, 'E'],
@@ -46,7 +43,6 @@ async function loadDrawing(id) {
   return eng;
 }
 
-// one save: title, layer list and the layers the server does not have like this yet
 async function sendDrawing(url, { eng }) {
   const { doc, files, sent } = await eng.savePayload();
   const fd = new FormData();
@@ -82,7 +78,7 @@ export default function Editor({ id }) {
   const [lockRatio, setLockRatio] = useState(true);
   const [allLayers, setAllLayers] = useState(true);
   const [asBackground, setAsBackground] = useState(false);
-  const selectionRef = useRef(null); // lasso polygon in document pixels
+  const selectionRef = useRef(null);
   const [selection, setSelection] = useState(false);
   const [cutting, setCutting] = useState(false);
   const rootRef = useRef();
@@ -103,8 +99,6 @@ export default function Editor({ id }) {
     setPrefs({ color, recent });
   }, [setPrefs]);
 
-  // ---------------- rendering ----------------
-
   const render = useCallback(() => {
     frameRef.current = 0;
     const eng = engRef.current;
@@ -120,7 +114,6 @@ export default function Editor({ id }) {
     ctx.scale(v.scale, v.scale);
     ctx.imageSmoothingEnabled = v.scale < 2;
     if (!eng.background) {
-      // checkerboard for transparency, in screen-sized squares
       const sq = 10 / v.scale;
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, eng.width, eng.height);
@@ -137,16 +130,13 @@ export default function Editor({ id }) {
     eng.composite(ctx);
     ctx.restore();
 
-    // document edge
     ctx.strokeStyle = 'rgba(0,0,0,.25)';
     ctx.lineWidth = 1;
     ctx.strokeRect(Math.round(v.x) - 0.5, Math.round(v.y) - 0.5, Math.round(eng.width * v.scale) + 1, Math.round(eng.height * v.scale) + 1);
-    // the preview shows only the picture: no frames, grids or brush outline
     if (previewRef.current) return;
 
     const p = prefsRef.current;
     const l = eng.active;
-    // transform frame of the active image layer
     if (p.tool === 'move' && l?.type === 'image' && l.visible) {
       const { pt, hw, hh } = imageCorners(l);
       const toS = (q) => ({ x: v.x + q.x * v.scale, y: v.y + q.y * v.scale });
@@ -174,7 +164,6 @@ export default function Editor({ id }) {
         }
       }
     }
-    // free-warp grid of the selected picture
     if (p.tool === 'warp' && l?.type === 'image' && l.visible) {
       const n = l.mesh?.n || p.meshN;
       const toS = (lx, ly) => toScreen(localToDoc(l, lx, ly));
@@ -205,7 +194,6 @@ export default function Editor({ id }) {
         }
       }
     }
-    // lasso: the line being drawn, or the finished selection
     const sel = gestureRef.current?.kind === 'lasso' ? gestureRef.current.pts : selectionRef.current;
     if (sel && sel.length > 1) {
       ctx.beginPath();
@@ -220,7 +208,6 @@ export default function Editor({ id }) {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    // brush outline under the pointer
     const hv = hoverRef.current;
     if (hv && (p.tool === 'brush' || p.tool === 'eraser') && !gestureRef.current?.pinch) {
       const r = ((p.tool === 'eraser' ? p.eraserSize : p.size) * v.scale) / 2;
@@ -238,12 +225,10 @@ export default function Editor({ id }) {
     if (!frameRef.current) frameRef.current = requestAnimationFrame(render);
   }, [render]);
 
-  // screen position of the handles of an image layer
   function toScreen(q) { const v = viewRef.current; return { x: v.x + q.x * v.scale, y: v.y + q.y * v.scale }; }
   function rotHandle(l) {
     const { pt, hh, c, s } = imageCorners(l);
     const top = toScreen(pt(0, -hh));
-    // 28 px further out, along the layer's "up"
     return { x: top.x + 28 * s, y: top.y - 28 * c };
   }
   function handles(l) {
@@ -258,7 +243,7 @@ export default function Editor({ id }) {
     out.push({ kind: 'rotate', ...rotHandle(l) });
     return out;
   }
-  // a point in the picture's own pixels (top-left 0/0, before scale and turn) to the document, and back
+  // lx, ly: the picture's own pixels (top-left 0/0, before scale and turn)
   function localToDoc(l, lx, ly) {
     const X = (lx - l.w / 2) * l.sx * (l.flipX ? -1 : 1);
     const Y = (ly - l.h / 2) * l.sy * (l.flipY ? -1 : 1);
@@ -309,8 +294,6 @@ export default function Editor({ id }) {
     requestRender();
   }, [requestRender]);
 
-  // ---------------- loading and saving ----------------
-
   const saving = useAutosave(`/api/drawings/${id}`, { name: `„${engRef.current?.title || 'Zeichnung'}“`, delay: 1500, send: sendDrawing });
   const { data: eng, error, reload } = useLoad(id, () => saving.inTurn(async () => {
     // closed before its last changes were saved: go on with those instead of the older state on the server
@@ -324,7 +307,6 @@ export default function Editor({ id }) {
   }));
   engRef.current = eng;
 
-  // canvas follows its box
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap || !eng) return undefined;
@@ -343,8 +325,6 @@ export default function Editor({ id }) {
     ro.observe(wrap);
     return () => ro.disconnect();
   }, [eng, fitView, requestRender]);
-
-  // ---------------- pictures ----------------
 
   const addPicture = useCallback(async (url, name, opts = {}) => {
     const eng = engRef.current;
@@ -380,8 +360,6 @@ export default function Editor({ id }) {
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
   }, [uploadPicture, picking]);
-
-  // ---------------- pointer input ----------------
 
   const docPoint = (e) => {
     const r = canvasRef.current.getBoundingClientRect();
@@ -497,7 +475,6 @@ export default function Editor({ id }) {
         }
         if (insideImage(l, p)) { gestureRef.current = { kind: 'move-image', before, layer: l, start: p }; return; }
       }
-      // outside the selected picture (or a locked layer selected): take the topmost picture under the pointer
       const under = [...eng.layers].reverse().find((x) => x.type === 'image' && x.visible && !x.locked && insideImage(x, p));
       if (under && (l.type === 'image' || l.locked)) {
         eng.activeId = under.id;
@@ -586,7 +563,6 @@ export default function Editor({ id }) {
       if (e.shiftKey) rot = Math.round(rot / (Math.PI / 12)) * (Math.PI / 12);
       l.rot = rot;
     } else {
-      // corner / edge: the opposite corner or edge stays where it is
       const c = Math.cos(b.rot);
       const s = Math.sin(b.rot);
       const dx = p.x - g.anchor.x;
@@ -666,8 +642,6 @@ export default function Editor({ id }) {
     return () => c.removeEventListener('wheel', onWheel);
   }, [onWheel, eng]);
 
-  // ---------------- keyboard ----------------
-
   useEffect(() => {
     const onKey = (e) => {
       const eng = engRef.current;
@@ -696,11 +670,9 @@ export default function Editor({ id }) {
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onUp);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); };
-  }, [setPrefs, fitView, zoomAt, requestRender, picking]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [setPrefs, fitView, zoomAt, requestRender, picking]);
 
   useEffect(() => { requestRender(); }, [prefs.tool, requestRender]);
-
-  // ---------------- preview (full screen, before/after) ----------------
 
   function setPreview(on) {
     const eng = engRef.current;
@@ -712,7 +684,6 @@ export default function Editor({ id }) {
     const root = rootRef.current;
     if (on && root?.requestFullscreen && !document.fullscreenElement) root.requestFullscreen().catch(() => {});
     if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    // the stage changes size: fit once it has
     setTimeout(fitView, 120);
   }
   useEffect(() => {
@@ -721,10 +692,7 @@ export default function Editor({ id }) {
     return () => document.removeEventListener('fullscreenchange', onFs);
   });
 
-  // ---------------- lasso actions ----------------
-
-  // cut: the pixels inside become their own picture (to move, stretch, wrap); copy keeps them in place too;
-  // delete only removes them. Pictures turn into pixels first, as only paint layers can lose pixels.
+  // Pictures turn into pixels first, as only paint layers can lose pixels.
   async function lassoAction(mode) {
     const eng = engRef.current;
     const pts = selectionRef.current;
@@ -769,8 +737,6 @@ export default function Editor({ id }) {
     }
   }
 
-  // ---------------- export ----------------
-
   const exportPng = async (background) => {
     const eng = engRef.current;
     const blob = await eng.renderTo(Math.max(eng.width, eng.height), { background });
@@ -782,8 +748,6 @@ export default function Editor({ id }) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   };
-
-  // ---------------- UI ----------------
 
   if (!eng) return <PageSkeleton error={error} onRetry={reload}><Link className="btn sm" to="/draw">Zu den Zeichnungen</Link></PageSkeleton>;
 
@@ -915,7 +879,6 @@ export default function Editor({ id }) {
 const WRAP_KEYS_SET = (l) => ['wrap', 'tilt', 'taper', 'shade', 'ink'].some((k) => l[k]);
 const WRAP_LOOK = { wrap: 0.75, tilt: 0.15, taper: 0, shade: 0.35, ink: 0.3 };
 
-// "Um den Arm wickeln": cylinder warp of the selected picture, plus a tattoo look for it
 function WrapPanel({ eng, layer, act, prefs, setPrefs }) {
   const start = useRef(null);
   const set = (k) => (v) => eng.setLayer(layer.id, { [k]: v }, { record: false });
@@ -966,7 +929,6 @@ function WrapPanel({ eng, layer, act, prefs, setPrefs }) {
   );
 }
 
-// a drawing has to become a picture before it can be wrapped
 function MotifPanel({ eng, layer, onAdd }) {
   const [busy, setBusy] = useState(false);
   const run = async () => {
@@ -1172,7 +1134,6 @@ function LayersPanel({ eng, act }) {
   );
 }
 
-// small preview of a layer, redrawn when the layer changes
 function LayerThumb({ layer, eng }) {
   const ref = useRef();
   const stamp = `${layer.rev}-${layer.x}-${layer.y}-${layer.sx}-${layer.sy}-${layer.rot}-${layer.flipX}-${layer.flipY}-${eng.version}`;

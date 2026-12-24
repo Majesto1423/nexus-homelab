@@ -8,7 +8,6 @@ import { MODULES } from '../modules.js';
 import { hashPassword } from '../passwords.js';
 import { HttpError, ah, trimSlashes } from '../util.js';
 
-// Accounts and their rights (Einstellungen → Benutzer). Only admins get here.
 export const usersRouter = express.Router();
 usersRouter.use('/users', adminOnly);
 
@@ -19,7 +18,6 @@ const cleanPerms = (input) => {
   return out;
 };
 
-// The address of an account is the one its own messages go to (Einstellungen → E-Mail), there is only one of them
 const mailOf = (user) => runAs(user, () => getSetting('smtp', SMTP_DEFAULTS).to || '');
 const setMail = (id, to) => runAs(id, () => setSetting('smtp', { ...getSetting('smtp', SMTP_DEFAULTS), to }));
 
@@ -55,17 +53,15 @@ function checkName(name, exceptId = 0) {
 
 const otherAdmin = (id) => allUsers().some((u) => u.admin && u.id !== id);
 
-// ---------- Invitations ----------
-
-// The address people open Nexus with is only known to the browser of the admin
+// only the browser of the admin knows the address people open Nexus with
 function originOf(value) {
   const url = trimSlashes(String(value || '').trim());
   if (!/^https?:\/\/[^\s/?#@]+$/i.test(url)) throw new HttpError(400, 'Die Adresse von Nexus für den Link fehlt');
   return url;
 }
 
-// Makes the link and sends it. The admin gets it as well: to pass it on when the mail did not go out. The token is
-// behind a #, so it does not end up in the log of a proxy.
+// The token is behind a #, so it does not end up in the log of a proxy. The admin gets the link too, in case the mail
+// did not go out.
 async function invite(req, id, origin) {
   const user = find(id);
   const email = mailOf(user);
@@ -96,7 +92,7 @@ usersRouter.post('/users', ah(async (req, res) => {
   const email = mailAddress(b.email);
   const origin = b.invite ? originOf(b.url) : null;
   if (b.invite && !email) throw new HttpError(400, 'Für eine Einladung fehlt die E-Mail-Adresse');
-  // somebody who is invited chooses the password; until then nobody knows the one that is stored
+  // nobody knows this password: whoever is invited chooses their own
   const password = b.invite ? crypto.randomBytes(24).toString('base64url') : b.password;
   validateCredentials({ username: String(b.username).trim(), password });
   const hash = await hashPassword(password);
@@ -110,13 +106,12 @@ usersRouter.post('/users', ah(async (req, res) => {
     setSetting('accounts', { ...accounts, lastId: id });
     return id;
   })();
-  // not before the account is there: this opens its own database
+  // opens the database of the account, so not before it exists
   if (email) setMail(id, email);
   const invitation = b.invite ? await invite(req, id, origin) : undefined;
   res.json({ ...answer(req), invitation });
 }));
 
-// once more, or for the first time, as long as nobody has used the account
 usersRouter.post('/users/:id(\\d+)/invite', ah(async (req, res) => {
   const user = find(req.params.id);
   const origin = originOf(req.body?.url);
@@ -132,20 +127,18 @@ usersRouter.put('/users/:id(\\d+)', (req, res) => {
   const username = 'username' in b ? checkName(b.username, user.id) : user.username;
   const admin = 'admin' in b ? Boolean(b.admin) : user.admin;
   if (user.admin && !admin && !otherAdmin(user.id)) throw new HttpError(400, 'Mindestens ein Konto muss Admin bleiben');
-  // an address that stays as it is, is not checked: admins could enter several of them under Einstellungen → E-Mail
+  // not checked when unchanged: admins could enter several addresses under Einstellungen → E-Mail
   const email = 'email' in b && String(b.email ?? '').trim() !== mailOf(user) ? mailAddress(b.email) : null;
   db.prepare('UPDATE shared.users SET username = ?, is_admin = ?, permissions = ? WHERE id = ?')
     .run(username, admin ? 1 : 0, JSON.stringify('perms' in b ? cleanPerms(b.perms) : user.perms), user.id);
   if (email !== null) {
     setMail(user.id, email);
-    // the link went to the old address, which may have been a typo
     db.prepare('UPDATE shared.users SET invite_hash = NULL, invite_expires = NULL WHERE id = ?').run(user.id);
   }
   if (admin !== user.admin || 'perms' in b) accountChanged(user.id);
   res.json(answer(req));
 });
 
-// a new password for somebody who forgot it, or whose phone with the codes is gone; all their devices are signed out
 usersRouter.post('/users/:id(\\d+)/reset', ah(async (req, res) => {
   const user = find(req.params.id);
   if (user.id === req.user.id) throw new HttpError(400, 'Das eigene Passwort änderst du unter Sicherheit');
@@ -161,7 +154,7 @@ usersRouter.post('/users/:id(\\d+)/reset', ah(async (req, res) => {
   res.json(answer(req));
 }));
 
-// deletes the account with everything private; what the person added to common modules stays
+// what the person added to common modules stays
 usersRouter.delete('/users/:id(\\d+)', (req, res) => {
   const user = find(req.params.id);
   if (user.id === req.user.id) throw new HttpError(400, 'Das eigene Konto kannst du nicht löschen');

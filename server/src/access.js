@@ -1,14 +1,11 @@
 import { currentUser, db, setSourceCheck } from './db.js';
 
-// Who may do what. Every account has, for each area, no access, 'view' or 'edit'; an admin may do everything.
-// An area is a module (modules.js) or one of EXTRA_AREAS. This file decides for every address of the API which
-// area it belongs to. An address that is not listed is open to admins only, so a new route that was forgotten here
-// is locked and not public.
+// Which area each API address belongs to. An address that is not listed is open to admins only, so a forgotten route is
+// locked, not public.
 
 // Keep in sync with web/src/access.js
 export const EXTRA_AREAS = ['letters', 'homeassistant'];
 
-// [first part of the address after /api, area]; the first match counts
 const AREA_OF = [
   ['planner', 'planner'],
   ['finance', 'finance'],
@@ -31,33 +28,28 @@ const AREA_OF = [
   ['letters', 'letters'],
   ['files', 'files'],
   ['widgets/ha', 'homeassistant'],
-  // how much space is left, shown under Dateien
   ['system', 'files'],
 ];
 
-// for everybody who is signed in: the handlers themselves only return or change what belongs to the person
+// the handlers themselves only return or change what belongs to the person
 const OPEN = [
   ['GET', /^modules$/], ['GET', /^search$/], ['GET', /^links$/], ['GET', /^dashboard(\/today)?$/],
   ['*', /^dashboard\/layout$/], ['*', /^appearance$/], ['*', /^widgets\/(notes|bookmarks)$/], ['*', /^widgets\/weather(\/|$)/],
-  // pictures have random names; uploading one is needed by many editors
   ['*', /^images(\/|$)/],
   ['*', /^alerts$/],
-  // the own part of the settings; routes/system.js keeps the rest for admins
   ['GET', /^settings$/], ['*', /^settings\/(alerts|ntfy|smtp|steam|jellyfin|airtrail|spotify)(\/test|\/login)?$/],
 ];
 
 // Changes nothing, although it is not a GET: allowed with 'view'
 const READING = [
   /^ping$/, /^wan\/check$/, /^services\/\d+\/check$/,
-  // listening does not change anything of the portal's data
   /^spotify\/(play|player\/.*|token)$/,
-  // the own calendar feed and reminders of somebody who may only look at the planner
   /^planner\/(settings|ics\/token|summary\/test)$/,
 ];
 
 export const isAdmin = () => Boolean(currentUser()?.admin);
 
-/** may the person this code runs for see (or edit) an area? Code that runs for nobody (monitoring) may */
+/** code that runs for nobody (monitoring) may see everything */
 export function can(area, level = 'view', user = currentUser()) {
   if (!user || user.admin) return true;
   const have = user.perms?.[area];
@@ -88,16 +80,15 @@ export function adminOnly(req, res, next) {
   res.status(403).json({ error: 'Das darf nur ein Admin', code: 'forbidden' });
 }
 
-// Connections that stay open (a VM console, live values) are only checked when they start, so they are closed as soon
-// as the account behind them changes or their session ends; the page connects again if it still may
-const live = new Map(); // user id → Set of { session, close }
+// Rights of connections that stay open are only checked at the start, so they are closed when the account or session
+// changes.
+const live = new Map();
 export function whileAllowed(user, close) {
   const connection = { session: user.session, close };
   if (!live.has(user.id)) live.set(user.id, new Set());
   live.get(user.id).add(connection);
   return () => live.get(user.id)?.delete(connection);
 }
-/** after sessions were deleted (signed out, new password, run out): ends what is still open in them */
 export function sessionsEnded() {
   const session = db.prepare('SELECT 1 FROM sessions WHERE rowid = ?');
   for (const connections of live.values()) {
@@ -108,7 +99,6 @@ export function sessionsEnded() {
     }
   }
 }
-/** on shutdown: end every open console and live connection */
 export function closeAllLive() {
   for (const userId of [...live.keys()]) accountChanged(userId);
 }
@@ -118,9 +108,7 @@ export function accountChanged(userId) {
   for (const { close } of list) try { close(); } catch {}
 }
 
-/** for handlers that also write to another area, e.g. a wish that goes into the inventory */
 export const mayWrite = (area) => can(area, 'edit');
 
-// what an alert is about; alerts about logins and the internet connection are for admins
 const SOURCE_AREA = { Dienst: 'services', Proxmox: 'proxmox', Backup: 'proxmox', Festplatte: 'proxmox', Netzwerk: 'network', Inventar: 'inventory' };
 setSourceCheck((source) => isAdmin() || (SOURCE_AREA[source] ? can(SOURCE_AREA[source]) : false));

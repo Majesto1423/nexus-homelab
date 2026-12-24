@@ -1,6 +1,5 @@
-// Small motion helpers. Everything here honours the "Bewegung" setting (Einstellungen → Design) and the
-// system's "reduce motion": then nothing moves. CSS animations are switched off by the custom stylesheet;
-// the Web Animations started here are not, so they ask motionOk() first.
+// CSS animations are switched off by the custom stylesheet; the Web Animations started here are not, so they ask
+// motionOk() first.
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { getCustom } from './theme.js';
 
@@ -20,10 +19,8 @@ export function motionOk() {
 export const EASE_OUT = 'cubic-bezier(.2, .8, .2, 1)';
 export const EASE_IN = 'cubic-bezier(.4, 0, 1, 1)';
 
-/* ---------- leaving ----------
-   React removes an element at once. To let it fade out, the detached node is put back where it was for the
-   length of its exit animation: inert, not clickable, and removed again when the animation ends. React no
-   longer knows the node, so it never touches it again. */
+/* React removes an element at once. The detached node is put back for the length of its exit animation; React no
+   longer knows it and never touches it again. */
 export function playExit(node, parent, next, run) {
   if (!node || !parent?.isConnected || node.isConnected) return;
   node.setAttribute('inert', '');
@@ -40,7 +37,6 @@ export function playExit(node, parent, next, run) {
   setTimeout(done, 1000); // safety net, e.g. when the tab is hidden and animations stall
 }
 
-// on unmount, keep the element on screen while `run(node)` animates it away
 export function useExit(ref, run) {
   const runRef = useRef(run);
   runRef.current = run;
@@ -56,9 +52,7 @@ export function useExit(ref, run) {
   }, [ref]);
 }
 
-/* ---------- unfolding ----------
-   For content that is shown or hidden as a whole ({open && <Unfold>…</Unfold>}): it grows to its height
-   when it appears and shrinks away when it goes. The wrapper has no padding, so height 0 means hidden. */
+/* The wrapper has no padding, so height 0 means hidden. */
 export function Unfold({ className = '', children, ...rest }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
@@ -78,11 +72,8 @@ export function Unfold({ className = '', children, ...rest }) {
   return <div ref={ref} className={`unfold ${className}`} {...rest}>{children}</div>;
 }
 
-/* ---------- lists ----------
-   useListMotion() goes on the element that holds the entries. After every render it compares where its
-   children were and are: moved entries slide to their new place, new ones fade in, removed ones fade out
-   where they stood while the rest closes up. React keeps the same DOM node for the same key, so nodes are
-   matched by identity. Many changes at once (a new filter, another week) count as a reload: no fades. */
+/* React keeps the same DOM node for the same key, so nodes are matched by identity. Many changes at once (a new
+   filter, another week) count as a reload: no fades. */
 const MOVE_MS = 260;
 const BIG_CHANGE = 6;
 
@@ -105,7 +96,6 @@ export function useListMotion({ enter = true, exit = true } = {}) {
     const moves = [];
     const added = [];
     for (const el of kids) {
-      // where it is seen now (a running slide included) and where the layout puts it
       const seen = el._lmAnim ? relRect(el, box, cont) : null;
       if (el._lmAnim) { el._lmAnim.cancel(); el._lmAnim = null; }
       const at = relRect(el, box, cont);
@@ -158,16 +148,12 @@ export function useListMotion({ enter = true, exit = true } = {}) {
   return ref;
 }
 
-// the same as an element: <MotionList className="…">{entries}</MotionList>, also usable inside a .map()
 export function MotionList({ as: Tag = 'div', enter, exit, children, ...rest }) {
   const ref = useListMotion({ enter, exit });
   return <Tag ref={ref} {...rest}>{children}</Tag>;
 }
 
-/* ---------- numbers ----------
-   <Count>{text}</Count>: a figure counts from its old value to the new one (from 0 when it first appears).
-   The text keeps its formatting; only a text with exactly one German-formatted number counts, anything else
-   (two numbers, a date, "keine") is shown as it is. */
+/* Only a text with exactly one German-formatted number counts up, anything else (a date, "keine") is shown as it is. */
 const NUM = /-?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\d+(?:,\d+)?/g;
 
 function parseFigure(text) {
@@ -217,9 +203,7 @@ export function Count({ children, duration = 650, className = '' }) {
   return <span ref={ref} className={`count ${className}`}>{text}</span>;
 }
 
-/* ---------- page change ----------
-   The page fades in when you switch modules (not within one). Only opacity: a transform on <main> would make
-   it the frame of every position:fixed element inside (drawers, the music view) for the length of the fade. */
+/* Only opacity: a transform on <main> would make it the frame of every position:fixed element inside. */
 export function usePageEnter(ref, key) {
   const first = useRef(true);
   useEffect(() => {
@@ -230,10 +214,7 @@ export function usePageEnter(ref, key) {
   }, [ref, key]);
 }
 
-/* ---------- tabs ----------
-   When the selected tab of a tab bar or segmented control changes, its marking (background, shadow,
-   underline, border, whatever the design gives it) glides from the old tab to the new one. Works for every
-   such bar at once: it watches the class "on" moving between siblings. */
+/* Watches the class "on" moving between siblings, so it works for every tab bar at once. */
 const TAB_HOSTS = '.seg, .pve-tabs, .mv-tabs, .tr-tabs, .mu-tabs, .board-tabs, .dash-tabs';
 const COPY = ['backgroundColor', 'boxShadow', 'borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomLeftRadius', 'borderBottomRightRadius',
   'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderTopStyle', 'borderRightStyle', 'borderBottomStyle', 'borderLeftStyle',

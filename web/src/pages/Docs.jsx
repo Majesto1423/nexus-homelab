@@ -43,7 +43,6 @@ const TEMPLATES = [
 const wordsText = (n) => `${n.toLocaleString('de-DE')} ${n === 1 ? 'Wort' : 'Wörter'}`;
 const readMin = (n) => Math.max(1, Math.round(n / 200));
 
-// headings in the editor's HTML for the table of contents
 function headingsOf(html) {
   const out = [];
   const re = /<h([1-3])[^>]*>([\s\S]*?)<\/h\1>/gi;
@@ -62,7 +61,7 @@ const countWords = (html) => {
 function DocEditor({ id, folders, onSaved, onDeleted }) {
   const [doc, setDoc] = useState(null);
   const [exporting, setExporting] = useState(false);
-  const [start, setStart] = useState(0); // the editor starts over with the text from another device
+  const [start, setStart] = useState(0);
   const saving = useAutosave(`/api/docs/${id}`, {
     name: `„${doc?.title || 'Dokument'}“`, version: 'updated_at',
     onSaved: (saved) => { setDoc((d) => d && { ...d, updated_at: saved.updated_at }); onSaved(saved); },
@@ -73,7 +72,7 @@ function DocEditor({ id, folders, onSaved, onDeleted }) {
 
   const [error, setError] = useState(null);
   const open = () => { setError(null); load().then(setDoc).catch(setError); };
-  useEffect(open, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(open, []);
 
   const change = (patch) => {
     setDoc((d) => ({ ...d, ...patch }));
@@ -237,7 +236,6 @@ export default function Docs() {
   const [closed, setClosedState] = useState(() => pref.get('closed', {}));
   const toggleFolder = (f) => setClosedState((c) => { const n = { ...c, [f]: !c[f] }; pref.set('closed', n); return n; });
 
-  // back on the overview: refresh previews and word counts of edited docs
   const before = useRef(id);
   useEffect(() => { if (before.current && !id) load(); before.current = id; }, [id, load]);
 

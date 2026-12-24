@@ -10,9 +10,6 @@ import { importImage } from './files.js';
 import { bookExpense } from './finance.js';
 import { moduleJob } from '../modules.js';
 
-// Wunschliste: things to buy some day, with the shop price watched over time. "Gekauft" books the expense
-// in Finanzen and puts the thing into the Inventar (with warranty).
-
 const WISHES = `(
   id INTEGER PRIMARY KEY,
   title TEXT NOT NULL,
@@ -50,13 +47,13 @@ personalSchema(() => {
   );
   `);
 
-  // savings goals left Finanzen on 2026-12-15; the column pointed at the dropped fin_goals table, and SQLite
-  // refuses every insert or delete on a table whose foreign key names a table that is gone
+  // SQLite refuses every insert or delete on a table whose foreign key names a table that is gone (fin_goals, dropped
+  // 2026-12-15)
   for (const col of ['goal_id', 'closed_goal']) {
     if (db.prepare(`SELECT 1 FROM pragma_table_info('wishes') WHERE name = '${col}'`).get()) db.exec(`ALTER TABLE wishes DROP COLUMN ${col}`);
   }
 
-  // the Inventar is in the common database, and a foreign key can't point into another file
+  // a foreign key can't point into another database file
   if (/REFERENCES\s+"?inventory/i.test(db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'wishes'").get().sql)) {
     const cols = db.prepare("SELECT name FROM pragma_table_info('wishes')").all().map((c) => c.name).join(', ');
     db.pragma('foreign_keys = OFF');
@@ -95,8 +92,6 @@ export function priceOf(v) {
   const n = Number(s);
   return Number.isFinite(n) && n > 0 && n < 1e7 ? round(n) : null;
 }
-
-// ---------- reading a product page (see html.js: linear scans only, pages can be megabytes) ----------
 
 const ENTITIES = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', euro: '€', auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', ndash: '–', mdash: '—', reg: '®', trade: '™' };
 const codePoint = (n) => (Number.isInteger(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ');
@@ -137,7 +132,6 @@ export function productFromHtml(html, pageUrl) {
     const p = priceOf(meta['product:price:amount'] || meta['og:price:amount'] || meta.price || meta['twitter:data1']);
     if (p) offer = { price: p, currency: meta['product:price:currency'] || meta['og:price:currency'] || meta.pricecurrency || null };
   }
-  // microdata on other tags: <span itemprop="price" content="199.00">
   if (!offer) {
     const at = low.indexOf('itemprop="price"');
     if (at >= 0) {
@@ -181,13 +175,10 @@ async function preview(url) {
   return productFromHtml(page.html, page.url);
 }
 
-// remote images are copied so the card still shows them when the shop changes its links
 async function localImage(image) {
   if (!image || image.startsWith('/api/images/')) return image;
   try { return await importImage(image); } catch { return /^https:\/\/\S+$/.test(image) ? image.slice(0, 1000) : null; }
 }
-
-// ---------- rows ----------
 
 function recordPrice(id, price, date = isoDay()) {
   if (price == null) return;
@@ -239,8 +230,6 @@ function values(b, prev = null) {
   return v;
 }
 
-// ---------- price watch ----------
-
 async function notify(title, message, click) {
   const alerts = getSetting('alerts', ALERT_DEFAULTS);
   const jobs = [];
@@ -249,7 +238,7 @@ async function notify(title, message, click) {
   await Promise.all(jobs);
 }
 
-// fetches the shop page again; a price at or below the Wunschpreis sends one message (again only if it drops further)
+// one message per price, again only if it drops further
 export async function checkPrice(id, { quiet = false } = {}) {
   const w = db.prepare('SELECT * FROM wishes WHERE id = ?').get(id);
   if (!w?.url) throw new HttpError(400, 'Dieser Wunsch hat keinen Link');
@@ -295,8 +284,6 @@ export function startWishlist() {
   setInterval(run, 3 * 3600 * 1000);
 }
 
-// ---------- router ----------
-
 export const wishlistRouter = express.Router();
 
 wishlistRouter.get('/wishlist', (req, res) => {
@@ -322,7 +309,6 @@ wishlistRouter.post('/wishlist/preview', ah(async (req, res) => res.json(await p
 wishlistRouter.post('/wishlist', ah(async (req, res) => {
   const v = values(req.body || {});
   v.image = await localImage(v.image);
-  // watching the price is on by default when the page had one
   if (!('track' in (req.body || {})) && v.url && v.price != null) v.track = 1;
   const now = Date.now();
   const id = db.prepare(`INSERT INTO wishes (title, url, image, shop, price, currency, target_price, priority, category, note, gift, status, track, price_checked_at, created_at, updated_at)
@@ -337,7 +323,6 @@ wishlistRouter.put('/wishlist/:id', ah(async (req, res) => {
   if (!prev) throw new HttpError(404, 'Wunsch nicht gefunden');
   const v = values(req.body || {}, prev);
   if (v.image !== prev.image) v.image = await localImage(v.image);
-  // a new Wunschpreis or price may deserve a new message
   if (v.target_price !== prev.target_price) v.notified_price = null;
   db.prepare(`UPDATE wishes SET title = @title, url = @url, image = @image, shop = @shop, price = @price, currency = @currency, target_price = @target_price, priority = @priority,
     category = @category, note = @note, gift = @gift, status = @status, track = @track, notified_price = @notified_price, updated_at = @now WHERE id = @id`).run({ ...v, now: Date.now() });
@@ -352,7 +337,6 @@ wishlistRouter.delete('/wishlist/:id', (req, res) => {
 
 wishlistRouter.post('/wishlist/:id/check', ah(async (req, res) => res.json(await checkPrice(Number(req.params.id), { quiet: true }))));
 
-// bought: optional expense in Finanzen, optional Inventar entry
 wishlistRouter.post('/wishlist/:id/bought', (req, res) => {
   const w = db.prepare('SELECT * FROM wishes WHERE id = ?').get(Number(req.params.id));
   if (!w) throw new HttpError(404, 'Wunsch nicht gefunden');
@@ -383,7 +367,6 @@ wishlistRouter.post('/wishlist/:id/bought', (req, res) => {
   res.json(one(w.id));
 });
 
-// back on the list; with undo the booking and the Inventar entry made by "gekauft" go away again
 wishlistRouter.post('/wishlist/:id/reopen', (req, res) => {
   const w = db.prepare('SELECT * FROM wishes WHERE id = ?').get(Number(req.params.id));
   if (!w) throw new HttpError(404, 'Wunsch nicht gefunden');

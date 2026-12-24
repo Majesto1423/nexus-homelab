@@ -1,4 +1,3 @@
-// The backup under Einstellungen → Backup, and a restart on the same data (migrations must run twice without harm).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,7 +11,7 @@ let server;
 let admin;
 let leaId;
 const unpacked = tempDir('nexus-backup-test-');
-// the server's own temp folder, so the test can see that the backup cleans up after itself
+// the server's own temp folder, to see that the backup cleans up after itself
 const serverTmp = tempDir('nexus-backup-tmp-');
 
 before(async () => {

@@ -7,15 +7,11 @@ import { EXTRA_AREAS, MODULES, isDisabled } from '../modules.js';
 import { dateTime, relative } from '../format.js';
 import { Modal, Skeleton, copyText, toast, useBusy, useLoad } from './ui.jsx';
 
-// Einstellungen → Benutzer (admins only): accounts, and for each of them what they may see and change
-
 const AREAS = [...MODULES, ...EXTRA_AREAS];
 const SECTIONS = [...new Set(MODULES.map((m) => m.section))];
 const LEVELS = [['', 'Kein Zugriff'], ['view', 'Ansehen'], ['edit', 'Bearbeiten']];
-// what a new account starts with: everything that is private to it, and the common planner
 const START = Object.fromEntries(AREAS.filter((m) => !m.shared || m.id === 'planner').map((m) => [m.id, 'edit']));
 
-// how far somebody is who has not signed in yet
 const waiting = (u) => (!u.invited ? 'noch nie angemeldet' : u.invited > Date.now() ? `eingeladen, der Link gilt bis ${dateTime(u.invited)}` : 'Einladung abgelaufen');
 
 function summary(u) {
@@ -104,7 +100,6 @@ function UserDialog({ user, onDone, onClose }) {
   );
 }
 
-// the invitation could not be sent: the account is there, so the link can be passed on another way
 function LinkDialog({ invitation, onClose }) {
   return (
     <Modal title={`Einladung für ${invitation.username}`} onClose={onClose} asks={false} footer={<><div className="spacer" /><button type="button" className="btn primary" onClick={onClose}>Fertig</button></>}>
@@ -161,10 +156,9 @@ function DeleteDialog({ user, onDone, onClose }) {
   );
 }
 
-// onOwnMail: the own address was changed here, Einstellungen → E-Mail shows the same one
 export default function UserSettings({ SetCard, onOwnMail }) {
   const { data: users, error, reload, setData: setUsers } = useLoad('users', (signal) => api.get('/api/users', signal).then((r) => r.users));
-  const [dialog, setDialog] = useState(null); // { kind, user } or { kind: 'link', invitation }
+  const [dialog, setDialog] = useState(null);
   const [busy, once] = useBusy();
   const close = () => setDialog(null);
   const done = (r) => {
@@ -172,7 +166,6 @@ export default function UserSettings({ SetCard, onOwnMail }) {
     if (r.invitation?.error) setDialog({ kind: 'link', invitation: r.invitation });
     else close();
     if (r.invitation && !r.invitation.error) toast(`Einladung an ${r.invitation.email} verschickt`);
-    // own name or rights changed
     const me = r.users.find((u) => u.me);
     if (me) setUser({ ...currentUser(), username: me.username, admin: me.admin, perms: me.perms });
     if (me && me.email !== users.find((u) => u.me)?.email) onOwnMail(me.email);
@@ -214,7 +207,7 @@ export default function UserSettings({ SetCard, onOwnMail }) {
           <div className="set-row"><span className="set-row-text"><strong>Dateien</strong><small>Jeder hat eigene Dateien. Der Ordner „Gemeinsam“ ist für alle da, die Dateien nutzen dürfen.</small></span></div>
         </div>
       </SetCard>
-      {/* outside the settings column: it is a size container, and older browsers lay a dialog inside one over the column only */}
+      {/* the settings column is a size container: older browsers would lay a dialog inside it over the column only */}
       {createPortal(
         <>
           {dialog?.kind === 'edit' && <UserDialog user={dialog.user} onDone={done} onClose={close} />}

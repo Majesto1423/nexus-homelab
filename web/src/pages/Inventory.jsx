@@ -8,7 +8,7 @@ import ImagePicker from '../components/ImagePicker.jsx';
 import InventoryBoardModal, { STANDARD_FIELDS, boardIcon } from '../components/InventoryBoardModal.jsx';
 import { Count, MotionList } from '../motion.jsx';
 
-// per-browser preferences; storage can be unavailable (private mode), so never rely on it
+// storage can be unavailable (private mode)
 const pref = {
   get: (k, d) => { try { return localStorage.getItem(`inv.${k}`) ?? d; } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem(`inv.${k}`, v); } catch {} },
@@ -32,7 +32,6 @@ function WarrantyBadge({ value }) {
   return <span className="badge ok">Garantie bis {date(value)}</span>;
 }
 
-// form fields of one board: name, the board's standard fields, then its own fields
 function itemFields(board, boards, values) {
   const on = new Set(board?.fields || []);
   const std = {
@@ -136,7 +135,6 @@ export default function Inventory() {
   const { data: boards, error: noBoards, reload: loadBoards } = useLoad('boards', (signal) => api.get('/api/inventory-boards', signal));
   const { data: loaded, error: noItems, reload: loadItems } = useLoad('items', (signal) => api.get('/api/inventory', signal));
   const items = loaded || NONE;
-  // the global search links here with ?q=name, the dashboard with ?board=id
   const [params, setParams] = useSearchParams();
   const linked = params.get('q');
   const linkedBoard = params.get('board');
@@ -145,7 +143,7 @@ export default function Inventory() {
   const [query, setQuery] = useState(linked || '');
   const [category, setCategory] = useState('');
   const [sort, setSort] = useState('name');
-  useEffect(() => { if (linked || linkedBoard) setParams({}, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (linked || linkedBoard) setParams({}, { replace: true }); }, []);
   const [editing, setEditing] = useState(null);
   const [boardModal, setBoardModal] = useState(null);
   const [error, setError] = useState('');
@@ -156,8 +154,7 @@ export default function Inventory() {
 
   const boardById = useMemo(() => new Map((boards || []).map((b) => [b.id, b])), [boards]);
   const board = active === 'all' ? null : boardById.get(Number(active));
-  // a remembered board may have been deleted meanwhile
-  useEffect(() => { if (boards && active !== 'all' && !board) setActive('all'); }, [boards, board]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (boards && active !== 'all' && !board) setActive('all'); }, [boards, board]);
 
   const inBoard = useMemo(() => (board ? items.filter((i) => i.board_id === board.id) : items), [items, board]);
   const categories = useMemo(() => {
@@ -181,8 +178,6 @@ export default function Inventory() {
     const expired = inBoard.filter((r) => { const d = warrantyDays(r); return d !== null && d < 0; }).length;
     return { count: inBoard.length, value, soon, expired };
   }, [inBoard]);
-
-  // ---------- item dialog ----------
 
   const editBoard = editing ? boardById.get(Number(editing.board_id)) : null;
   const fieldsFor = (values) => itemFields(boardById.get(Number(values.board_id)), boards || [], values);

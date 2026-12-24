@@ -1,14 +1,12 @@
 import { HttpError } from './util.js';
 import { fetchFile } from './webfetch.js';
 
-// Openverse (openverse.org): openly licensed photos from Flickr, Wikimedia Commons and others, no API key.
-// Anonymous use allows roughly 20 requests per minute and 200 per day; preview images do not count.
-// The chosen photo is downloaded once and stored by the portal. OPENVERSE_API_URL only exists for local tests.
+// Anonymous use allows about 20 requests per minute and 200 per day. OPENVERSE_API_URL is only for tests.
 
 const API = (process.env.OPENVERSE_API_URL || 'https://api.openverse.org/v1').replace(/\/+$/, '');
 const UA = 'Nexus-Homelab-Portal/1.0 (self-hosted travel planner)';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PAGE_SIZE = 20; // the most Openverse allows without an account
+const PAGE_SIZE = 20;
 
 async function call(path) {
   let res;
@@ -30,7 +28,7 @@ const licenseLabel = (x) => {
   return `CC ${l.toUpperCase()}${x.license_version ? ` ${x.license_version}` : ''}`;
 };
 const SOURCES = { flickr: 'Flickr', wikimedia: 'Wikimedia Commons' };
-// the credit links come from third parties and end up as links on the trip page: web addresses only
+// credit links come from third parties: web addresses only
 const webUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null);
 
 const item = (x) => ({
@@ -75,7 +73,7 @@ function imageType(buf) {
   return null;
 }
 
-// looks the photo up by its id (the browser never hands over a URL) and downloads it with the LAN-safe fetch
+// by id: the browser never hands over a URL
 export async function download(id) {
   if (!UUID.test(String(id || ''))) throw new HttpError(400, 'Ungültiges Foto');
   const x = await call(`/images/${id}/`);

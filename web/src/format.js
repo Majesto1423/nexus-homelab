@@ -52,7 +52,6 @@ export function relative(ts) {
   return `vor ${Math.floor(s / 86400)} T`;
 }
 
-// a number with its word, one is the form for exactly 1: "1 Song", "12 Songs"
 export const counted = (n, one, many) => `${(n ?? 0).toLocaleString('de-DE')} ${Number(n) === 1 ? one : many}`;
 
 export function money(v) {
@@ -60,8 +59,8 @@ export function money(v) {
   return Number(v).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 }
 
-// An amount of money as people type it: "1.299,50", "1.299", "1299,5", also "1299.50" from a number pad and "1,299.50".
-// null when empty, NaN when it is none. The same function is in server/src/util.js, a test keeps them alike.
+// "1.299,50", "1.299", "1299,5", also "1299.50" from a number pad and "1,299.50"; null when empty, NaN when it is none.
+// The same function is in server/src/util.js, a test keeps them alike.
 const GERMAN = /^(\d+|[1-9]\d{0,2}(\.\d{3})+)?(,\d*)?$/;
 const ENGLISH = /^(\d+|[1-9]\d{0,2}(,\d{3})+)?\.\d*$/;
 export function parseAmount(v) {
@@ -73,10 +72,9 @@ export function parseAmount(v) {
   if (GERMAN.test(s)) return Number(s.replace(/\./g, '').replace(',', '.'));
   return ENGLISH.test(s) ? Number(s.replace(/,/g, '')) : NaN;
 }
-// a stored amount as the text of its input field: 1299.5 → "1299,5"; text that is being typed stays as it is
 export const amountInput = (v) => (typeof v === 'number' ? String(v).replace('.', ',') : v ?? '');
 
-// whole days from today (local calendar day, not the UTC one, which lags behind until 1 or 2 a.m.)
+// local calendar day, not the UTC one, which lags behind until 1 or 2 a.m.
 export function daysUntil(isoDate) {
   if (!isoDate) return null;
   const now = new Date();

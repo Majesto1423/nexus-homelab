@@ -13,7 +13,6 @@ export const BOARD_ICONS = {
 };
 export const boardIcon = (name) => BOARD_ICONS[name] || Package;
 
-// built-in fields a board can switch on or off; the name is always there
 export const STANDARD_FIELDS = [
   ['category', 'Kategorie'], ['manufacturer', 'Hersteller'], ['model', 'Modell'], ['serial', 'Seriennummer'],
   ['location', 'Standort'], ['purchase_date', 'Kaufdatum'], ['price', 'Preis'], ['vendor', 'Händler'],

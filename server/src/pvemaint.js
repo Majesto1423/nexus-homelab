@@ -1,9 +1,7 @@
 import { getSetting, setSetting } from './db.js';
 import { parseWindows, normalizeWindows, activeWindow, nextWindow } from './maintenance.js';
 
-// Recurring maintenance windows per Proxmox node, setting proxmox_maintenance = { pve1: [windows], … }
-// (window format as in maintenance.js). During a window the node, its guests and the services
-// running on them are not reported: no "node unreachable", no "VM stopped", no service checks.
+// Setting proxmox_maintenance = { pve1: [windows], … }, window format as in maintenance.js.
 
 const KEY = 'proxmox_maintenance';
 
@@ -33,10 +31,6 @@ export function allNodeWindows() {
   return Object.entries(getSetting(KEY, {})).map(([node, list]) => ({ node, windows: parseWindows(list) })).filter((n) => n.windows.length);
 }
 
-// ---------- which host runs where ----------
-
-// IPs and host names of the nodes and their guests, kept up to date by every Proxmox overview
-// (the monitor loads one each minute), so a service can be matched to the node it runs on
 let hosts = new Map();
 
 const shortName = (h) => String(h || '').toLowerCase().replace(/^\[|\]$/g, '').split('.')[0];
@@ -60,7 +54,6 @@ export function rememberHosts(nodes, guests, ips, url) {
     next.set(key(g.name), g.node);
     for (const ip of ips?.[g.vmid] || []) next.set(ip, g.node);
   }
-  // node entries last: a node's own address wins over a guest with the same name
   for (const n of nodes) {
     next.set(key(n.node), n.node);
     if (n.ip) next.set(n.ip, n.node);
@@ -71,7 +64,6 @@ export function rememberHosts(nodes, guests, ips, url) {
   hosts = next;
 }
 
-// the node maintenance window a service falls under, or null
 export function serviceNodeWindow(s, now = Date.now()) {
   if (!hosts.size) return null;
   const seen = new Set();

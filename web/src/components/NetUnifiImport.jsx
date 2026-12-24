@@ -4,10 +4,6 @@ import { api } from '../api.js';
 import { Modal, toast, useBusy } from './ui.jsx';
 import { versionText } from './SnmpProfiles.jsx';
 
-// Devices from UniFi into Netzwerk → Geräte: pick, decide about the ones that are there already, then the server
-// asks every device by SNMP (three tries) and ping and sets up the monitoring by the answer, or takes the status in
-// UniFi for all of them.
-
 const HOW = {
   snmp: ['ok', 'SNMP'],
   offline: ['warn', 'SNMP, offline'],
@@ -20,14 +16,14 @@ const HOW = {
 const label = (x) => x.name || x.ip || x.mac;
 
 export default function NetUnifiImport({ onClose, onDone }) {
-  const [step, setStep] = useState('load'); // load, pick, ask, run
+  const [step, setStep] = useState('load');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [clients, setClients] = useState(false);
   const [selected, setSelected] = useState(new Set());
   const [profile, setProfile] = useState('all');
-  const [monitor, setMonitor] = useState('auto'); // auto: SNMP, ping or UniFi by what answers; unifi: UniFi for all
-  const [choice, setChoice] = useState({}); // mac -> 'skip' | 'duplicate' | 'update:<id>'
+  const [monitor, setMonitor] = useState('auto');
+  const [choice, setChoice] = useState({}); // mac → 'skip' | 'duplicate' | 'update:<id>'
   const [job, setJob] = useState(null);
   const [busy, once] = useBusy();
 
@@ -36,25 +32,23 @@ export default function NetUnifiImport({ onClose, onDone }) {
     setError('');
     api.get('/api/net-devices/unifi').then((d) => {
       setData(d);
-      // new UniFi devices are chosen from the start; clients and documented ones on request
       setSelected(new Set(d.items.filter((x) => !x.client && !x.existing.length).map((x) => x.mac)));
       setStep('pick');
     }).catch((e) => { setError(e.message); setStep('pick'); });
   };
 
-  // an import that is still running when the dialog opens again
   useEffect(() => {
     api.get('/api/net-devices/unifi/import').then((j) => {
       if (j && !j.done) { setJob(j); setStep('run'); } else load();
     }).catch(load);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (step !== 'run' || !job || job.done) return undefined;
     const t = setTimeout(() => api.get('/api/net-devices/unifi/import').then((j) => j && setJob(j)).catch(() => {}), 1000);
     return () => clearTimeout(t);
   }, [step, job]);
-  useEffect(() => { if (job?.done) onDone?.(); }, [job?.done]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (job?.done) onDone?.(); }, [job?.done]);
 
   const items = data?.items || [];
   const list = useMemo(() => items.filter((x) => clients || !x.client), [items, clients]);

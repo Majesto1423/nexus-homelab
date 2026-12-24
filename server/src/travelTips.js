@@ -1,10 +1,6 @@
 import { HttpError } from './util.js';
 import { decodeEntities, stripTags } from './html.js';
 
-// Country tips for the packing list: entry documents and warnings from the Auswärtiges Amt (open data),
-// plug type, currency and driving side from a built-in table, and the weather from Open-Meteo
-// (forecast up to 15 days ahead, otherwise the same dates of the last five years).
-
 const UA = 'Nexus-Homelab-Portal/1.0 (self-hosted travel planner)';
 const AA_API = process.env.AA_API_URL || 'https://www.auswaertiges-amt.de/opendata/travelwarning';
 const METEO = process.env.OPENMETEO_URL || 'https://api.open-meteo.com/v1/forecast';
@@ -12,7 +8,6 @@ const METEO_ARCHIVE = process.env.OPENMETEO_ARCHIVE_URL || 'https://archive-api.
 export const AA_PAGE = 'https://www.auswaertiges-amt.de/de/ReiseUndSicherheit/reise-und-sicherheitshinweise';
 
 // code: plug types (IEC letters), currency, flags: L = left-hand traffic, V = 100–127 volt, M = mosquitoes (tropics)
-// Stable facts only; entry rules come live from the Auswärtiges Amt.
 const TABLE = `
 AT CF EUR|BE CE EUR|BG CF EUR|HR CF EUR|CY G EUR L|CZ CE CZK|DK CEFK DKK|EE CF EUR|FI CF EUR|FR CE EUR|DE CF EUR|GR CF EUR
 HU CF HUF|IE G EUR L|IT CFL EUR|LV CF EUR|LT CF EUR|LU CF EUR|MT G EUR L|NL CF EUR|PL CE PLN|PT CF EUR|RO CF RON|SK CE EUR
@@ -43,7 +38,6 @@ const PERMITS = {
 
 export const currencyOf = (cc) => COUNTRIES[String(cc || '').toUpperCase()]?.currency || null;
 
-// EU, EEA and Switzerland: EU health card and (for most mobile contracts) roaming at home prices
 const EU_EEA = new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO CH'.split(' '));
 
 const regionName = new Intl.DisplayNames(['de'], { type: 'region' });
@@ -71,14 +65,12 @@ async function getJson(url, what) {
   return res.json();
 }
 
-// ---------- Auswärtiges Amt ----------
-
 function plain(html) {
   return decodeEntities(stripTags(String(html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|li|ul|ol|h\d)>/gi, '\n')))
     .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{2,}/g, '\n').trim();
 }
 
-// the part of the page under an <h3> heading, up to the next heading (index based, no backtracking regex)
+// index based, no backtracking regex
 function section(html, heading) {
   const lower = html.toLowerCase();
   let i = -1;
@@ -132,8 +124,6 @@ async function aaInfo(cc) {
   };
 }
 
-// ---------- weather (Open-Meteo) ----------
-
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const DAILY = 'temperature_2m_max,temperature_2m_min,precipitation_sum';
@@ -156,7 +146,7 @@ const rows = (daily) => (daily?.time || []).map((t, i) => ({ date: t, max: daily
 
 async function weather(lat, lng, start, end, today) {
   if (lat == null || lng == null) return null;
-  const last = end < addDays(start, 20) ? end : addDays(start, 20); // three weeks are enough for a picture
+  const last = end < addDays(start, 20) ? end : addDays(start, 20);
   const pos = `latitude=${lat.toFixed(3)}&longitude=${lng.toFixed(3)}`;
   if (last >= today && dayDiff(today, start) <= 14) {
     const from = start > today ? start : today;
@@ -167,7 +157,7 @@ async function weather(lat, lng, start, end, today) {
       return s && { kind: 'forecast', from, to, ...s };
     });
   }
-  // the same dates in each of the last five years (the archive lags a few days behind)
+  // the archive lags a few days behind
   const years = [];
   for (let y = Number(today.slice(0, 4)); years.length < 5 && y > 2000; y--) {
     const shift = Number(start.slice(0, 4)) - y;
@@ -187,7 +177,6 @@ async function weather(lat, lng, start, end, today) {
   });
 }
 
-// today and tomorrow at the destination, plus its UTC offset (so "today" is the local day there)
 export async function localWeather(lat, lng) {
   if (lat == null || lng == null) return null;
   const pos = `latitude=${Number(lat).toFixed(3)}&longitude=${Number(lng).toFixed(3)}`;
@@ -203,8 +192,6 @@ export async function localWeather(lat, lng) {
   });
 }
 
-// ---------- putting it together ----------
-
 function plugFact(c) {
   const types = c.plugs.join(', ');
   if (c.plugs.includes('F') || c.plugs.includes('E')) return { ok: true, text: `Steckdosen Typ ${types} – deutsche Stecker passen` };
@@ -212,7 +199,6 @@ function plugFact(c) {
   return { ok: false, text: `Steckdosen Typ ${types} – Reiseadapter nötig`, adapter: c.plugs };
 }
 
-// trip: { start_date, end_date, lat, lng }, cc: ISO code, hasCar: a car booking exists
 export async function tipsFor(trip, cc, { hasCar = false, today }) {
   const code = String(cc || '').toUpperCase();
   const c = COUNTRIES[code];
@@ -227,7 +213,6 @@ export async function tipsFor(trip, cc, { hasCar = false, today }) {
     weather(trip.lat, trip.lng, trip.start_date, trip.end_date, today).catch((e) => ({ error: e.message })),
   ]);
 
-  // documents: the Auswärtiges Amt says which ones work
   if (aa && !aa.error) {
     const id = aa.docs.find((d) => d.label === 'Personalausweis');
     const idOk = id && /^ja/i.test(id.value);
@@ -235,8 +220,8 @@ export async function tipsFor(trip, cc, { hasCar = false, today }) {
     else if (id) add('Reisepass', 'Dokumente', 'Personalausweis reicht nicht', 'reisepass');
     const months = /(\w+) Monate gültig/i.exec(aa.text);
     if (months && !idOk) facts.push({ kind: 'doc', text: `Reisepass muss bei der Einreise noch ${months[1]} Monate gültig sein` });
-    // online permits belong to one country each; the AA text confirms they are still required
-    // (other pages mention them too, e.g. Ireland's page warns about the UK ETA for Northern Ireland)
+    // the AA text confirms that the permit is still required; other pages mention them too (Ireland's warns about the
+    // UK ETA)
     const permit = PERMITS[code];
     if (permit && permit.test.test(aa.text)) add(permit.title, 'Dokumente', permit.reason, permit.match);
   }
@@ -249,7 +234,7 @@ export async function tipsFor(trip, cc, { hasCar = false, today }) {
   if (c) {
     const plug = plugFact(c);
     facts.push({ kind: 'plug', ok: plug.ok, text: plug.text });
-    // a plain "Reiseadapter" on the list may be the wrong one: only a matching type counts, and adding renames the plain one
+    // a plain "Reiseadapter" on the list may be the wrong one, so adding renames it
     if (plug.adapter) add(`Reiseadapter Typ ${plug.adapter.join('/')}`, 'Technik', 'für deutsche Stecker', `adapter.*typ.*[${plug.adapter.join('')}]`, '^(reise)?adapter$');
     if (c.lowVolt) facts.push({ kind: 'volt', text: '110–127 Volt: Ladegeräte mit „100–240 V“ gehen, Föhn und Glätteisen meist nicht' });
     if (c.currency !== 'EUR') {
@@ -261,7 +246,6 @@ export async function tipsFor(trip, cc, { hasCar = false, today }) {
   }
   if (!eu && !home) add('eSIM oder Datenpaket', 'Technik', 'kein EU-Roaming', 'esim|datenpaket|sim');
 
-  // weather
   const w = wx && !wx.error ? wx : null;
   if (w) {
     const wet = `Niederschlag an ${Math.round(w.rainShare * 100)} % der Tage`;

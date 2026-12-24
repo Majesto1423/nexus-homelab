@@ -40,8 +40,7 @@ function Ports({ d, range, onWatched }) {
   const watched = new Set(d.port_watch);
   const real = ports.filter((p) => p.physical && !VIRTUAL.test(p.name));
   const shown = (all || !real.length ? ports : real).filter((p) => !onlyUp || p.oper === 'up');
-  // without a choice: the busiest port, usually the uplink
-  const busiest = useMemo(() => [...(real.length ? real : ports)].sort((a, b) => ((b.inRate || 0) + (b.outRate || 0)) - ((a.inRate || 0) + (a.outRate || 0)))[0]?.index, [d.id, ports.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const busiest = useMemo(() => [...(real.length ? real : ports)].sort((a, b) => ((b.inRate || 0) + (b.outRate || 0)) - ((a.inRate || 0) + (a.outRate || 0)))[0]?.index, [d.id, ports.length]);
   const index = picked ?? busiest;
   const port = ports.find((p) => p.index === index);
 
@@ -123,7 +122,7 @@ function Device({ id }) {
   const [range, setRange] = useState('day');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [waking, setWaking] = useState(null); // seconds since the wake-up packet, null when not waiting
+  const [waking, setWaking] = useState(null);
 
   const loadStats = (signal) => api.get(`/api/net-devices/${id}/stats?range=${range}`, signal).then(setStats).catch(() => {});
   usePoll(loadStats, 60000, [range]);
@@ -136,7 +135,6 @@ function Device({ id }) {
   const snmp = d.monitor === 'snmp';
   const viaUnifi = d.monitor === 'unifi';
   const uni = d.unifi;
-  // the controller did not answer at the last check: the status shown is the one from before
   const stale = viaUnifi && d.last_error && d.status !== 'down';
   const { live, info, effective_limits: limits } = d;
   const series = stats?.series || [];

@@ -10,16 +10,15 @@ import { Field, Modal, PageSkeleton, opens, toast, useBusy, useLoad, usePoll } f
 import { RelatedList, useRelated } from '../components/Related.jsx';
 import { MODELS, MODEL_GROUPS, CABLE_COLORS, DEFAULT_PORTS, LEGACY_COLORS, portGroups, portList, isLight } from '../rackModels.js';
 
-// Geometry: one rack unit is U px high and a device is W px wide (12 px ears + 380 px front), which keeps the
-// real 19" proportion of roughly 10:1 for a 1U front panel.
+// One rack unit is U px high and a device W px wide (12 px ears + 380 px front), the real 19" proportion of roughly
+// 10:1.
 const U = 38;
 const W = 404;
-// outer width of one cabinet (unit columns, side walls) and the canvas around the cabinets, for fit-to-width
 const CAB_W = W + 2 * 22 + 12 + 2;
 const CANVAS_PAD = 48;
 const CAB_GAP = 36;
 
-// accent = colour for lists and badges, finish = default front-panel colour of a custom device
+// accent = colour for lists and badges, finish = front-panel colour of a custom device
 export const KINDS = {
   server: { label: 'Server', accent: '#3b82f6', finish: '#2a2e35' },
   switch: { label: 'Switch', accent: '#06b6d4', finish: '#33373e' },
@@ -46,11 +45,10 @@ const accentOf = (d) => kindOf(d).accent;
 const range = (n) => Array.from({ length: n }, (_, i) => i);
 const heLabel = (d) => (d.height > 1 ? `${d.position}–${d.position + d.height - 1}` : String(d.position));
 
-// which front-panel drawing a device gets
 const FACE_BY_KIND = { patchpanel: 'patch', switch: 'switch', router: 'router', firewall: 'firewall', server: 'server', nas: 'nas', ups: 'ups', pdu: 'pdu', shelf: 'shelf', blank: 'blank' };
 const faceOf = (d) => MODELS[d.model]?.face || FACE_BY_KIND[d.kind] || 'generic';
 
-// 1×1 transparent gif: hides the browser's drag ghost while a cable is dragged, the live line shows instead
+// 1×1 transparent gif: hides the browser's drag ghost while a cable is dragged
 const EMPTY_DRAG_IMAGE = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }) : null;
 
 function fits(rack, device, pos, side) {
@@ -72,14 +70,11 @@ function firstFree(rack, device, side) {
 
 const speedText = (v) => (v >= 1e9 ? `${v / 1e9} Gbit/s` : `${Math.round(v / 1e6)} Mbit/s`);
 
-/* ---------- front-panel parts ---------- */
-
 function Port({ d, port, type, wiring }) {
   const n = String(port.index + 1);
   if (!wiring) return <i className={`rk-port ${type}`} data-n={n} />;
   const key = portKey(d.id, port.index);
   const link = wiring.links.get(key);
-  // link state from SNMP, when the switch is watched on the network page
   const live = wiring.liveOf?.(d, port);
   const liveText = live ? (live.up ? ` · Link${live.speed ? ` ${speedText(live.speed)}` : ''}` : ' · kein Link') : '';
   const armed = wiring.wire && wiring.wire.device === d.id && wiring.wire.port === port.index;
@@ -111,7 +106,6 @@ function Port({ d, port, type, wiring }) {
   );
 }
 
-// port groups with their first port index, so groups can be placed anywhere on the face
 function groupsOf(d) {
   let next = 0;
   return portGroups(d).map((g) => {
@@ -133,7 +127,6 @@ const Tape = ({ text }) => (text ? <span className="rk-tape">{text}</span> : nul
 const Leds = ({ list = ['ok', 'ok'] }) => <span className="rk-leds">{list.map((c, i) => <i key={i} className={c} />)}</span>;
 const Vent = ({ grow = true }) => <span className={`rk-vent ${grow ? 'grow' : ''}`} />;
 
-// 3.5" trays lie flat in a grid; 2.5" (sff) trays stand upright in one row
 function Bays({ n, height, sff, grid }) {
   const rows = sff ? 1 : grid ? grid[1] : Math.min(n, height === 1 ? 1 : height === 2 ? 2 : 3);
   const cols = sff ? n : grid ? grid[0] : Math.ceil(n / rows);
@@ -154,7 +147,6 @@ function Lcd({ d, big }) {
   );
 }
 
-// front of a device: every library model maps to one of these drawings
 function DeviceFront({ d, wiring, preview }) {
   const model = MODELS[d.model];
   const groups = groupsOf(d);
@@ -276,7 +268,6 @@ function DeviceFront({ d, wiring, preview }) {
   }
 }
 
-// back of a full-depth device as seen from the other side: fans, two power supplies, not interactive
 function DeviceBack({ d }) {
   return (
     <>
@@ -305,7 +296,6 @@ export function DeviceFace({ d, back, wiring, preview }) {
   );
 }
 
-// scaled, non-interactive drawing for the library and the inspector
 function FaceThumb({ d, scale }) {
   return (
     <div className="rk-thumb" style={{ width: W * scale, height: d.height * U * scale }}>
@@ -316,7 +306,7 @@ function FaceThumb({ d, scale }) {
   );
 }
 
-// where something in the shrunk cabinet is on the screen: Safari answers in the cabinet's own pixels, the others in screen pixels
+// Safari answers in the shrunk cabinet's own pixels, the others in screen pixels
 function screenRect(el) {
   const r = el.getBoundingClientRect(), col = el.closest('.rk-col'), z = Number(col?.style.zoom) || 1;
   if (z === 1 || Math.abs(col.getBoundingClientRect().width - col.offsetWidth) >= 1) return r;
@@ -404,7 +394,6 @@ function cablePath(a, b) {
   return `M ${a.x} ${a.y} C ${a.x} ${a.y + sag}, ${b.x} ${b.y + sag}, ${b.x} ${b.y}`;
 }
 
-// SVG overlay that draws cables between port elements; positions are measured from the DOM.
 const CableLayer = forwardRef(function CableLayer({ containerRef, cables, wire, selectedId, onSelect, visible, layoutKey }, ref) {
   const [pos, setPos] = useState({});
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -446,7 +435,7 @@ const CableLayer = forwardRef(function CableLayer({ containerRef, cables, wire, 
           <g key={c.id} className={`rk-cable ${c.id === selectedId ? 'sel' : ''} ${wire ? 'passive' : ''}`}
             onClick={(e) => { e.stopPropagation(); onSelect(c.id); }}>
             <path d={d} className="hit" />
-            {/* widths and colours as attributes so the PNG export draws them the same; CSS only overrides on hover/selection */}
+            {/* as attributes, so the PNG export draws them the same; CSS only overrides on hover/selection */}
             <path d={d} className="casing" fill="none" stroke="rgba(0,0,0,.55)" strokeWidth="5" strokeLinecap="round" />
             <path d={d} className="core" fill="none" stroke={color} strokeWidth="3.2" strokeLinecap="round" />
             <path d={d} className="shine" fill="none" stroke="rgba(255,255,255,.32)" strokeWidth="0.9" strokeLinecap="round" transform="translate(-0.5 -0.7)" />
@@ -549,7 +538,6 @@ const RACK_FIELDS = [
   { key: 'notes', label: 'Notizen', type: 'textarea', full: true },
 ];
 
-// saves itself while typing
 function CableLabel({ cable, onSaved }) {
   const [label, setLabel] = useState(cable.label || '');
   const { change, flush } = useAutosave(`/api/rack-cables/${cable.id}`, { name: label ? `Das Kabel „${label}“` : 'Das Kabel', onSaved });
@@ -570,7 +558,6 @@ export default function Rack() {
   const [showCables, setShowCables] = useState(true);
   const [view, setViewState] = useState(() => { try { return localStorage.getItem('hl-rack-view') || 'both'; } catch { return 'both'; } });
   const setView = (v) => { setViewState(v); try { localStorage.setItem('hl-rack-view', v); } catch {} };
-  // below this width library and details share one column with tabs
   const [narrow, setNarrow] = useState(false);
   const [zoom, setZoom] = useState(1);
   const stageRef = useRef();
@@ -603,7 +590,6 @@ export default function Rack() {
 
   const rack = useMemo(() => racks?.find((r) => r.id === rackId) || racks?.[0], [racks, rackId]);
 
-  // links from the global search and cross-references: ?device=id or ?rack=id
   useEffect(() => {
     if (!racks || !params.toString()) return;
     const deviceId = Number(params.get('device'));
@@ -613,7 +599,7 @@ export default function Rack() {
       if (deviceId) selectDevice(deviceId);
     }
     setParams({}, { replace: true });
-  }, [racks, params]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [racks, params]);
   const selected = rack?.devices.find((d) => d.id === selectedId);
   const cables = rack?.cables || [];
   const selectedCable = cables.find((c) => c.id === cableId);
@@ -624,7 +610,6 @@ export default function Rack() {
     return used.size;
   }, [rack]);
 
-  // largest run of free units on the front, for "where does the next device fit"
   const largestGap = useMemo(() => {
     if (!rack) return 0;
     let best = 0;
@@ -643,7 +628,6 @@ export default function Rack() {
     return [...m].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${n} × ${KINDS[k]?.label || k}`).join(' · ');
   }, [rack]);
 
-  // "both" needs room for two cabinets side by side, so library and details move into tabs earlier
   useEffect(() => {
     if (!wrapRef.current) return undefined;
     const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < (view === 'both' ? 1640 : 1180)));
@@ -651,7 +635,6 @@ export default function Rack() {
     return () => ro.disconnect();
   }, [racks, view]);
 
-  // shrink the drawing until the cabinets fit next to each other (down to 55 %, below that the stage scrolls)
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return undefined;
@@ -673,7 +656,7 @@ export default function Rack() {
     return d ? portList(d)[port]?.label ?? `Port ${port + 1}` : `Port ${port + 1}`;
   }, [devicesById]);
 
-  // port "device:index" -> cable plus the far end, used for port colors, tooltips and the detail panel
+  // port "device:index" → cable plus the far end
   const links = useMemo(() => {
     const m = new Map();
     for (const c of cables) {
@@ -736,7 +719,6 @@ export default function Rack() {
   const moveDevice = async (device, position, side) => {
     const body = { position };
     if (!device.full_depth) body.side = side;
-    // optimistic update so the drop feels instant
     setRacks((rs) => rs.map((r) => r.id !== rack.id ? r : {
       ...r, devices: r.devices.map((d) => (d.id === device.id ? { ...d, ...body } : d)),
     }));
@@ -796,7 +778,6 @@ export default function Rack() {
       const l = String(port.label || '').toLowerCase();
       const named = x.ports.find((p) => p.name.toLowerCase() === l || p.alias?.toLowerCase() === l);
       if (named) return named;
-      // same number of ports on both sides: the order is the same
       return x.ports.length === portList(d).length ? x.ports[port.index] || null : null;
     },
     onPortClick(d, port) {

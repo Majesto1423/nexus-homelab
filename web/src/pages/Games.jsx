@@ -26,8 +26,6 @@ const monthYear = (d) => (d ? new Date(d).toLocaleDateString('de-DE', { month: '
 const activity = (g) => Math.max(g.steam?.last_played || 0, g.updated_at || 0);
 const steamStore = (appid) => `https://store.steampowered.com/app/${appid}/`;
 
-/* ---------- small pieces ---------- */
-
 function Cover({ url, fallback, title }) {
   const [step, setStep] = useState(0);
   useEffect(() => setStep(0), [url]);
@@ -79,8 +77,6 @@ function GameResult({ r, onOpen, onAdd, busy }) {
   );
 }
 
-/* ---------- suggestions ---------- */
-
 function GameSuggestions({ onOpen, onAdded, version }) {
   const [owned, setOwned] = usePref(pref, 'sugOwned', '0');
   const query = `/api/games/suggestions${owned === '1' ? '?owned=1' : ''}`;
@@ -112,8 +108,6 @@ function GameSuggestions({ onOpen, onAdded, version }) {
       )} />
   );
 }
-
-/* ---------- detail ---------- */
 
 function TimeToBeat({ ttb, minutes }) {
   if (!ttb) return null;
@@ -292,8 +286,6 @@ function Detail({ id, preview, platforms, onClose, onChanged }) {
   );
 }
 
-/* ---------- Steam import ---------- */
-
 const guess = (g) => {
   if (!g.playtime) return 'planned';
   if (g.last_played && Date.now() - g.last_played < 14 * 86400000) return 'playing';
@@ -303,7 +295,7 @@ const guess = (g) => {
 function SteamImport({ onClose, onDone }) {
   const [lib, setLib] = useState(null);
   const [err, setErr] = useState('');
-  const [picked, setPicked] = useState(() => new Map()); // appid → status
+  const [picked, setPicked] = useState(() => new Map());
   const [filter, setFilter] = useState('played');
   const [q, setQ] = useState('');
   const [job, setJob] = useState(null);
@@ -314,7 +306,6 @@ function SteamImport({ onClose, onDone }) {
   const load = useCallback(() => api.get('/api/games/steam/library').then(setLib).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => () => clearInterval(poll.current), []);
-  // the first sync after setting up Steam runs in the background
   useEffect(() => {
     if (!lib?.running) return undefined;
     const t = setTimeout(load, 2500);
@@ -367,7 +358,7 @@ function SteamImport({ onClose, onDone }) {
           missed += 1;
           if (missed < 5) return; // the import runs on the server, a lost answer does not matter
           clearInterval(poll.current);
-          setJob(null); // otherwise the window could not be closed any more
+          setJob(null);
           toast(`Stand des Imports unbekannt, er läuft auf dem Server weiter: ${e.message}`, true);
         }
       }, 1200);
@@ -453,8 +444,6 @@ function SteamImport({ onClose, onDone }) {
     </Modal>
   );
 }
-
-/* ---------- statistics ---------- */
 
 function TimeTip({ active, payload }) {
   if (!active || !payload?.length) return null;
@@ -542,8 +531,6 @@ function GameStats({ onClose, onOpen }) {
   );
 }
 
-/* ---------- page ---------- */
-
 export default function Games() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -560,7 +547,6 @@ export default function Games() {
   const setShowImport = (v) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set('import', '1'); else n.delete('import'); return n; }, { replace: true });
 
 
-  // IGDB search, debounced
   const term = q.trim();
   const igdb = data?.igdb;
   const { results, setResults, searching, searchErr } = useSearch(term.length >= 2 && igdb ? `/api/games/search?q=${encodeURIComponent(term)}` : null);
@@ -599,7 +585,6 @@ export default function Games() {
     } catch (e) { toast(e.message, true); } finally { setBusy(false); }
   };
 
-  // ratings may have changed in the detail view; new suggestions once it closes
   const closeDetail = () => { setPreview(null); setSugVersion((v) => v + 1); if (id) navigate('/games'); };
   const steam = data?.steam;
 

@@ -1,14 +1,12 @@
-// Reading web pages and the HTML of the editor. Everything here walks through the text once: a regular expression like
-// /<[^>]+>/ or /<meta[^>]+content=/ looks at the same text again and again when a tag is never closed, and a prepared
-// page of 100 KB could then block the whole portal for minutes.
+// Everything here walks through the text once: expressions like /<[^>]+>/ take quadratic time when a tag is never
+// closed.
 
-// lower case without changing the length ("İ".toLowerCase() has two characters), so positions fit the original
+// keeps the length ("İ".toLowerCase() has two characters), so positions fit the original
 export const lower = (s) => {
   const low = s.toLowerCase();
-  return low.length === s.length ? low : s.replace(/[A-Z]+/g, (m) => m.toLowerCase()); // ten times slower, only for that letter
+  return low.length === s.length ? low : s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
 };
 
-/** the text without its tags; an unfinished tag at the end stays */
 export function stripTags(html, by = '') {
   const s = String(html ?? '');
   let out = '';
@@ -26,13 +24,12 @@ const NAMED = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['
 // a broken entity like "&#99999999;" would make String.fromCodePoint throw
 const codePoint = (n) => (Number.isInteger(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ');
 
-/** &amp; &lt; &#39; &#x27; … decoded in one pass, so "&amp;lt;" becomes "&lt;" and not "<" */
+/** in one pass, so "&amp;lt;" becomes "&lt;" and not "<" */
 export const decodeEntities = (s) => String(s ?? '').replace(/&(#\d{1,8}|#x[0-9a-f]{1,8}|[a-z]{2,8});/gi, (m, e) => {
   if (e[0] === '#') return codePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1)));
   return NAMED.get(e.toLowerCase()) ?? m;
 });
 
-/** without <name>…</name> and what is in between */
 export function dropElements(html, name) {
   const s = String(html ?? '');
   const low = lower(s);
@@ -47,16 +44,14 @@ export function dropElements(html, name) {
   }
 }
 
-// the end of a block becomes a space, so that two paragraphs do not grow together; „Nex<b>us</b>“ stays one word
+// a block end becomes a space, so paragraphs do not grow together; „Nex<b>us</b>“ stays one word
 const BLOCK_END = /<(?=(?:br|\/(?:p|li|h\d|blockquote|pre|div|t[dh]))\b)/gi;
-/** what a document or a diary day says, in one line. Lists and the search do this with every entry, so it has to be fast. */
 export const plainText = (html) => decodeEntities(stripTags(dropElements(dropElements(html, 'style'), 'script').replace(BLOCK_END, ' <')))
-  // nearly every space is a single one; replacing those as well would take longer than everything else
+  // replacing single spaces as well would take longer than everything else
   .replace(/\s{2,}|[^\S ]/g, ' ').trim();
 
 const SPACE = new Set([' ', '\t', '\n', '\r', '\f']);
 
-/** attributes of one tag */
 export function attrs(tag) {
   const out = {};
   const s = tag.slice(0, 3000);
@@ -91,7 +86,6 @@ export function attrs(tag) {
   return out;
 }
 
-/** <meta> values of a page by property, name or itemprop; `low` is lower(html) */
 export function metaOf(html, low) {
   const out = {};
   let i = 0;
@@ -107,7 +101,6 @@ export function metaOf(html, low) {
   return out;
 }
 
-/** the parsed JSON-LD blocks of a page; like in a browser, a script ends at the first </script */
 export function ldBlocks(html, low) {
   const out = [];
   let i = 0;
@@ -125,7 +118,6 @@ export function ldBlocks(html, low) {
   return out;
 }
 
-/** is a JSON-LD object of one of these types? "Recipe" and "https://schema.org/Recipe" are the same */
 export const typeIs = (o, ...types) => {
   const t = o?.['@type'];
   return (Array.isArray(t) ? t : [t]).slice(0, 20).some((x) => types.includes(String(x || '').slice(0, 200).replace(/^.*[/#]/, '')));

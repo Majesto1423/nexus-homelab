@@ -7,16 +7,12 @@ import { NetworkScan } from './NetMonitor.jsx';
 import { PingTool, ms } from './NetDevices.jsx';
 import { toast } from './ui.jsx';
 
-// Werkzeuge: ping for everybody who may see the network page, the rest only for those who may change it.
-
-// Wake-on-LAN plus a check whether the device answers afterwards; usable from the device page and the plan too
 export async function wakeDevice(d, onProgress) {
   const r = await api.post(`/api/net-devices/${d.id}/wake`);
   toast(`Weckpaket an ${d.hostname || d.label} gesendet`);
   const ip = d.ip?.trim();
   if (!ip) return { ...r, awake: null };
   const t0 = Date.now();
-  // most machines need 10 to 60 seconds to boot far enough to answer
   for (let i = 0; i < 18; i++) {
     await new Promise((res) => { setTimeout(res, 5000); });
     onProgress?.(Math.round((Date.now() - t0) / 1000));
@@ -27,7 +23,7 @@ export async function wakeDevice(d, onProgress) {
         toast(`${d.hostname || d.label} ist wach (nach ${secs} s)`);
         return { ...r, awake: secs };
       }
-    } catch { /* keep waiting */ }
+    } catch {}
   }
   toast(`${d.hostname || d.label} antwortet nach 90 s noch nicht`, true);
   return { ...r, awake: false };

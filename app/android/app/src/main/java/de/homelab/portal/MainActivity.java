@@ -38,10 +38,10 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
 
     static final String PREF_LOCK = "lock";
-    /** how long (seconds) the app may stay in the background before it locks again */
+    /** seconds in the background before the app locks again */
     static final String PREF_LOCK_TIMEOUT = "lockTimeout";
     static final int DEFAULT_LOCK_TIMEOUT = 60;
-    /** choices offered in the portal's settings; 0 = as soon as the app leaves the screen */
+    /** 0 = as soon as the app leaves the screen */
     static final int[] LOCK_TIMEOUTS = { 0, 30, 60, 300, 900, 3600 };
 
     private static final int AUTHENTICATORS = BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
@@ -50,28 +50,26 @@ public class MainActivity extends BridgeActivity {
     private SharedPreferences prefs;
     private View lockView;
     private TextView lockMessage;
-    private boolean locked = true; // a fresh process always starts locked
+    private boolean locked = true;
     private boolean authInProgress = false;
     private boolean promptOnResume = false;
     private boolean warnedNoDeviceLock = false;
     private long backgroundSince = 0;
-    private Runnable pendingUpdateDialog; // shown once the app is unlocked
-    // Android 17+: connections into the home network need the "local network" permission, the WebView's too
-    private Runnable afterLocalNetwork; // portal load waiting for the permission dialog
+    private Runnable pendingUpdateDialog;
+    // Android 17+: the WebView's connections into the home network need this permission too
+    private Runnable afterLocalNetwork;
     private final ActivityResultLauncher<String> localNetworkRequest =
         registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> runAfterLocalNetwork());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         prefs = getSharedPreferences("portal", Context.MODE_PRIVATE);
-        // opened from a push message or a launcher shortcut: the start page goes there once connected
         PortalPlugin.pendingPath = portalPath(getIntent());
         registerPlugin(PortalPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         buildLockView();
 
-        // back button walks the WebView history (portal pages, then the start page) before leaving the app
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -87,7 +85,6 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    /** app already running (singleTask): a push message or shortcut brings it to the front with a new link */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -98,10 +95,7 @@ public class MainActivity extends BridgeActivity {
         if (handle != null && handle.getInstance() instanceof PortalPlugin) ((PortalPlugin) handle.getInstance()).openPath(path);
     }
 
-    /**
-     * homelab://open/finance/transactions?add=1 → "/finance/transactions?add=1".
-     * Only plain paths inside the portal; plain homelab://open just shows the app as it is.
-     */
+    /** homelab://open/finance/transactions?add=1 → "/finance/transactions?add=1"; only plain paths inside the portal */
     static String portalPath(Intent intent) {
         Uri data = intent == null ? null : intent.getData();
         if (data == null || !"homelab".equals(data.getScheme()) || !"open".equals(data.getHost())) return null;
@@ -152,13 +146,11 @@ public class MainActivity extends BridgeActivity {
         if (!locked && !authInProgress) backgroundSince = SystemClock.elapsedRealtime();
     }
 
-    /** called when the switch on the start page or in the portal's settings changes */
     void onLockSettingChanged() {
         applyRecentsPreview();
         if (!lockEnabled()) unlock();
     }
 
-    /** fingerprint, face or a screen lock is set up, i.e. the app lock can actually check something */
     static boolean deviceLockAvailable(Context context) {
         return BiometricManager.from(context).canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS;
     }
@@ -169,9 +161,8 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Switch in the portal's settings. Switching on is applied at once; switching off needs the
-     * fingerprint/face/PIN prompt (or, without any screen lock, a confirmation), because embedded
-     * pages can call the bridge too. done runs in every case so the portal shows the real state.
+     * Switching off needs the fingerprint/face/PIN prompt, because embedded pages can call the bridge too. done runs in
+     * every case.
      */
     void changeLock(boolean enable, Runnable done) {
         if (locked || authInProgress || enable == lockEnabled()) {
@@ -186,10 +177,7 @@ public class MainActivity extends BridgeActivity {
         confirmUser("App-Sperre ausschalten", "Nexus öffnet sich dann ohne Fingerabdruck oder PIN.", "Ausschalten", () -> setLockPref(false), done);
     }
 
-    /**
-     * Time until the app locks again. Shorter applies at once; longer needs the same confirmation
-     * as switching the lock off. Only the values in LOCK_TIMEOUTS are accepted.
-     */
+    /** Longer needs the same confirmation as switching the lock off. */
     void changeLockTimeout(int seconds, Runnable done) {
         boolean allowed = false;
         for (int t : LOCK_TIMEOUTS) allowed |= t == seconds;
@@ -206,10 +194,7 @@ public class MainActivity extends BridgeActivity {
         confirmUser("Sperrzeit verlängern", "Nexus bleibt dann länger ohne Fingerabdruck oder PIN offen.", "Verlängern", apply, done);
     }
 
-    /**
-     * Fingerprint/face/PIN prompt before a setting gets less safe; without any screen lock a plain
-     * confirmation dialog. ok runs only when confirmed, done runs afterwards in every case.
-     */
+    /** ok runs only when confirmed, done runs afterwards in every case. */
     private void confirmUser(String title, String message, String okLabel, Runnable ok, Runnable done) {
         if (!deviceLockAvailable(this)) {
             new AlertDialog.Builder(this)
@@ -249,7 +234,6 @@ public class MainActivity extends BridgeActivity {
 
     private AlertDialog serverDialog;
 
-    /** native input for the portal address (Einstellungen › Handy-App); chosen only gets a valid, changed address */
     void askServer(String current, ServerChosen chosen) {
         if (locked || (serverDialog != null && serverDialog.isShowing())) return;
         EditText input = new EditText(this);
@@ -303,7 +287,6 @@ public class MainActivity extends BridgeActivity {
 
     private void authenticate() {
         if (BiometricManager.from(this).canAuthenticate(AUTHENTICATORS) != BiometricManager.BIOMETRIC_SUCCESS) {
-            // no fingerprint, face or screen lock set up: nothing to check against
             unlock();
             if (!warnedNoDeviceLock) {
                 warnedNoDeviceLock = true;
@@ -348,16 +331,15 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    /** true if the app may connect into the home network; before Android 17 there is no such permission */
+    /** before Android 17 there is no such permission */
     boolean localNetworkAllowed() {
         return Build.VERSION.SDK_INT < 37
             || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED;
     }
 
     /**
-     * Runs load once Android 17+ has asked for the local network permission, whatever the answer: a portal
-     * on the internet works without it, one in the home network then fails and the start page explains why.
-     * While the app is locked the system dialog waits, so it never covers the fingerprint prompt.
+     * Runs load whatever the answer: a portal on the internet works without the permission. While the app is locked the
+     * system dialog waits, so it never covers the fingerprint prompt.
      */
     void withLocalNetwork(Runnable load) {
         if (localNetworkAllowed()) {
@@ -374,12 +356,10 @@ public class MainActivity extends BridgeActivity {
         if (load != null) load.run();
     }
 
-    /** the app's page in the system settings, where a refused permission can be granted later */
     void openAppSettings() {
         startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
     }
 
-    /** called by PortalPlugin when the portal's "Dateien" holds a newer homelab-x.y.z.apk */
     void offerUpdate(String version, String installed, Runnable install) {
         Runnable show = () -> new AlertDialog.Builder(this)
             .setTitle("Update verfügbar")
@@ -401,7 +381,6 @@ public class MainActivity extends BridgeActivity {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
     }
 
-    /** full-screen cover above the WebView; swallows all touches while locked */
     private void buildLockView() {
         int blue = ContextCompat.getColor(this, R.color.ic_launcher_background);
 

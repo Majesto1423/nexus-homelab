@@ -6,8 +6,6 @@ import { canEdit } from '../access.js';
 import { relative } from '../format.js';
 import { LoadError, toast, useLoad } from './ui.jsx';
 
-// Which addresses of a subnet are taken, as a grid: one cell per address, sixteen to a row.
-
 const STATE_TEXT = {
   used: 'Dokumentiert', seen: 'Nur im Netz gesehen', conflict: 'Konflikt', reserved: 'Reserviert', free: 'Frei', dhcp: 'Frei im DHCP-Bereich',
 };
@@ -182,8 +180,6 @@ export default function SubnetAddresses({ subnets, onAdd, version }) {
     </div>
   );
 }
-
-// ---------- Address field of the device form ----------
 
 export function IpInput({ value, onChange, deviceId, mac, onPick }) {
   const [check, setCheck] = useState(null);

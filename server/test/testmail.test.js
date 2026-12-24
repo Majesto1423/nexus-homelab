@@ -1,10 +1,9 @@
-// The „Test“ buttons: they must not turn an account without rights into a mail sender, and must not say "sent" when it failed.
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import { after, before, test } from 'node:test';
 import { setupAdmin, startServer } from './helpers.js';
 
-const sent = []; // recipients the stand-in for a mail server has seen
+const sent = [];
 let smtp;
 let server;
 let admin;
@@ -52,7 +51,6 @@ test('an account without admin rights: only to its saved address, once a minute'
     assert.equal(again.status, 429);
     assert.match(again.data.error, /Nur eine Testnachricht pro Minute/);
   }
-  // another button is the same mail server
   await guest.put('/api/settings/alerts', { email: true });
   assert.equal((await guest.post('/api/planner/summary/test')).status, 429);
   assert.deepEqual(sent, ['gast@example.org']);

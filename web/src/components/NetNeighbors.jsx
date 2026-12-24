@@ -10,7 +10,6 @@ const DAY = 86400000;
 const kindOf = (n) => (n.mac.startsWith('bc:24:11') ? 'VM' : '');
 const nameOf = (n) => n.name?.split('.')[0] || '';
 
-// devices the router knows but the documentation doesn't
 export default function NetNeighbors({ data, error, onRetry, onData, onAdd, onImported }) {
   const [ignored, setIgnored] = useState(false);
   const [selected, setSelected] = useState(new Set());

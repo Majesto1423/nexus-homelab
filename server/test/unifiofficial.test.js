@@ -1,5 +1,3 @@
-// The official UniFi API steps in when the classic controller API does not take the key. The list of devices names
-// their features in an array, the answer for a single device has an object instead.
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, before, test } from 'node:test';
@@ -9,7 +7,7 @@ let server;
 let admin;
 let controller;
 let config;
-let failing = null; // the device whose own answer fails
+let failing = null;
 
 const SITE = { id: 'site-1', internalReference: 'default', name: 'Default' };
 const device = (n, name, model, features, uplink) => ({

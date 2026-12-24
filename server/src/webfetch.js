@@ -3,9 +3,8 @@ import net from 'node:net';
 import { Agent, fetch } from 'undici';
 import { HttpError } from './util.js';
 
-// Fetching addresses that a person typed or pasted (shops, recipes, pictures): only from the internet, size-capped, every
-// redirect checked again. Keeps a link from making the server talk to the router, Proxmox or other devices at home.
-// WEBFETCH_ALLOW_PRIVATE=1 lifts the address check for local tests with a mock shop.
+// Only the internet, every redirect checked again: a link must not make the server talk to devices at home.
+// WEBFETCH_ALLOW_PRIVATE=1 is only for tests with a mock shop.
 
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const allowPrivate = () => process.env.WEBFETCH_ALLOW_PRIVATE === '1';
@@ -28,8 +27,8 @@ export function isPrivateIp(ip) {
     || v.startsWith('2002:') || /^2001:0{0,4}:/.test(v);
 }
 
-// The check sits where the connection is made, on the very address that is used. Looking the name up beforehand is not
-// enough: the next lookup could return another address.
+// Checked where the connection is made: looking the name up beforehand is not enough, the next lookup could return
+// another address.
 const publicOnly = new Agent({
   connect: {
     lookup(host, options, done) {
@@ -62,13 +61,11 @@ function failed(e, url) {
   return new HttpError(502, e.name === 'TimeoutError' ? `${url.hostname} hat nicht rechtzeitig geantwortet` : `${url.hostname} ist nicht erreichbar (${typeof code === 'string' ? code : e.name})`);
 }
 
-/** one request to a public address, redirects are not followed */
 export async function publicFetch(raw, init = {}) {
   const url = parse(raw);
   try { return await fetch(url, { ...init, redirect: 'manual', dispatcher: publicOnly }); } catch (e) { throw failed(e, url); }
 }
 
-// follows up to five redirects and hands the answer to `read`; the timeout covers everything together
 async function get(raw, headers, timeout, read) {
   let url = parse(raw);
   const signal = AbortSignal.timeout(timeout);
@@ -90,7 +87,6 @@ async function get(raw, headers, timeout, read) {
   throw new HttpError(502, 'Zu viele Weiterleitungen');
 }
 
-// → Buffer; stops at maxBytes
 async function readCapped(res, maxBytes) {
   const chunks = [];
   let size = 0;
@@ -104,7 +100,6 @@ async function readCapped(res, maxBytes) {
   return { buffer: Buffer.concat(chunks), tooBig: size > maxBytes };
 }
 
-/** → { html, url (after redirects), status }; `blocked` says what to do when a site refuses automatic requests */
 export function fetchPage(raw, { maxBytes = 3 * 1024 * 1024, timeout = 15000, blocked = 'trag es von Hand ein' } = {}) {
   return get(raw, { Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', 'Accept-Language': 'de-DE,de;q=0.9,en;q=0.6' }, timeout, async (res, url) => {
     if (!res.ok) throw new HttpError(502, res.status === 403 || res.status === 503 ? `Die Seite lässt keine automatischen Abrufe zu (${res.status}) – ${blocked}` : `Die Seite antwortet mit ${res.status}`);
@@ -116,7 +111,6 @@ export function fetchPage(raw, { maxBytes = 3 * 1024 * 1024, timeout = 15000, bl
   });
 }
 
-/** → { buffer, type } of a picture; `types` are the content types that are accepted (without: any) */
 export function fetchFile(raw, { types, maxBytes, timeout = 15000, headers = {}, wrongType, tooBig }) {
   return get(raw, { Accept: 'image/*', ...headers }, timeout, async (res) => {
     if (!res.ok) throw new HttpError(502, `Die Adresse antwortet mit ${res.status}`);

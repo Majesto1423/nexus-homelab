@@ -2,9 +2,6 @@ import { useState } from 'react';
 import NexusLogo from '../components/NexusLogo.jsx';
 import { MODULES, saveModules } from '../modules.js';
 
-// First start: which modules to use. Only new installations see this, right after the account was created;
-// everything can be changed later under Einstellungen → Module.
-
 const GROUPS = [['Alltag', ['Übersicht', 'Alltag']], ['Homelab', ['Homelab']], ['Medien', ['Medien']], ['Ablage', ['Ablage']]]
   .map(([title, sections]) => ({ title, items: MODULES.filter((m) => sections.includes(m.section)) }));
 const idsOf = (...titles) => GROUPS.filter((g) => titles.includes(g.title)).flatMap((g) => g.items.map((m) => m.id));

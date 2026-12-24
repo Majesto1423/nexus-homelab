@@ -1,4 +1,3 @@
-// Who is signed in and what they may do: an admin everything, everybody else per area nothing, 'view' or 'edit'.
 // The server decides (server/src/access.js); this only keeps the pages from offering what would be refused.
 let user = null;
 const listeners = new Set();
@@ -12,11 +11,10 @@ export function can(area, level = 'view') {
 }
 export const canEdit = (area) => can(area, 'edit');
 
-// what a browser keeps that is not about the person: light or dark and the width of the sidebar
 const DEVICE_KEYS = new Set(['hl-theme', 'hl-sidebar', 'hl-appearance-local']);
 const LAST = 'hl-user';
 
-/** tell the pages who is signed in; somebody else on the same browser must not find the previous person's state */
+/** somebody else on the same browser must not find the previous person's state */
 export function setUser(next) {
   if (next) {
     try {

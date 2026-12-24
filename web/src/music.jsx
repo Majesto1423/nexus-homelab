@@ -7,9 +7,6 @@ import { currentUser, onUser } from './access.js';
 import { api } from './api.js';
 import { toast } from './components/ui.jsx';
 
-// Shared Spotify state for the music page and the player bar: connection status, the current
-// playback (polled while someone shows it) and ratings changed in this session.
-
 const NOTHING = { status: null, player: null, error: null, ratings: {}, queue: null };
 let state = { ...NOTHING, heroVisible: false };
 const listeners = new Set();
@@ -34,7 +31,7 @@ export function loadStatus(force = false) {
 }
 
 let fetching = false;
-let limitedAt = 0; // last time Spotify answered "too many requests": poll much slower for a while
+let limitedAt = 0;
 export async function refreshPlayer() {
   if (fetching || !state.status?.connected) return;
   fetching = true;
@@ -53,7 +50,6 @@ export async function refreshPlayer() {
   }
 }
 
-// poll while at least one component wants the player: fast while playing, slower otherwise
 let users = 0;
 let timer = null;
 function loop() {
@@ -81,7 +77,6 @@ export function usePlayerPolling(enabled) {
 }
 
 const later = (ms) => new Promise((r) => setTimeout(r, ms));
-// run a player command, then pick up the new state (Spotify needs a moment)
 export async function command(fn, optimistic) {
   if (optimistic && state.player) emit({ player: { ...state.player, ...optimistic, at: Date.now() } });
   try {
@@ -94,7 +89,7 @@ export async function command(fn, optimistic) {
   later(1500).then(refreshPlayer);
 }
 
-// while this tab is the player, pause/resume/seek/skip go straight to it (instant, and it reports back itself)
+// while this tab is the player, these go straight to it (instant, and it reports back itself)
 const LOCAL = { pause: (p) => p.pause(), resume: (p) => p.resume(), seek: (p, v) => p.seek(v), next: (p) => p.nextTrack(), previous: (p) => p.previousTrack() };
 export function control(action, value, optimistic) {
   if (LOCAL[action] && isHere(state.player?.device?.id)) {
@@ -108,7 +103,6 @@ export function control(action, value, optimistic) {
 }
 const startPlay = (body, optimistic) => command(async () => api.post('/api/spotify/play', goesHere() ? { ...body, device: await ensureHere() } : body), optimistic);
 
-// play tracks from a list, starting at index; inside an album or playlist use its context
 export function playTracks(tracks, index = 0, context = null) {
   const t = tracks[index];
   if (!t) return;
@@ -117,7 +111,6 @@ export function playTracks(tracks, index = 0, context = null) {
   return startPlay({ uris }, { playing: true, track: t, progress_ms: 0 });
 }
 export const playContext = (uri) => startPlay({ context: uri }, { playing: true });
-// what plays next (Spotify only lets us read and append, not reorder or remove)
 let queueBusy = null;
 export function loadQueue() {
   if (!state.status?.connected) return Promise.resolve(null);
@@ -130,8 +123,6 @@ export function loadQueue() {
 export const queueTrack = (t) => api.post('/api/spotify/player/queue', { value: t.uri })
   .then(() => { toast(`„${t.name}“ kommt als Nächstes`); setTimeout(loadQueue, 600); })
   .catch((e) => toast(e.message, true));
-
-/* ---------- ratings ---------- */
 
 export const ratingOf = (t, s = state) => (t && s.ratings[t.id] ? s.ratings[t.id] : { rating: t?.rating ?? null, note: t?.note ?? null });
 
@@ -157,7 +148,6 @@ export async function saveRating(t, patch) {
 
 export const starText = (v) => (v == null ? '' : Number(v).toLocaleString('de-DE'));
 
-// 10 stars with half steps (0.5–10); click the current value again to clear it
 export function Stars({ value, onChange, size = 16, readOnly, label = 'Bewertung', showValue }) {
   const [hover, setHover] = useState(0);
   const shown = hover || value || 0;
@@ -209,16 +199,13 @@ export function mmss(ms) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
 
-// the music page tells the mini player whether its big "now playing" area is on screen
-// several heroes can be on screen (e.g. the dashboard module and its enlarged view): each reports for itself
+// several can be on screen (a dashboard module and its enlarged view): each reports for itself
 const heroes = new Set();
 export const setHeroVisible = (v, who = 'page') => {
   if (v) heroes.add(who); else heroes.delete(who);
   const on = heroes.size > 0;
   if (state.heroVisible !== on) emit({ heroVisible: on });
 };
-
-/* ---------- progress, color, devices, controls ---------- */
 
 export function useProgress(player) {
   const playing = Boolean(player?.playing);
@@ -235,7 +222,7 @@ export function useProgress(player) {
   return { progress, duration, pct: duration ? (progress / duration) * 100 : 0 };
 }
 
-// average, slightly saturated color of a cover; tries the image directly, then through the portal
+// tries the image directly, then through the portal
 const colorCache = new Map();
 function averageColor(img) {
   const c = document.createElement('canvas');
@@ -247,11 +234,10 @@ function averageColor(img) {
   for (let i = 0; i < d.length; i += 4) {
     const max = Math.max(d[i], d[i + 1], d[i + 2]);
     const min = Math.min(d[i], d[i + 1], d[i + 2]);
-    const weight = 1 + ((max - min) / 255) * 4; // colorful pixels count more than grey ones
+    const weight = 1 + ((max - min) / 255) * 4;
     r += d[i] * weight; g += d[i + 1] * weight; b += d[i + 2] * weight; w += weight;
   }
   let [R, G, B] = [r / w, g / w, b / w];
-  // keep it readable on dark: lift very dark colors, tame very light ones
   const l = (Math.max(R, G, B) + Math.min(R, G, B)) / 2;
   const k = l < 90 ? 90 / Math.max(l, 1) : l > 190 ? 190 / l : 1;
   [R, G, B] = [R, G, B].map((v) => Math.round(Math.min(255, v * k)));
@@ -281,9 +267,8 @@ export function useCoverColor(url) {
   return color;
 }
 
-/* ---------- playing in this browser (Spotify Web Playback SDK) ---------- */
-// Spotify supports it only in desktop browsers and only over HTTPS; the Android app and phones stay remote controls.
-// The player lives for the whole tab, so music keeps playing while moving around the portal.
+// Spotify supports it only in desktop browsers and only over HTTPS. The player lives for the whole tab, so music keeps
+// playing while moving around the portal.
 
 export const canPlayHere = () => typeof window !== 'undefined' && window.isSecureContext && !window.HomelabApp
   && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) && !IS_IPAD;
@@ -294,11 +279,11 @@ const PLAYER_ERRORS = {
   playback_error: 'Spotify konnte den Song hier nicht abspielen.',
 };
 let sdkLoad = null;
-let here = null; // { player, id, ready }
+let here = null;
 const HERE_NAME = 'Nexus (Browser)';
 
-// remembered per browser: "I last chose to play in this browser". A reload kills the player; with this flag
-// the tab signs in again and takes the playback back instead of Spotify falling over to another device.
+// A reload kills the player; with this flag the tab signs in again and takes the playback back instead of Spotify
+// falling over to another device.
 const HERE_KEY = 'mu-play-here';
 const wantHere = () => { try { return canPlayHere() && localStorage.getItem(HERE_KEY) === '1'; } catch { return false; } };
 const setWantHere = (on) => { try { if (on) localStorage.setItem(HERE_KEY, '1'); else localStorage.removeItem(HERE_KEY); } catch {} };
@@ -355,7 +340,7 @@ function startHere(Spotify) {
 
 export const isHere = (id) => Boolean(id && here?.id === id);
 
-// Somebody else signs in without reloading the page: nothing of the previous Spotify account stays, its player stops.
+// Somebody else signed in without reloading the page: nothing of the previous Spotify account stays.
 let listener = currentUser()?.id;
 onUser(() => {
   const id = currentUser()?.id;
@@ -369,7 +354,6 @@ onUser(() => {
   emit(NOTHING);
 });
 
-// the browser player's own state, in the shape of the store's player
 function hereState(s) {
   if (!s) return null;
   return {
@@ -387,10 +371,10 @@ function onHereState(h, s) {
   const known = state.player?.track;
   const sameTrack = cur && known && (cur.id === known.id || cur.linked_from?.id === known.id || cur.uri === known.uri);
   if (state.player && isHere(state.player.device?.id) && sameTrack) emit({ player: { ...state.player, ...hereState(s) } });
-  else setTimeout(refreshPlayer, 400); // new song or device: fetch the full details (rating, liked, cover)
+  else setTimeout(refreshPlayer, 400);
 }
 
-// start the player once (if needed) and wait for its device id; call it inside a click so sound is allowed
+// call it inside a click so sound is allowed
 async function ensureHere() {
   here?.player.activateElement?.();
   if (!here) {
@@ -401,7 +385,6 @@ async function ensureHere() {
   return Promise.race([here.ready, later(20000).then(() => { throw new Error('Der Spotify-Player meldet sich nicht. Bitte noch einmal versuchen.'); })]);
 }
 
-// "Hier im Browser": start the player once, then move the playback to it
 export async function playHere() {
   try {
     const id = await ensureHere();
@@ -412,8 +395,7 @@ export async function playHere() {
   }
 }
 
-// after a reload: sign in again and, if the playback still points at the old browser player (or nowhere),
-// take it over paused; when it already runs on another device, leave it there
+// only when the playback still points at the old browser player (or nowhere); already on another device, it stays there
 async function reconnectHere(p) {
   try {
     const id = await ensureHere();
@@ -426,9 +408,7 @@ async function reconnectHere(p) {
   }
 }
 
-/* ---------- playing on this phone or tablet (through the Spotify app) ---------- */
-// Spotify can't play inside a mobile browser or the Android app, but its own app can. Nexus finds that app
-// in the device list (or opens it so it signs in as a device) and moves the playback there.
+// Spotify can't play inside a mobile browser or the Android app, but its own app can: Nexus moves the playback there.
 
 const UA = typeof navigator !== 'undefined' ? navigator.userAgent : '';
 // iPads ask for desktop pages and then look like a Mac, except for the touch screen
@@ -445,7 +425,6 @@ const THIS_KEY = 'mu-this-device';
 const savedThis = () => { try { return localStorage.getItem(THIS_KEY); } catch { return null; } };
 const rememberThis = (id) => { try { localStorage.setItem(THIS_KEY, id); } catch {} };
 
-// the entry of this phone/tablet in Spotify's device list: the one picked here before, or the only one of its kind
 export function thisDevice(list) {
   const kind = thisDeviceKind();
   if (!kind || !list) return null;
@@ -461,8 +440,7 @@ const transferTo = (d) => {
 };
 
 let stopSearch = null;
-// Spotify isn't running here: open the app, then look for its device until it shows up (about 2 minutes).
-// Checking on a timer as well as on return, because not every browser reports the return to the page.
+// Checks on a timer as well as on return, because not every browser reports the return to the page.
 function openSpotifyApp(before) {
   stopSearch?.();
   const kind = thisDeviceKind();
@@ -519,7 +497,6 @@ export async function playOnThis(list) {
   setWantHere(false);
   const d = thisDevice(list || []);
   if (d) {
-    // Spotify is known here; if it was closed in the meantime the switch fails and the app gets opened
     const ok = await api.post('/api/spotify/player/transfer', { value: d.id }).then(() => true, () => false);
     if (ok) {
       rememberThis(d.id);
@@ -535,8 +512,7 @@ export async function playOnThis(list) {
 const DEVICE_ICON = { Computer: Laptop, Smartphone, Speaker, TV: Tv, CastVideo: Tv, CastAudio: Speaker, AVR: Speaker, Tablet: Smartphone };
 export const deviceIcon = (type) => DEVICE_ICON[type] || Monitor;
 
-// where the device menu goes: below or above the button, whichever has room. It hangs on <body>,
-// because the boxes it sits in (hero, dashboard card) cut off everything outside their rounded edge.
+// It hangs on <body>, because the boxes it sits in cut off everything outside their rounded edge.
 function menuPlace(anchor, prefer) {
   const r = anchor.getBoundingClientRect();
   const width = Math.min(270, window.innerWidth - 16);
@@ -566,7 +542,6 @@ export function Devices({ current, onClose, up = true, anchor }) {
     const onDown = (e) => ref.current && !ref.current.contains(e.target) && !e.target.closest('.mu-dev-btn') && onClose();
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const pick = (d) => {
     onClose();

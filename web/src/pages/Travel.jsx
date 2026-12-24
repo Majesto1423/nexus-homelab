@@ -19,8 +19,6 @@ import { todayIso } from '../planner.js';
 import { moduleOn } from '../modules.js';
 import { MotionList, Unfold } from '../motion.jsx';
 
-// ---------- constants & helpers ----------
-
 const TRIP_COLORS = ['#2563eb', '#0891b2', '#16a34a', '#d97706', '#dc2626', '#db2777', '#9333ea', '#64748b'];
 const DAY_COLORS = ['#2563eb', '#db2777', '#15803d', '#b45309', '#9333ea', '#0e7490', '#dc2626', '#4d7c0f']; // white numbers stand on them
 
@@ -65,15 +63,12 @@ const fileUrl = (rel, download) => `/api/files/${download ? 'download' : 'raw'}?
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// ---------- map ----------
-
 const BED_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/></svg>';
 const PLANE_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>';
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
-// points: [{ id, lat, lng, label, color, title, sub, stay, svg }], lines: [{ color, coords, solid }]
-// extra: suggestions from "In der Nähe" [{ id, lat, lng, color, svg, title, sub, famous, have }], on their own layer
-// onView({ s, w, n, e, zoom }) after every move, mapRef receives the Leaflet map
+// extra: suggestions from "In der Nähe" on their own layer. onView({ s, w, n, e, zoom }) after every move, mapRef
+// receives the Leaflet map.
 function TripMap({ points, lines, fitKey, center, selected, onSelect, fitTo, extra, extraSel, onExtra, onView, onMapClick, mapRef }) {
   const el = useRef();
   const map = useRef();
@@ -104,7 +99,6 @@ function TripMap({ points, lines, fitKey, center, selected, onSelect, fitTo, ext
     ro.observe(el.current);
     // left while still zooming: Leaflet would finish the zoom on the removed map and throw
     return () => { ro.disconnect(); m._animatingZoom = false; m.remove(); map.current = null; if (mapRef) mapRef.current = null; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -163,7 +157,6 @@ function TripMap({ points, lines, fitKey, center, selected, onSelect, fitTo, ext
     if (coords.length > 1) m.fitBounds(L.latLngBounds(coords), { padding: [36, 36], maxZoom: 15 });
     else if (coords.length === 1) m.setView(coords[0], 14);
     else if (center) m.setView(center, 11);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey]);
 
   useEffect(() => {
@@ -174,8 +167,6 @@ function TripMap({ points, lines, fitKey, center, selected, onSelect, fitTo, ext
   // Leaflet owns the classes of its container, so the theme class sits on a wrapper
   return <div className={`tr-map ${theme === 'dark' ? 'dark' : ''}`}><div ref={el} className="tr-map-inner" /></div>;
 }
-
-// ---------- place search (OpenStreetMap) ----------
 
 function PlaceSearch({ query, onQuery, onPick, near, placeholder }) {
   const [results, setResults] = useState(null);
@@ -216,8 +207,6 @@ function PlaceSearch({ query, onQuery, onPick, near, placeholder }) {
   );
 }
 
-// ---------- dialogs ----------
-
 function ModalFoot({ onDelete, onClose, onSave, saving }) {
   return (
     <>
@@ -229,8 +218,8 @@ function ModalFoot({ onDelete, onClose, onSave, saving }) {
   );
 }
 
-// Deleting something whose costs were taken over into Finanzen: whether the expenses stay there is asked, not assumed.
-// `rows` are its cost rows; onDelete('?finance=delete') takes them out of Finanzen as well.
+// Whether the expenses stay in Finanzen is asked, not assumed. `rows` are the cost rows; onDelete('?finance=delete')
+// takes the expenses out as well.
 function DeleteBooked({ title, children, rows, onDelete, onClose }) {
   const sum = money(rows.reduce((s, r) => s + r.cost, 0));
   return (
@@ -249,10 +238,8 @@ function DeleteBooked({ title, children, rows, onDelete, onClose }) {
   );
 }
 
-// what is in Finanzen already: of the whole trip, of one kind of cost or of a single one
 const bookedRows = (trip, type, id) => (moduleOn('finance') ? costRows(trip).filter((r) => r.fin && (!type || r.type === type) && (!id || r.id === id)) : []);
 
-// shown in the form of a cost that is in Finanzen
 function BookedHint({ value }) {
   if (!value.fin_tx_id || !moduleOn('finance')) return null;
   return <div className="hint" style={{ marginTop: 10 }}>In Finanzen gebucht – {parseAmount(value.cost) ? 'Änderungen werden dort übernommen.' : 'ohne Preis wird die Ausgabe dort gelöscht.'}</div>;
@@ -344,7 +331,7 @@ function ItemModal({ trip, item, onClose, onSaved }) {
   const days = dayList(trip);
   const [v, setV] = useState(() => ({ kind: 'sight', ...item, day: item.day || '', files: item.files || [] }));
   const [query, setQuery] = useState('');
-  const [pending, setPending] = useState([]); // chosen files, uploaded on save
+  const [pending, setPending] = useState([]);
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -569,8 +556,6 @@ function BookingModal({ trip, booking, onClose, onSaved }) {
   );
 }
 
-// ---------- shared bits of the app-like layout ----------
-
 const coverUrl = (id) => `/api/immich/thumb/${id}?size=preview`;
 const thumbUrl = (id) => `/api/immich/thumb/${id}`;
 
@@ -584,8 +569,6 @@ function km(a, b) {
 }
 const distLabel = (d) => (d < 1 ? `${Math.round(d * 100) * 10} m` : `${d.toLocaleString('de-DE', { maximumFractionDigits: d < 10 ? 1 : 0 })} km`);
 
-// cover photo from Immich, or a gradient in the trip color
-// cover photo from the internet (stored by the portal) or from Immich
 const coverSrc = (trip) => (trip.cover_file ? `/api/travel/trips/${trip.id}/cover-image?v=${encodeURIComponent(trip.cover_file)}` : trip.cover ? coverUrl(trip.cover) : null);
 const coverCredit = (trip) => { try { return trip.cover_credit ? JSON.parse(trip.cover_credit) : null; } catch { return null; } };
 
@@ -628,15 +611,13 @@ function Ring({ value, size = 56, stroke = 6, children }) {
   );
 }
 
-// ---------- cover picker ----------
-
 function CoverModal({ trip, onClose, onSaved }) {
   const [q, setQ] = useState(trip.destination || '');
   const [items, setItems] = useState(null);
   const [own, setOwn] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [web, setWeb] = useState(null); // { items, nextPage, q }
+  const [web, setWeb] = useState(null);
   const [webError, setWebError] = useState('');
   const [webBusy, setWebBusy] = useState(false);
   const [saving, setSaving] = useState(null);
@@ -689,7 +670,7 @@ function CoverModal({ trip, onClose, onSaved }) {
       const country = parts.length > 1 ? parts[parts.length - 1] : '';
       return country && !dest.toLowerCase().includes(country.toLowerCase()) ? `${dest} ${country}` : dest;
     }).catch(() => dest).then((term) => { setQ(term); search(term); });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   const pick = async (asset) => {
     try { await api.put(`/api/travel/trips/${trip.id}/cover`, { asset }); } catch (err) { toast(err.message, true); return; }
@@ -761,8 +742,6 @@ function CoverModal({ trip, onClose, onSaved }) {
   );
 }
 
-// ---------- trip list ----------
-
 function TripTile({ trip }) {
   const nights = diffDays(trip.start_date, trip.end_date);
   const s = tripStatus(trip);
@@ -808,7 +787,7 @@ function AirStats() {
   const { data: r, error, reload } = useLoad('airstats', (signal) => api.get('/api/travel/airtrail/stats', signal));
   const st = r?.stats;
   const failed = error?.message || r?.error;
-  if (!failed && (!st || st.flights === 0)) return null; // not connected, or no flight yet
+  if (!failed && (!st || st.flights === 0)) return null;
   const figure = (v, unit = '') => (v == null ? '–' : `${v.toLocaleString('de-DE')}${unit}`);
   return (
     <>
@@ -854,7 +833,6 @@ function TripList() {
         </div>
       ) : (
         <>
-          {/* a trip that runs or starts within two days gets the "today" card instead of the big tile */}
           {next && (tripStatus(next).kind === 'running' || tripStatus(next).days <= 2)
             ? <TodayPanel fallback={<NextTrip trip={next} />} />
             : <><TodayPanel />{next && <NextTrip trip={next} />}</>}
@@ -878,8 +856,6 @@ function TripList() {
     </div>
   );
 }
-
-// ---------- plan ----------
 
 function bookingWhen(b) {
   const s = [b.start_date && shortDate(b.start_date), b.start_time].filter(Boolean).join(' ');
@@ -981,8 +957,6 @@ function TimelineRow({ item, num, color, first, last, selected, dragging, overPo
   );
 }
 
-// ---------- suggestions near the map view ("In der Nähe") ----------
-
 const svgIcon = (body) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 const NEAR_CATS = {
   wiki: { label: 'Bekannt', Icon: Star, color: '#ca8a04', svg: svgIcon('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>') },
@@ -1000,17 +974,16 @@ const inBox = (v, b) => b && v.s >= b.s - 1e-6 && v.n <= b.n + 1e-6 && v.w >= b.
 const wikiLink = (w) => { const m = /^([a-z-]+):(.+)$/.exec(w || ''); return m ? `https://${m[1]}.wikipedia.org/wiki/${encodeURIComponent(m[2].replace(/ /g, '_'))}` : null; };
 const normName = (t) => String(t || '').toLowerCase().replace(/\s+\([^)]*\)$/, '').trim();
 
-// state and loading for the suggestions; the overlay and the map pins read from it
 function useNearby(trip) {
   const [on, setOn] = useState(false);
   const [cats, setCats] = useState(() => {
     try { const v = JSON.parse(localStorage.getItem(nearKey)); if (Array.isArray(v) && v.every((c) => NEAR_CATS[c])) return v; } catch {}
     return NEAR_DEFAULT;
   });
-  const [box, setBox] = useState(null); // the area the loaded results belong to (snapped by the server)
+  const [box, setBox] = useState(null);
   const [data, setData] = useState({}); // cat → { busy, items, error }
   const [sel, setSel] = useState(null);
-  const [info, setInfo] = useState({}); // suggestion id → Wikipedia summary (null = none, undefined = not loaded)
+  const [info, setInfo] = useState({});
   const gen = useRef(0);
 
   const search = useCallback((view) => {
@@ -1046,7 +1019,6 @@ function useNearby(trip) {
 
   const close = useCallback(() => { setOn(false); setSel(null); }, []);
 
-  // what is shown: active categories, a Wikipedia article that is also an OSM place only once (as the place)
   const items = useMemo(() => {
     if (!on) return [];
     const osm = cats.filter((c) => c !== 'wiki').flatMap((c) => data[c]?.items || []);
@@ -1118,7 +1090,6 @@ function NearbyCard({ trip, s, planned, dayTarget, onAdd, onQuick, onClose }) {
   );
 }
 
-// toolbar, chips and card on top of the plan map
 function NearbyOverlay({ nb, view, trip, planned, dayTarget, onAdd, onQuick, zoomIn }) {
   const zoomOk = view && view.zoom >= NEAR_MIN_ZOOM;
   const busy = nb.cats.some((c) => nb.data[c]?.busy);
@@ -1167,7 +1138,7 @@ function NearbyOverlay({ nb, view, trip, planned, dayTarget, onAdd, onQuick, zoo
 }
 
 function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
-  const days = useMemo(() => dayList(trip), [trip.start_date, trip.end_date]); // eslint-disable-line react-hooks/exhaustive-deps
+  const days = useMemo(() => dayList(trip), [trip.start_date, trip.end_date]);
   const today = todayIso();
   const [sel, setSel] = useState(() => (today >= trip.start_date && today <= trip.end_date ? today : 'all'));
   const [selected, setSelected] = useState(null);
@@ -1260,7 +1231,6 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
 
   const shownDays = sel === 'all' ? days : sel === 'ideas' ? [] : [sel];
 
-  // a suggestion counts as planned when an entry sits right there or nearby with the same name
   const planned = useCallback((x) => trip.items.find((it) => {
     if (it.lat == null) return false;
     const d = km(it, x);
@@ -1296,7 +1266,7 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
     if (!m) return;
     m.setView(m.getZoom() < 7 && trip.lat != null ? [trip.lat, trip.lng] : m.getCenter(), 13);
   };
-  const closeSuggestion = useCallback(() => nb.setSel(null), [nb.setSel]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeSuggestion = useCallback(() => nb.setSel(null), [nb.setSel]);
   const { points, lines } = useMemo(() => {
     const pts = [];
     const lns = [];
@@ -1447,11 +1417,8 @@ function PlanView({ trip, setTrip, reload, openItem, openBooking, air }) {
   );
 }
 
-// ---------- flights from AirTrail ----------
-
 const airportName = (a) => (a ? `${a.city || a.name}${a.code ? ` (${a.code})` : ''}` : '');
 
-// "Frankfurt (FRA)" or "FRA" → FRA, otherwise the text itself is the search
 function airportQuery(place) {
   const t = String(place || '').trim();
   const m = /\(([A-Z]{3,4})\)/.exec(t) || /^([A-Z]{3,4})$/.exec(t); // capitals only: "Rom" is a city, not a code
@@ -1465,7 +1432,7 @@ function flightDuration(f) {
   return `${Math.floor(min / 60)} h ${pad(min % 60)} min`;
 }
 
-// great-circle arc as a polyline; longitudes stay continuous so Leaflet does not draw across the whole world
+// longitudes stay continuous so Leaflet does not draw across the whole world
 function arc(a, b, n = 48) {
   const rad = Math.PI / 180;
   const [f1, l1, f2, l2] = [a.lat * rad, a.lng * rad, b.lat * rad, b.lng * rad];
@@ -1523,8 +1490,7 @@ function AirportPick({ label, place, value, onPick }) {
     } catch (e) { setError(e.message); setResults(null); }
     setBusy(false);
   };
-  // a code in the booking ("Rom (FCO)") is looked up right away
-  useEffect(() => { const { q, code } = airportQuery(place); if (q.length >= 2 && !value) run(q, code); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const { q, code } = airportQuery(place); if (q.length >= 2 && !value) run(q, code); }, []);
   return (
     <div className="field full">
       <span>{label}</span>
@@ -1600,7 +1566,6 @@ function AirTrailModal({ booking: b, onClose, onDone }) {
   );
 }
 
-// a flight that is in AirTrail but not (yet) a booking of this trip
 function AirFlightCard({ f, webUrl, onImport }) {
   const dur = flightDuration(f);
   return (
@@ -1631,8 +1596,6 @@ function AirFlightCard({ f, webUrl, onImport }) {
     </div>
   );
 }
-
-// ---------- bookings ----------
 
 function FootChips({ b, air, onAir }) {
   const airChip = b.kind === 'flight' && air?.configured && b.id;
@@ -1721,9 +1684,6 @@ function StayCard({ b, onOpen }) {
   );
 }
 
-// ---------- offline copy in the Android app ----------
-
-// what the app's start page shows without connection; tickets are saved next to it under `file`
 function offlinePayload(trip) {
   const names = new Map();
   const files = [];
@@ -1766,7 +1726,7 @@ function OfflineBar({ trip }) {
     window.addEventListener('homelab-offline', done);
     return () => window.removeEventListener('homelab-offline', done);
   }, [app, trip.id, read]);
-  if (!app?.offlineSave) return null; // only inside the Nexus app
+  if (!app?.offlineSave) return null;
   const save = () => {
     const { trip: data, files } = offlinePayload(trip);
     setBusy(true);
@@ -1802,7 +1762,6 @@ function BookingsView({ trip, openBooking, air, onAir, onImport }) {
   const open = nights.filter((n) => !stays.some((s) => s.start_date && s.end_date && s.start_date <= n && n < s.end_date));
   const unpaid = trip.bookings.filter((b) => b.cost && !b.paid).reduce((s, b) => s + b.cost, 0);
   const loose = (air?.flights || []).filter((f) => !f.booking_id);
-  // AirTrail-only flights are sorted in between the bookings by departure
   const moves = [
     ...transport.map((b) => ({ key: `b${b.id}`, at: `${b.start_date || '9'}${b.start_time || ''}`, b })),
     ...loose.map((f) => ({ key: `f${f.id}`, at: `${f.dep?.date || f.date}${f.dep?.time || ''}`, f })),
@@ -1847,9 +1806,7 @@ function BookingsView({ trip, openBooking, air, onAir, onImport }) {
   );
 }
 
-// ---------- packing list ----------
-
-// Saves the price when you leave the field or the page, never half-typed: a booking in Finanzen follows it.
+// Never saves half-typed: a booking in Finanzen follows the price.
 function PackPrice({ item, onSaved }) {
   const [v, setV] = useState(amountInput(item.price));
   const { change, forget, flush } = useAutosave(`/api/travel/packing/${item.id}`, { name: `„${item.title}“`, delay: null, onSaved });
@@ -1884,7 +1841,6 @@ function weatherLine(w) {
     : { label: `Üblich für ${range}`, text: `${temp} · ${rain}`, hint: `Durchschnitt der Jahre ${w.years}` };
 }
 
-// what to pack for the destination country: documents, plug, money, weather; suggestions go onto the list with one click
 function CountryTips({ trip, list, onAdded }) {
   const [tips, setTips] = useState(undefined);
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(tipOpenKey(trip.id)) !== '0'; } catch { return true; } });
@@ -1905,7 +1861,6 @@ function CountryTips({ trip, list, onAdded }) {
   const addAll = async (items) => {
     setBusy(true);
     try {
-      // a suggestion may sharpen an item that is already there ("Reiseadapter" → "Reiseadapter Typ G")
       const renames = [];
       const fresh = [];
       for (const x of items) {
@@ -2014,12 +1969,11 @@ function PackingView({ trip, setTrip, reload }) {
     } catch (err) { setTitle((now) => now || name); toast(err.message, true); }
   };
   const toggle = (p) => {
-    // packing something that was still to buy means it has been bought (the server does the same)
     const patch = { checked: p.checked ? 0 : 1, ...(!p.checked && p.buy === 1 ? { buy: 2 } : {}) };
     setTrip((t) => ({ ...t, packing: t.packing.map((x) => (x.id === p.id ? { ...x, ...patch } : x)) }));
     api.put(`/api/travel/packing/${p.id}`, { checked: !p.checked }).catch((e) => { toast(e.message, true); reload(); });
   };
-  const [asking, setAsking] = useState(null); // item to delete that is in Finanzen, or 'all'
+  const [asking, setAsking] = useState(null);
   const askingFor = asking === 'all' ? bookedRows(trip, 'packing') : asking ? bookedRows(trip, 'packing', asking.id) : [];
   const remove = (p, query) => {
     if (query == null && bookedRows(trip, 'packing', p.id).length) { setAsking(p); return; }
@@ -2142,8 +2096,6 @@ function PackingView({ trip, setTrip, reload }) {
   );
 }
 
-// ---------- costs ----------
-
 const EXPENSE_CATS = {
   food: ['Essen & Trinken', Utensils], transport: ['Transport vor Ort', Bus], sight: ['Eintritt & Ausflüge', Ticket],
   shopping: ['Einkaufen', ShoppingBag], stay: ['Unterkunft', BedDouble], other: ['Sonstiges', Wallet],
@@ -2165,7 +2117,7 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
     amount: amountInput(expense.amount),
     rate: expense.rate != null && expense.currency !== 'EUR' ? amountInput(expense.rate) : '',
   }));
-  const [auto, setAuto] = useState(null); // { rate, date, source } fetched for the chosen currency and day
+  const [auto, setAuto] = useState(null);
   const [rateErr, setRateErr] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -2173,7 +2125,6 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
   const set = (k, val) => setV((s) => ({ ...s, [k]: val }));
   const setCur = (c) => setV((s) => ({ ...s, currency: c, rate: c === s.currency ? s.rate : '' })); // a rate belongs to its currency
 
-  // the currency of the country is only known once the tips found the country
   useEffect(() => {
     if (trip.currency || expense.id) return;
     api.get(`/api/travel/trips/${trip.id}/tips`).then((t) => {
@@ -2182,7 +2133,7 @@ function ExpenseModal({ trip, expense, onClose, onSaved }) {
       setLocalCur(c);
       if (!lastCur) setV((s) => (s.currency === 'EUR' && !s.amount ? { ...s, currency: c } : s));
     }).catch(() => {});
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   const cur = String(v.currency || 'EUR').toUpperCase();
   useEffect(() => {
@@ -2420,8 +2371,6 @@ function CostsView({ trip, onEdit, reload, openExpense }) {
   );
 }
 
-// ---------- photos ----------
-
 function PhotosView({ trip, reload }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -2437,7 +2386,6 @@ function PhotosView({ trip, reload }) {
       try {
         let page = 1;
         let items = [];
-        // a trip rarely has more than a few thousand photos; load them all, page by page
         for (let i = 0; i < 12 && page; i++) {
           const r = await api.get(`/api/travel/trips/${trip.id}/photos?page=${page}`);
           first = first || r;
@@ -2520,10 +2468,6 @@ function PhotosView({ trip, reload }) {
   );
 }
 
-// ---------- trip detail ----------
-
-// ---------- review ----------
-
 const MOODS = { 1: ['Schlecht', Frown], 2: ['Mäßig', Annoyed], 3: ['Okay', Meh], 4: ['Gut', Smile], 5: ['Super', Laugh] };
 const fmtKm = (n) => `${Math.round(n).toLocaleString('de-DE')} km`;
 
@@ -2535,7 +2479,6 @@ function ReviewView({ trip }) {
 
   const planned = trip.items.filter((i) => i.day);
   const done = planned.filter((i) => i.done);
-  // walked/driven between the places of each day, as the crow flies
   const groundKm = days.reduce((sum, d) => {
     const pts = planned.filter((i) => i.day === d && i.lat != null).sort((a, b) => a.sort - b.sort);
     return sum + pts.slice(1).reduce((s, p, i) => s + km(pts[i], p), 0);
@@ -2565,7 +2508,7 @@ function ReviewView({ trip }) {
       lns.push({ color: '#0284c7', coords: arc(f.from, f.to), solid: true });
     }
     return { points: pts, lines: lns };
-  }, [trip, flights]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [trip, flights]);
 
   const stats = [
     ['Tage', `${days.length}`, nightsLabel(days.length - 1)],
@@ -2653,13 +2596,12 @@ function TripDetail({ id, tab }) {
 
   const [params, setParams] = useSearchParams();
 
-  // /travel/<id>/costs?expense=1 (from the "today" card) opens the expense dialog right away
   useEffect(() => {
     if (!trip || !params.get('expense')) return;
     setModal({ type: 'expense', value: {} });
     params.delete('expense');
     setParams(params, { replace: true });
-  }, [trip?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [trip?.id]);
 
   if (!trip) return <PageSkeleton error={error} onRetry={reload}><Link className="btn sm" to="/travel">Zu den Reisen</Link></PageSkeleton>;
 

@@ -2,10 +2,9 @@ import crypto from 'node:crypto';
 import { currentUser, db, getSetting, personalSchema, perUser, setSetting } from './db.js';
 import { HttpError, logLine } from './util.js';
 
-// Spotify Web API (development mode rules from February 2026: search max 10 per page, no batch
-// fetches, playlist "items" instead of "tracks", library writes through /me/library with URIs).
-// Login: authorization code flow. The redirect URI may point to 127.0.0.1 where nothing listens;
-// the user pastes the address of the resulting error page and we take the code from it.
+// Development mode rules since February 2026: search max 10 per page, no batch fetches, playlist "items" instead of
+// "tracks", library writes through /me/library with URIs. The redirect URI may point to 127.0.0.1 where nothing
+// listens; the user pastes the address of the resulting error page.
 
 export const SPOTIFY_DEFAULTS = {
   clientId: '',
@@ -15,7 +14,7 @@ export const SPOTIFY_DEFAULTS = {
   accessToken: '',
   expiresAt: 0,
   user: null,
-  likeAt: null, // rating (0.5–10, half steps) from which a track is also liked in Spotify, null = off
+  likeAt: null, // rating from which a track is also liked in Spotify, null = off
   playlist: { id: '', min: 9, auto: true },
 };
 
@@ -27,7 +26,7 @@ const SCOPES = [
   'playlist-read-private', 'playlist-read-collaborative', 'playlist-modify-private', 'playlist-modify-public',
 ].join(' ');
 
-const API = process.env.SPOTIFY_API_URL || 'https://api.spotify.com/v1'; // overridable for tests
+const API = process.env.SPOTIFY_API_URL || 'https://api.spotify.com/v1';
 const ACCOUNTS = process.env.SPOTIFY_ACCOUNTS_URL || 'https://accounts.spotify.com';
 
 personalSchema(() => {
@@ -58,19 +57,18 @@ personalSchema(() => {
 });
 
 const cfg = () => getSetting('spotify', SPOTIFY_DEFAULTS);
-// what is kept in memory, for each account on its own
 const mem = perUser(() => ({
-  states: new Map(), // login attempts: state -> created at
-  refreshing: null, // running token refresh
-  blocked: new Map(), // after a 429: endpoint key -> until (ms)
-  player: null, // shared /me/player answer, see rawPlayer()
-  cache: new Map(), // key -> { at, value }
-  liked: new Map(), // track uri -> liked or pending lookup (asked once per song, not on every poll)
+  states: new Map(), // state → created at
+  refreshing: null,
+  blocked: new Map(), // endpoint key → until (ms), after a 429
+  player: null,
+  cache: new Map(),
+  liked: new Map(),
   syncTimer: null,
 }));
 const save = (patch) => setSetting('spotify', { ...cfg(), ...patch });
 
-// ratings were 0.5–5 until 2026-11-07, now 0.5–10 (both in half steps): convert stored values once
+// ratings were 0.5–5 until 2026-11-07, now 0.5–10
 const toTen = (v) => (v == null ? null : Math.min(10, Math.max(1, Math.round(Number(v) * 2))));
 const validRating = (v) => Number.isInteger(v * 2) && v >= 0.5 && v <= 10;
 const fmtStars = (n) => String(n).replace('.', ',');
@@ -100,7 +98,6 @@ export function publicConfig() {
 
 export function mergeConfig(body) {
   const old = cfg();
-  // the registered Spotify app is the same for all accounts and belongs to the admin
   if (!currentUser().admin) body = { likeAt: body.likeAt, redirectUri: old.redirectUri };
   const clientId = String(body.clientId ?? old.clientId).trim();
   if (clientId && !/^[0-9a-f]{32}$/i.test(clientId)) throw new HttpError(400, 'Die Client-ID besteht aus 32 Zeichen (0–9, a–f)');
@@ -116,14 +113,11 @@ export function mergeConfig(body) {
     redirectUri,
     likeAt: validRating(like) ? like : null,
   };
-  // a different app invalidates the stored login
   if (clientId !== old.clientId) Object.assign(next, { refreshToken: '', accessToken: '', expiresAt: 0, user: null });
   return next;
 }
 
 export const saveConfig = (body) => setSetting('spotify', mergeConfig(body));
-
-/* ---------- login ---------- */
 
 export function authUrl() {
   const c = cfg();
@@ -162,9 +156,8 @@ async function tokenRequest(params, c = cfg()) {
   return data;
 }
 
-// input: the full address of the redirect page, or just the code. requireState: the address came in through
-// /api/spotify/callback, i.e. a plain browser request without the portal's CSRF header; it must carry a state
-// from authUrl(), otherwise any page could link the portal to another Spotify account
+// requireState: a plain browser request without the portal's CSRF header must carry a state from authUrl(), otherwise
+// any page could link the portal to another Spotify account.
 export async function connect(input, { requireState = false } = {}) {
   const c = cfg();
   const text = String(input || '').trim();
@@ -192,7 +185,6 @@ export async function connect(input, { requireState = false } = {}) {
   return publicConfig();
 }
 
-// a current access token for the Web Playback SDK, which turns the browser into a Spotify device
 export async function playerToken() {
   const token = await accessToken();
   return { token, expires_at: cfg().expiresAt };
@@ -216,10 +208,7 @@ async function accessToken(force = false) {
   return m.refreshing;
 }
 
-/* ---------- API calls ---------- */
-
-// After a 429 wait as long as Spotify asks, but only for that endpoint: in development mode Spotify keeps a
-// quota per endpoint (reason QUOTA_EXCEEDED), so a used-up /me/top/tracks must not block the player as well.
+// Spotify keeps a quota per endpoint, so a used-up /me/top/tracks must not block the player as well.
 const endpointKey = (method, path) => `${method} ${path.replace(/\/[A-Za-z0-9]{22}(?=\/|$)/g, '/:id')}`;
 const waitText = (ms) => {
   const s = Math.ceil(ms / 1000);
@@ -275,8 +264,6 @@ export async function call(method, path, { query, body, retry = true } = {}) {
   return data;
 }
 
-/* ---------- normalizing ---------- */
-
 function ratingsFor(ids) {
   const out = {};
   if (!ids.length) return out;
@@ -308,7 +295,6 @@ export function track(t, album) {
   };
 }
 
-// adds my rating to every track
 function rate(tracks) {
   const list = tracks.filter(Boolean);
   const r = ratingsFor([...new Set(list.map((t) => t.id))]);
@@ -326,10 +312,7 @@ const playlistCard = (p) => ({
   total: p.items?.total ?? p.tracks?.total ?? null,
 });
 
-/* ---------- reading ---------- */
-
-// short server-side caches so several open tabs/devices and page reloads do not each cost Spotify quota;
-// when Spotify refuses (429), the last good answer is served instead of an error
+// when Spotify refuses (429), the last good answer is served
 async function cached(key, ttl, fn) {
   const { cache } = mem();
   const hit = cache.get(key);
@@ -390,7 +373,7 @@ export async function artist(id) {
     call('GET', `/artists/${encodeURIComponent(id)}`),
     call('GET', `/artists/${encodeURIComponent(id)}/albums`, { query: { include_groups: 'album,single', limit: 50 } }),
   ]);
-  // my ratings for this artist instead of the removed top-tracks endpoint
+  // Spotify removed its top-tracks endpoint
   const mine = db.prepare("SELECT * FROM music_ratings WHERE artists LIKE ? ORDER BY rating DESC, updated_at DESC").all(`%"id":"${String(id).replace(/[%_"]/g, '')}"%`).map(rowOut);
   const seen = new Set();
   const list = (albums?.items || []).map(albumCard).filter((x) => {
@@ -438,9 +421,7 @@ export async function saved(offset = 0) {
   };
 }
 
-/* ---------- player ---------- */
-
-// every open tab, the dashboard card and the app poll this; share one Spotify request between them
+// every open tab polls this: they share one request
 function rawPlayer() {
   const m = mem();
   if (m.player && Date.now() - m.player.at < 2500) return m.player.promise;
@@ -485,7 +466,6 @@ export async function devices() {
   return (d?.devices || []).map((x) => ({ id: x.id, name: x.name, type: x.type, active: x.is_active, restricted: x.is_restricted, volume: x.volume_percent }));
 }
 
-// play a list of track URIs (from index) or a context (album/playlist) at a track
 export async function play({ uris, context, offset, device } = {}) {
   const body = {};
   if (context) {
@@ -495,8 +475,7 @@ export async function play({ uris, context, offset, device } = {}) {
     body.uris = uris.slice(0, 100);
   }
   let target = device || null;
-  // with shuffle on, Spotify ignores which song should come first and starts a random one; so for a chosen
-  // song: shuffle off, start it, shuffle back on (like the Spotify app: the rest is shuffled after it)
+  // With shuffle on, Spotify starts a random song instead of the chosen one: shuffle off, start it, shuffle back on.
   let reshuffle = false;
   if (body.uris || body.offset) {
     const cur = await call('GET', '/me/player').catch(() => null);
@@ -510,7 +489,6 @@ export async function play({ uris, context, offset, device } = {}) {
       await go();
     } catch (e) {
       if (e.status !== 409 || target) throw e;
-      // no active device: wake the first available one
       const list = await devices();
       const pick = list.find((d) => !d.restricted);
       if (!pick) throw e;
@@ -519,7 +497,7 @@ export async function play({ uris, context, offset, device } = {}) {
     }
   } finally {
     if (reshuffle) {
-      await new Promise((r) => setTimeout(r, 500)); // let the new song start before shuffling the rest
+      await new Promise((r) => setTimeout(r, 500));
       await call('PUT', '/me/player/shuffle', { query: { state: 'true', device_id: target } }).catch(() => {});
     }
   }
@@ -537,7 +515,7 @@ export async function control(action, value) {
     case 'shuffle': return call('PUT', '/me/player/shuffle', { query: { state: value ? 'true' : 'false' } });
     case 'repeat': return call('PUT', '/me/player/repeat', { query: { state: ['off', 'track', 'context'].includes(value) ? value : 'off' } });
     case 'transfer': {
-      // value: device id, or { id, play } to move without starting (play: false keeps it paused)
+      // device id, or { id, play: false } to move without starting
       const t = value && typeof value === 'object' ? value : { id: value, play: true };
       return call('PUT', '/me/player', { body: { device_ids: [String(t.id)], play: t.play !== false } });
     }
@@ -552,8 +530,6 @@ export async function setLiked(uri, liked) {
   mem().liked.set(uri, Boolean(liked));
   return { liked: Boolean(liked) };
 }
-
-/* ---------- ratings ---------- */
 
 function rowOut(r) {
   let artists = [];
@@ -581,7 +557,6 @@ export async function rateTrack(id, body) {
     scheduleSync();
     return { id, rating: null, note: null };
   }
-  // track details come from the client; fetch them when they are missing
   let t = body.track && body.track.id === id && body.track.name ? body.track : null;
   if (!t && !old) t = track(await call('GET', `/tracks/${encodeURIComponent(id)}`));
   const now = Date.now();
@@ -611,8 +586,6 @@ export async function rateTrack(id, body) {
   return { ...rowOut(db.prepare('SELECT * FROM music_ratings WHERE track_id = ?').get(id)), liked };
 }
 
-/* ---------- best-of playlist ---------- */
-
 export function playlistInfo() {
   const p = { ...SPOTIFY_DEFAULTS.playlist, ...(cfg().playlist || {}) };
   const count = db.prepare('SELECT COUNT(*) n FROM music_ratings WHERE rating >= ?').get(p.min).n;
@@ -633,7 +606,6 @@ export async function syncPlaylist({ min, auto } = {}) {
   const description = `Alle Songs, die ich in Nexus mit mindestens ${fmtStars(p.min)} von 10 Sternen bewertet habe. Wird automatisch aktualisiert.`;
 
   if (p.id) {
-    // recreate if the playlist was deleted (unfollowed) in Spotify
     const exists = await call('GET', `/playlists/${p.id}`, { query: { fields: 'id,name' } }).catch((e) => (e.status === 404 ? null : Promise.reject(e)));
     if (!exists) p.id = '';
     else if (exists.name !== name) await call('PUT', `/playlists/${p.id}`, { body: { name, description } });
@@ -657,7 +629,6 @@ export function setPlaylistOptions({ min, auto }) {
   return playlistInfo();
 }
 
-// rating changes are collected and pushed to the playlist after a short pause
 function scheduleSync(ms = 20000) {
   const p = cfg().playlist || {};
   if (!p.id || !p.auto || !cfg().refreshToken) return;
@@ -669,13 +640,10 @@ function scheduleSync(ms = 20000) {
   m.syncTimer.unref?.();
 }
 
-/* ---------- lyrics (LRCLIB, free and open, no key) ---------- */
-
 const LRCLIB = process.env.LRCLIB_URL || 'https://lrclib.net/api';
-const MISS_TTL = 7 * 86400000; // look again after a week when nothing was found
+const MISS_TTL = 7 * 86400000;
 
-// "Song - Remastered 2011", "Song (feat. X)" → "Song"
-// (by hand and capped: the expressions before took quadratic time on long runs of spaces or " - ")
+// by hand and capped: one expression takes quadratic time on long runs of spaces or " - "
 function cleanTitle(s) {
   let t = String(s || '').slice(0, 300);
   const dash = t.search(/\s-\s/);
@@ -708,7 +676,6 @@ export async function lyrics(id, { name, artist, album, duration } = {}) {
   const secs = Math.round(Number(duration) / 1000) || undefined;
   let hit = await lrclib('/get', { track_name: name, artist_name: artist, ...(album ? { album_name: album } : {}), ...(secs ? { duration: secs } : {}) });
   if (!found(hit && { synced: hit.syncedLyrics, plain: hit.plainLyrics, instrumental: hit.instrumental })) {
-    // fuzzier search: cleaned title, pick the closest duration, prefer synced lyrics
     const list = await lrclib('/search', { track_name: cleanTitle(name), artist_name: artist }) || [];
     const near = list.filter((x) => !secs || Math.abs((x.duration || 0) - secs) <= 6);
     hit = near.sort((a, b) => Number(Boolean(b.syncedLyrics)) - Number(Boolean(a.syncedLyrics))
@@ -725,8 +692,6 @@ export async function lyrics(id, { name, artist, album, duration } = {}) {
   return { synced: row.synced, plain: row.plain, instrumental: Boolean(row.instrumental), found: found(row) };
 }
 
-/* ---------- queue ---------- */
-
 export async function queue() {
   const q = await call('GET', '/me/player/queue');
   const seen = new Map();
@@ -735,8 +700,6 @@ export async function queue() {
     .map((t) => { const n = (seen.get(t.id) || 0) + 1; seen.set(t.id, n); return { ...t, key: `${t.id}-${n}` }; });
   return { current: q?.currently_playing ? rate([track(q.currently_playing)].filter(Boolean))[0] || null : null, items: rate(items) };
 }
-
-/* ---------- year in review playlist ---------- */
 
 export async function saveYearPlaylist(year, limit = 50) {
   year = Number(year);

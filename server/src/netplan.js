@@ -7,32 +7,21 @@ import { normalizeMac } from './netneigh.js';
 import { planList, planPositions, storePositions } from './netplans.js';
 import { HttpError, text } from './util.js';
 
-// The network plan: everything the portal knows about how things are connected, as nodes and links.
-// Nothing of it is stored except the connections people draw themselves (net_links) and where they moved the
-// boxes (net_plans.pos). The rest is found anew on every request:
-// - a network device plugged into a port of a rack device, and the rack's cables
-// - VMs and containers on their Proxmox node
-// - the internet in front of the router, one for each plan
-// One thing that appears in several places (the switch in the rack and the same switch under Netzwerk, a VM and
-// the network device with its address) becomes one node; the others point to it (alias).
-//
-// There can be several plans (netplans.js). Everything is built as one graph, and every node gets the plan it
-// belongs to: the one set at the device, the plan of the UniFi controller that knows it, the plan of its subnet, or
-// the plan of what it is connected to (a VPN line does not count); what is left goes to the main plan. planView()
-// cuts one plan out of it.
+// Nodes and links are derived on every request; only links drawn by hand (net_links) and moved boxes (net_plans.pos)
+// are stored. One thing that appears in several places becomes one node, the others point to it (alias). Plan of a
+// node: the one set at the device, else that of its UniFi controller, its subnet, the nearest thing it is connected to
+// (not over a VPN), else the main plan.
 
 export const LINK_KINDS = ['cable', 'fiber', 'wifi', 'virtual', 'wan', 'vpn'];
 const KEY_RE = /^(inet:\d+|dev:\d+|rack:\d+|vm:\d+|pve:[\w.-]{1,64}|uni:[0-9a-f]{2}(?::[0-9a-f]{2}){5})$/;
 export const validKey = (k) => typeof k === 'string' && KEY_RE.test(k);
 
-// same thing, other spelling: "Dream Machine Pro" and "Dream-Machine-Pro"
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const pairOf = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
-// how the rack and the network page name the type of a device
 const RACK_KIND = { switch: 'Switch', router: 'Router', firewall: 'Firewall', server: 'Server', nas: 'NAS', ups: 'USV', minipc: 'Server', modem: 'Router', patchpanel: 'Patchfeld' };
 const UPLINKS = new Set(['Router', 'Firewall']);
-// ethernetCsmacd, fastEther, gigabitEthernet, ieee80211 – ports something can be plugged into
+// ethernetCsmacd, fastEther, gigabitEthernet, ieee80211
 const PHYSICAL = new Set([6, 62, 117, 71]);
 
 export function stateOf(d) {
@@ -43,7 +32,6 @@ export function stateOf(d) {
   return 'unknown';
 }
 
-// live values of a port, found by its name, its description or its number
 function portOf(device, label) {
   if (!device || !label) return null;
   const ports = parseJson(device.snmp_ports, {}).ports || [];
@@ -64,7 +52,6 @@ export async function buildPlan(extra = {}) {
   };
   const add = (n) => { nodes.set(n.key, { services: [], plan: null, ...n }); return nodes.get(n.key); };
 
-  // ---- plans: an internet for each; Nexus checks only its own (main plan)
   const plans = planList();
   const main = plans.find((p) => p.main) || plans[0];
   const planIds = new Set(plans.map((p) => p.id));
@@ -76,7 +63,6 @@ export async function buildPlan(extra = {}) {
       ip: own ? publicIp : null, status: own ? extra.wan?.status || 'none' : 'none', wan: own ? extra.wan || null : null, href: own ? '/network?tab=internet' : null,
     });
   }
-  // subnets with a plan: an address that lies in those of one plan only belongs there
   const planNets = db.prepare('SELECT cidr, plan_id FROM subnets WHERE plan_id IS NOT NULL').all()
     .map((x) => ({ c: parseCidr(x.cidr), plan: x.plan_id })).filter((x) => x.c && planIds.has(x.plan));
   const subnetPlan = (ip) => {
@@ -91,7 +77,6 @@ export async function buildPlan(extra = {}) {
     return p ? { plan: p, planBy: 'subnet' } : {};
   };
 
-  // ---- documented network devices
   const rows = db.prepare('SELECT * FROM net_devices').all();
   const byIp = new Map();
   const byName = new Map();
@@ -114,7 +99,6 @@ export async function buildPlan(extra = {}) {
   const devRow = new Map(rows.map((d) => [`dev:${d.id}`, d]));
   const named = (name) => byName.get(norm(name)) || null;
 
-  // ---- rack: devices, their cables and what is plugged into their ports
   const rackDevices = new Map(db.prepare('SELECT id, rack_id, name, kind, model, port_count, ip, inventory_id FROM rack_devices').all().map((r) => [r.id, r]));
   const rackKey = (id) => {
     const r = rackDevices.get(id);
@@ -131,7 +115,6 @@ export async function buildPlan(extra = {}) {
     }
     return `rack:${id}`;
   };
-  // every rack device that sits in a device list gets its twin now, so links drawn to it find the same node
   for (const id of rackDevices.keys()) {
     const r = rackDevices.get(id);
     if ((r.inventory_id && byInv.get(r.inventory_id)) || (r.ip && byIp.get(r.ip.trim())) || named(r.name)) rackKey(id);
@@ -144,15 +127,12 @@ export async function buildPlan(extra = {}) {
     const b = canon(l.b);
     if (!a || !b || a === b || !nodes.has(a) || !nodes.has(b)) return;
     const pair = pairOf(a, b);
-    // UniFi knows which end is the uplink; kept as "up", since a and b may be turned below
     let next = l.source === 'unifi' ? { ...l, a, b, up: a } : { ...l, a, b };
     const prev = links.get(pair);
     if (!prev) { links.set(pair, { ...next, id: pair, sources: [l.source] }); return; }
-    // the same connection from a second source: turn it like the first one (port fields follow their end)
     if (next.a !== prev.a) {
       next = { ...next, a: prev.a, b: prev.b, a_port: l.b_port, b_port: l.a_port, a_rack: l.b_rack, b_rack: l.a_rack, a_rate: l.b_rate, b_rate: l.a_rate };
     }
-    // what was drawn by hand wins; what the automatic sources know fills the gaps
     const [own, other] = next.source === 'manual' ? [next, prev] : [prev, next];
     links.set(pair, {
       ...other, ...own, id: pair, a: prev.a, b: prev.b,
@@ -161,8 +141,7 @@ export async function buildPlan(extra = {}) {
     });
   };
 
-  // A patch panel stays in the plan as a box of its own: in the rack a port holds either a cable or a device,
-  // so which wall socket leads to which switch port is not known
+  // A patch panel stays a box of its own: which wall socket leads to which switch port is not known.
   for (const d of rows) {
     if (!d.switch_device || !rackDevices.has(d.switch_device)) continue;
     put({ a: rackKey(d.switch_device), b: `dev:${d.id}`, kind: 'cable', source: 'rack', a_rack: { device: d.switch_device, port: d.switch_port } });
@@ -174,10 +153,8 @@ export async function buildPlan(extra = {}) {
     });
   }
 
-  // ---- Proxmox: nodes and their guests, for people who may see them
   const pve = moduleOn('proxmox') ? await pveOverview() : null;
   if (pve) {
-    // a host that is only in the rack (no address there) is found by its name
     const rackNamed = (name) => [...nodes.values()].filter((x) => x.type === 'rack' && norm(x.label) === norm(name)).map((x) => x.key);
     for (const n of pve.nodes) {
       const inRack = rackNamed(n.node);
@@ -211,9 +188,7 @@ export async function buildPlan(extra = {}) {
     }
   }
 
-  // ---- other sources (UniFi), already as nodes and links, each with the plan of its controller
-  // a UniFi device may also sit in the rack or be a Proxmox node: same address, or a rack device of the same name.
-  // Two places may use the same addresses: an address only counts within the same plan (as far as that is known)
+  // Two places may use the same addresses: an address only counts within the same plan.
   const nodeByIp = new Map();
   const rackByName = new Map();
   for (const x of nodes.values()) {
@@ -227,10 +202,8 @@ export async function buildPlan(extra = {}) {
     if (twin) {
       alias.set(n.key, twin);
       const t = nodes.get(twin);
-      // the controller knows better than the subnet; a plan set at the device stays
       if (n.plan && t.planBy !== 'fixed' && t.planBy !== 'unifi') Object.assign(t, { plan: n.plan, planBy: 'unifi' });
       t.unifi = n.unifi || null;
-      // what the controller knows fills gaps of the documentation, it does not overwrite it
       t.mac ||= n.mac || null;
       t.ip ||= n.ip || null;
       if (t.status === 'none' && n.status) t.status = n.status;
@@ -238,7 +211,6 @@ export async function buildPlan(extra = {}) {
   }
   for (const l of extra.links || []) put(l);
 
-  // ---- drawn by hand, and automatic ones that were switched off
   const hidden = new Set();
   const hiddenList = [];
   for (const l of db.prepare('SELECT * FROM net_links ORDER BY id').all()) {
@@ -251,7 +223,6 @@ export async function buildPlan(extra = {}) {
   }
   for (const [pair, l] of links) if (hidden.has(pair) && l.source !== 'manual') links.delete(pair);
 
-  // ---- the plan of everything not placed yet: that of the nearest thing it is connected to (not over a VPN)
   const near = new Map();
   for (const l of links.values()) {
     if (l.kind === 'vpn') continue;
@@ -269,7 +240,6 @@ export async function buildPlan(extra = {}) {
   }
   for (const n of nodes.values()) if (!n.plan) Object.assign(n, { plan: main.id, planBy: 'main' });
 
-  // ---- the internet in front of the router of each plan, unless somebody drew that line already
   for (const p of plans) {
     const inet = `inet:${p.id}`;
     if ([...links.values()].some((l) => l.a === inet || l.b === inet)) continue;
@@ -280,7 +250,6 @@ export async function buildPlan(extra = {}) {
     }
   }
 
-  // ---- services, as a list on the machine they run on
   if (moduleOn('services')) {
     const ipIndex = new Map();
     const nameIndex = new Map();
@@ -295,7 +264,6 @@ export async function buildPlan(extra = {}) {
     }
   }
 
-  // ---- live port values at both ends
   const out = [...links.values()].map((l) => {
     const end = (key, port) => portOf(devRow.get(key), port);
     return { ...l, a_live: end(l.a, l.a_port) || l.a_live || null, b_live: end(l.b, l.b_port) || l.b_live || null };
@@ -313,22 +281,17 @@ export async function buildPlan(extra = {}) {
   };
 }
 
-// which plan a request means: 'all', a plan id, or (missing or gone) the main plan
 export function planOf(value, plans = planList()) {
   if (value === 'all') return 'all';
   return plans.find((p) => String(p.id) === String(value))?.id ?? (plans.find((p) => p.main) || plans[0]).id;
 }
 
-/**
- * One plan out of the whole graph of buildPlan(), or all of them ('all'). A line from a plan to another one (a VPN,
- * a cable somebody drew) keeps its far end, marked `foreign`, so one can see where it leads.
- */
+/** A line to another plan keeps its far end, marked `foreign`. */
 export function planView(full, which) {
   const plan = planOf(which, full.plans);
   const names = new Map(full.plans.map((p) => [p.id, p.name]));
   if (plan === 'all') {
     const several = full.plans.length > 1;
-    // the internet of a plan with nothing in it yet would only stand around
     const linked = new Set(full.links.flatMap((l) => [l.a, l.b]));
     return {
       ...full,
@@ -352,8 +315,6 @@ export function planView(full, which) {
   };
 }
 
-// ---------- Positions ----------
-
 const MAX_POS = 3000;
 export function savePositions(body) {
   const plan = planOf(body?.plan);
@@ -368,8 +329,6 @@ export function savePositions(body) {
   storePositions(plan, next);
   return next;
 }
-
-// ---------- Connections drawn by hand ----------
 
 export function linkValues(body, current = null) {
   const v = {
@@ -386,15 +345,10 @@ export function linkValues(body, current = null) {
   return v;
 }
 
-// links to something that is gone are removed with it
 export function dropLinksOf(key) {
   db.prepare('DELETE FROM net_links WHERE a = ? OR b = ?').run(key, key);
 }
 
-// ---------- Live ports in the rack ----------
-
-// for every rack device whose twin in the device list is watched by SNMP: its physical ports in the order of their
-// interface number, so the rack can light the port LEDs; the rack page matches them by name or by position
 export function rackLive() {
   const rows = db.prepare("SELECT id, hostname, ip, inventory_id, status, last_check, snmp_ports FROM net_devices WHERE monitor = 'snmp'").all();
   const byIp = new Map();
@@ -413,7 +367,7 @@ export function rackLive() {
     const ports = (parseJson(d.snmp_ports, {}).ports || []).filter((p) => PHYSICAL.has(p.type));
     if (!ports.length) continue;
     out[r.id] = {
-      // a stopped monitor (module off) leaves the last state behind; that is no live value
+      // a stopped monitor (module off) leaves its last state behind
       device: d.id, name: d.hostname, fresh: d.status === 'up' && Date.now() - (d.last_check || 0) < 10 * 60000,
       ports: ports.map((p) => ({ name: p.name, alias: p.alias || null, up: p.oper === 'up', speed: p.oper === 'up' ? p.speed : null })),
     };

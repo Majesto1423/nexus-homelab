@@ -39,36 +39,29 @@ import { updatesRouter, startUpdates } from './updates.js';
 import { onError } from './errors.js';
 import { proxyList } from './util.js';
 
-// a background job that forgets a .catch() should be logged, not take the whole portal down
+// a forgotten .catch() is logged instead of ending the process
 process.on('unhandledRejection', (e) => console.error('Unbehandelter Fehler:', e));
 
 const app = express();
 app.disable('x-powered-by');
-// Behind Caddy (docker-compose) the client address and https come from X-Forwarded-For/-Proto; only the proxy network
-// named in TRUST_PROXY may set them, so a browser can't fake its address (login lockout). TRUSTED_PROXIES names the own
-// reverse proxy in front of Caddy: without it every request through that proxy would seem to come from one device.
+// Only the proxy network in TRUST_PROXY may set X-Forwarded-*, so a browser can't fake its address (login lockout).
+// TRUSTED_PROXIES names the own reverse proxy in front of Caddy.
 app.set('trust proxy', ['loopback', ...proxyList(process.env.TRUST_PROXY), ...proxyList(process.env.TRUSTED_PROXIES)]);
 app.use((req, res, next) => {
   res.set({
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN',
-    // Nexus needs none of these, so nothing that slipped in can ask for them either
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   });
-  // somebody who has used https here for half a year is not sent back to http by a typed address
   if (req.secure) res.set('Strict-Transport-Security', 'max-age=15768000');
   next();
 });
 
-// login and setup only need small bodies; everything else is parsed after the session check,
-// so nobody without a login can make the server read 25 MB of JSON
-// for Docker's HEALTHCHECK and monitoring tools; no login, no details (health.js)
 app.get('/api/health', health);
+// only small bodies before the session check: nobody without a login can make the server read 25 MB of JSON
 app.use('/api/auth', express.json({ limit: '100kb' }), authRouter);
-// calendar subscription for phones; the secret token in the address replaces the login
+// the secret token in the address replaces the login
 app.use(icsRouter);
-// from here on everything runs as the person who is signed in (db.js), and only if they have the right to it (access.js)
 app.use('/api', requireAuth, express.json({ limit: '25mb' }), (req, res, next) => runAs(req.user, next), guard);
-// long lists shrink to a quarter or less, which counts on the phone and over VPN; short answers are not worth the work
 app.use('/api', (req, res, next) => {
   if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return next();
   const { send } = res;
@@ -76,7 +69,7 @@ app.use('/api', (req, res, next) => {
   res.send = (body) => {
     if (typeof body !== 'string' || body.length < 20_000 || !/json/.test(res.get('Content-Type'))) return send.call(res, body);
     zlib.gzip(body, { level: 5 }, (err, packed) => {
-      if (res.headersSent) return; // the error handler was faster
+      if (res.headersSent) return;
       if (!err) res.set('Content-Encoding', 'gzip');
       send.call(res, err ? body : packed);
     });
@@ -87,11 +80,10 @@ app.use('/api', (req, res, next) => {
 app.use('/api', modulesRouter, usersRouter, updatesRouter, dataRouter, networkRouter, notifyRouter, widgetsRouter, filesRouter, systemRouter, mediaRouter, gamesRouter, financeRouter, travelRouter, spotifyRouter, journalRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 
-// the build writes .br and .gz copies of the text assets; hand those out when the browser accepts them
 const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };
 const ENCODINGS = [['br', '.br'], ['gzip', '.gz']];
 function precompressed(root) {
-  // the list of files is read once: remembering every address somebody asks for would let anybody fill the memory
+  // read once: remembering every address somebody asks for would let anybody fill the memory
   const files = new Set();
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -115,9 +107,6 @@ function precompressed(root) {
   };
 }
 
-// Content Security Policy of the app page: scripts only from the portal itself (plus the small inline theme
-// script, allowed by its hash), so injected markup can't run code. Images, embedded services and map tiles
-// may come from anywhere; the WebSocket for the Proxmox console goes back to the same host.
 function cspFor(html) {
   const hashes = [...html.matchAll(/<script(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)]
     .map((m) => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
@@ -125,13 +114,12 @@ function cspFor(html) {
     const self = /^[a-z0-9.:[\]-]{1,255}$/i.test(host || '') ? ` ws://${host} wss://${host}` : '';
     return [
       "default-src 'self'",
-      // sdk.scdn.co: Spotify's Web Playback SDK (music plays in the browser; the player itself runs in Spotify's iframe)
       `script-src 'self' https://sdk.scdn.co ${hashes.join(' ')}`.trim(),
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: http: https:",
       "media-src 'self' blob:",
       "font-src 'self' data:",
-      // blob:/data: for the download helper of the Android app (PDF and CSV exports)
+      // blob:/data: for downloads in the Android app
       `connect-src 'self' blob: data:${self}`,
       "frame-src 'self' blob: http: https:",
       "worker-src 'self' blob:",
@@ -146,24 +134,22 @@ function cspFor(html) {
 const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
 const indexFile = path.join(publicDir, 'index.html');
 if (fs.existsSync(indexFile)) {
-  // read once: the page only changes with a new version of Nexus
   const page = fs.readFileSync(indexFile, 'utf8');
   const csp = cspFor(page);
   app.use(precompressed(publicDir));
   app.use(express.static(publicDir, {
     index: false,
     setHeaders: (res, file) => {
-      // file names under assets/ carry a content hash, so they never change
       res.set('Cache-Control', file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache');
       if (/\.html(\.br|\.gz)?$/.test(file)) res.set('Content-Security-Policy', csp(res.req.headers.host));
     },
   }));
   // a chunk from an older build must fail as such, not come back as the HTML page
   app.use('/assets', (req, res) => res.status(404).end());
-  // use() and not get('*'): that one would refuse an address with a broken % sequence before the app can show its page
+  // not get('*'): that one refuses an address with a broken % sequence
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-    // no page has a dot in the first part of its address: /.env, /robots.txt and /wp-login.php are none
+    // no page has a dot in the first part of its address (/.env, /wp-login.php)
     if (/^\/[^/]*\./.test(req.path)) return res.status(404).type('text').send('Nicht gefunden');
     res.set({ 'Cache-Control': 'no-cache', 'Content-Security-Policy': csp(req.headers.host) }).type('html').send(page);
   });
@@ -189,11 +175,7 @@ const server = app.listen(port, '0.0.0.0', () => {
 });
 attachConsole(server);
 
-// ---------- Stopping ----------
-// `docker stop` sends SIGTERM and kills the process after the grace period (docker-compose.yml: 15 s). Nexus takes no
-// new connections, lets running requests and background rounds finish for up to 10 s, ends the open console and live
-// connections, writes the databases back and exits with 0. Without this, Node as the first process in the container
-// would ignore SIGTERM and be killed in the middle of whatever it was doing.
+// `docker stop` sends SIGTERM and kills the process after 15 s (docker-compose.yml).
 const GRACE = 10000;
 let stopping = false;
 async function shutdown(signal) {
@@ -210,7 +192,6 @@ async function shutdown(signal) {
   markStopping();
   const closed = new Promise((resolve) => server.close(resolve));
   closeAllLive();
-  // connections that keep alive between requests are closed as soon as they are idle
   const idle = setInterval(() => server.closeIdleConnections(), 200);
   server.closeIdleConnections();
   const done = await Promise.race([

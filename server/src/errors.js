@@ -1,7 +1,5 @@
 import { HttpError } from './util.js';
 
-// What was raised on purpose (HttpError) speaks for itself. Everything else would tell paths, SQL or English texts of
-// libraries: the usual cases get a sentence of their own, the rest is a "Serverfehler" with the details in the log.
 const NO_SPACE = [507, 'Auf dem Server ist kein Speicherplatz mehr frei'];
 const FAILURES = {
   ENOENT: [404, 'Das gibt es nicht mehr'],
@@ -16,7 +14,6 @@ const FAILURES = {
   'entity.parse.failed': [400, 'Die Anfrage ist nicht lesbar'],
 };
 
-/** → [status, sentence for the person, code for the page] */
 export function answerTo(err) {
   if (err instanceof HttpError) return [err.status, err.message, err.code];
   const spawning = String(err.syscall).startsWith('spawn'); // a missing program is not a missing file
@@ -31,7 +28,7 @@ export function onError(err, req, res, next) {
   const [status, error, code] = answerTo(err);
   const expected = err instanceof HttpError || err.name === 'MulterError' || err.status < 500;
   if (status >= 500 || !expected) console.error(err);
-  // a stream (file, image proxy) that fails after it started can't get a JSON answer any more; Express closes it
+  // a stream that fails after it started can't get a JSON answer any more
   if (res.headersSent) return next(err);
   res.status(status).json({ error, code });
 }

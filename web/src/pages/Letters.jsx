@@ -52,8 +52,6 @@ function LetterCard({ l }) {
   );
 }
 
-// ---------- detail ----------
-
 function LetterDetail({ id, letters, categories, onChanged, onDeleted }) {
   const [l, setL] = useState(null);
   const [rescan, setRescan] = useState(false);
@@ -69,9 +67,8 @@ function LetterDetail({ id, letters, categories, onChanged, onDeleted }) {
 
   const [error, setError] = useState(null);
   const open = () => { setError(null); load().then(setL).catch(setError); };
-  useEffect(open, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(open, []);
 
-  // the OCR runs in the background; check back until it is through
   useEffect(() => {
     if (!['pending', 'running'].includes(l?.ocr_state)) return undefined;
     const t = setInterval(() => api.get(`/api/letters/${id}`)
@@ -214,8 +211,6 @@ function LetterDetail({ id, letters, categories, onChanged, onDeleted }) {
   );
 }
 
-// ---------- page ----------
-
 export default function Letters() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -227,7 +222,6 @@ export default function Letters() {
   const [show, setShow] = useState('all');
   const [scanning, setScanning] = useState(false);
 
-  // back from a letter: fresh list
   const before = useRef(id);
   useEffect(() => { if (before.current && !id) load(); before.current = id; }, [id, load]);
 

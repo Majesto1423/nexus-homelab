@@ -4,9 +4,6 @@ import { moduleOn } from './modules.js';
 import { normalizeMac } from './netneigh.js';
 import { HttpError } from './util.js';
 
-// Which addresses of a subnet are taken: documented (network devices, rack, Proxmox, services), only seen in the
-// router's neighbour table, reserved for gateway and DNS, inside the DHCP range or free. Nothing is stored.
-
 export function ipToInt(ip) {
   const p = String(ip || '').trim().split('.');
   if (p.length !== 4 || p.some((x) => !/^\d{1,3}$/.test(x) || Number(x) > 255)) return null;
@@ -42,7 +39,6 @@ export function parseRange(text, c) {
 
 const listIps = (text) => String(text || '').split(/[\s,;]+/).map(ipToInt).filter((n) => n !== null);
 
-// everything the portal knows by address: Map int → [{ type, id, label, href, mac }]
 async function documented() {
   const out = new Map();
   const add = (ip, item) => {
@@ -84,7 +80,6 @@ function seenByIp() {
   return out;
 }
 
-// problems at one address
 function conflictOf(items, seen) {
   const devices = items.filter((i) => i.type === 'device');
   if (devices.length > 1) return `Mehrfach vergeben: ${devices.map((d) => d.label).join(', ')}`;
@@ -141,7 +136,6 @@ export async function subnetAddresses(subnet) {
   };
 }
 
-// the first free address outside the DHCP range in every subnet
 export async function freeAddresses() {
   const docs = await documented();
   const seen = seenByIp();
@@ -160,7 +154,6 @@ export async function freeAddresses() {
   return out;
 }
 
-// what speaks against an address for a device (`self` = its id when it exists already)
 export async function checkAddress(ip, self = null, mac = null) {
   const n = ipToInt(ip);
   if (n === null) return { valid: false };

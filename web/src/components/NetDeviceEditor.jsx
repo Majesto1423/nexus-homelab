@@ -12,7 +12,6 @@ const KEYS = ['hostname', 'ip', 'mac', 'vlan', 'kind', 'location', 'plan_id', 's
 const LIMITS = [['cpu', 'CPU', '%', 'netCpu'], ['mem', 'RAM', '%', 'netMem'], ['temp', 'Temperatur', '°C', 'netTemp']];
 const TONER = ['toner', 'Toner und Tinte', '%', 'netToner'];
 
-// rack devices with ports, e.g. switches, that a network device can be plugged into
 export function useSwitches() {
   const [racks, setRacks] = useState([]);
   useEffect(() => { api.get('/api/racks').then(setRacks).catch(() => {}); }, []);
@@ -74,7 +73,6 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
     api.get('/api/net-devices/unifi/ready').then((r) => setUnifi(!!r.configured)).catch(() => {});
     loadProfiles().then((list) => {
       setProfiles(list);
-      // with a single access there is nothing to choose for a new device
       if (!device?.id && device?.kind === 'Drucker') setV((s) => ({ ...s, may_be_off: true }));
       if (!device?.id && list.length === 1) setV((s) => ({ ...s, snmp_profile: list[0].id }));
     });
@@ -82,7 +80,6 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
 
   const set = (k, x) => {
     setV((s) => ({ ...s, [k]: x, ...(k === 'switch_device' ? { switch_port: '' } : {}),
-      // printers sleep or are switched off; only a suggestion while the device is new
       ...(k === 'kind' && !s.id ? { may_be_off: x === 'Drucker' } : {}) }));
     setTest(null);
   };
@@ -101,7 +98,6 @@ export default function NetDeviceEditor({ device, onClose, onSaved, onDeleted })
     { key: 'kind', label: 'Typ', datalist: KINDS },
     { key: 'vlan', label: 'VLAN', type: 'number', step: 1 },
     { key: 'location', label: 'Standort', placeholder: 'Büro' },
-    // with one network plan there is nothing to choose
     ...(plans.length > 1 || v.plan_id ? [{
       key: 'plan_id', label: 'Netzplan', type: 'select',
       options: [['', 'Automatisch'], ...plans.map((p) => [p.id, p.name])],

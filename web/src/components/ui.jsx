@@ -4,7 +4,6 @@ import { amountInput } from '../format.js';
 import { dismiss, UNSAVED, useFocusInside, useLayer } from '../leave.js';
 import { EASE_IN, useExit } from '../motion.jsx';
 
-// dialogs and the command palette fade and shrink a little when they close
 export function useDialogExit(ref, panel) {
   useExit(ref, (node) => {
     node.querySelector(panel)?.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97) translateY(4px)' }], { duration: 140, easing: EASE_IN, fill: 'forwards' });
@@ -12,8 +11,7 @@ export function useDialogExit(ref, panel) {
   });
 }
 
-// For what opens on a click without being a button itself: a card with buttons in it, a row of a table. Tab reaches it,
-// Enter and Space open it. Keys pressed on a button inside belong to that button.
+// Keys pressed on a button inside belong to that button.
 export const opens = (open) => ({
   tabIndex: 0,
   onClick: () => open(),
@@ -26,9 +24,8 @@ export const opens = (open) => ({
 
 const stay = () => {};
 
-// Without `onClose` it can only be closed by its own buttons: no ✕, no Escape, no Back, no click beside it.
-// What was typed asks before one of these throws it away. asks={false} where nothing gets lost: because it is saved at
-// once, or because it was only a choice. Searching and ticking boxes do not count as typing.
+// Without `onClose` only its own buttons close it. Typed text asks before it is thrown away; asks={false} where nothing
+// gets lost.
 export function Modal({ title, onClose, children, footer, wide, className = '', asks = true }) {
   const ref = useRef(null);
   const box = useRef(null);
@@ -52,8 +49,6 @@ export function Modal({ title, onClose, children, footer, wide, className = '', 
   );
 }
 
-// Tabs in one row that scrolls sideways on narrow screens. The open one (class "on") is brought into view, at the start
-// and whenever `open` changes.
 export function TabRow({ open, children, ...props }) {
   const row = useRef(null);
   useEffect(() => {
@@ -80,7 +75,7 @@ export function Field({ field, value, onChange }) {
       </label>
     );
   }
-  // custom editors (e.g. an image picker) bring several controls, so they can't sit inside a <label>
+  // custom editors bring several controls, so they can't sit inside a <label>
   if (field.component) {
     const Editor = field.component;
     return (
@@ -103,7 +98,6 @@ export function Field({ field, value, onChange }) {
       </select>
     );
   } else if (type === 'money') {
-    // text, so "1.299,50" arrives as typed; the server reads it (optAmount)
     input = <input inputMode="decimal" value={amountInput(value)} placeholder={placeholder} required={required} onChange={(e) => set(e.target.value)} />;
   } else {
     input = (
@@ -130,7 +124,7 @@ export function Field({ field, value, onChange }) {
   );
 }
 
-// copy to the clipboard; on plain http navigator.clipboard is missing, so fall back to a hidden textarea
+// on plain http navigator.clipboard is missing
 export function copyText(value, message = 'In die Zwischenablage kopiert') {
   const done = () => toast(message);
   const fail = () => toast('Kopieren nicht möglich', true);
@@ -171,16 +165,11 @@ function Toast({ t, onClose }) {
   return <div ref={ref} className={`toast ${t.error ? 'err' : ''}`} onClick={onClose} role="status">{t.message}</div>;
 }
 
-// beside fields that save themselves while you type (useAutosave)
 export function SaveState({ state }) {
   if (state === 'saved') return null;
   return <small className={`save-state ${state}`} role="status">{state === 'error' ? 'nicht gespeichert' : 'speichert …'}</small>;
 }
 
-/**
- * The same text was changed on another device in the meantime (state "conflict" of useAutosave): nothing is saved until
- * one of the two versions is chosen. children(other) shows the other one.
- */
 export function Conflict({ saving, what, children }) {
   const [other, setOther] = useState(null);
   if (saving.state !== 'conflict') return null;
@@ -204,9 +193,8 @@ export function Conflict({ saving, what, children }) {
   );
 }
 
-// loading failed: says so and offers another try, instead of looking empty or loading forever
 export function LoadError({ error, onRetry, children }) {
-  const final = [403, 404].includes(error?.status); // no right to see it, or it is gone: trying again does not help
+  const final = [403, 404].includes(error?.status);
   return (
     <div className="empty load-error" role="alert">
       <div>{final ? error.message : `Das ließ sich nicht laden: ${error?.message || 'unbekannter Fehler'}`}</div>
@@ -218,8 +206,6 @@ export function LoadError({ error, onRetry, children }) {
   );
 }
 
-// Placeholders while something loads: grey blocks in roughly the shape of what comes, shown after a short pause.
-// With `error` they say what went wrong instead; `children` are more ways out, such as a link back.
 export function Skeleton({ lines = 3, className = '', error, onRetry, children }) {
   if (error) return <LoadError error={error} onRetry={onRetry}>{children}</LoadError>;
   return (
@@ -240,8 +226,8 @@ export function PageSkeleton({ compact = false, error, onRetry, children }) {
   );
 }
 
-// Runs `fn` now and every `ms`. It gets a signal for api.get(): when something else is chosen (`deps`) or the page is
-// left, answers to the old question are dropped. Nothing runs in the background, coming back makes up for it.
+// `fn` gets a signal for api.get(): after new `deps` or leaving the page, answers to the old question are dropped.
+// Nothing runs in the background, coming back makes up for it.
 export function usePoll(fn, ms, deps = []) {
   useEffect(() => {
     const stop = new AbortController();
@@ -253,12 +239,10 @@ export function usePoll(fn, ms, deps = []) {
     document.addEventListener('visibilitychange', back);
     window.addEventListener('online', run);
     return () => { stop.abort(); clearInterval(id); document.removeEventListener('visibilitychange', back); window.removeEventListener('online', run); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 }
 
-// For what changes by itself: loads now and every `ms`, `load` gets the signal of usePoll. When that fails, what is
-// there stays without a word; `error` says why there is nothing yet.
+// When a reload fails, what is there stays without a word; `error` is only set while there is nothing yet.
 export function usePolled(load, ms, deps = []) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -267,9 +251,8 @@ export function usePolled(load, ms, deps = []) {
   return { data, setData, error, reload: () => { setError(null); return ask(); } };
 }
 
-// Loads what belongs to `key` (a month, a folder …): `load` gets a signal for api.get(). Whatever arrives after another
-// key was chosen is dropped. Until the new data is there `data` keeps the old one, `stale` is true and `shown` is the key
-// it belongs to. A failure ends up in `error` when there is nothing to show, otherwise in a message.
+// Whatever arrives after another key was chosen is dropped. Until the new data is there, `data` keeps the old one,
+// `stale` is true and `shown` is the key it belongs to.
 export function useLoad(key, load, again = []) {
   const [state, setState] = useState({ key, data: null, error: null });
   const now = useRef({ asked: 0, answered: 0 }).current;
@@ -294,7 +277,6 @@ export function useLoad(key, load, again = []) {
     now.stop = new AbortController();
     reload();
     return () => now.stop.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, ...again]);
   const setData = useCallback((next) => setState((s) => ({ ...s, data: typeof next === 'function' ? next(s.data) : next })), []);
   const stale = state.key !== key;
@@ -302,9 +284,8 @@ export function useLoad(key, load, again = []) {
 }
 
 /**
- * Saves once: const [busy, once] = useBusy(); const save = once(async (e) => { … }). While `save` is running, further
- * calls are ignored, and so is the second half of a double click: each of them would create the same entry again.
- * An event belongs in the first place of the arguments. Lock the button with `busy` as well.
+ * const [busy, once] = useBusy(); const save = once(async (e) => { … }): further calls are ignored while it runs, and
+ * so is the second half of a double click. An event belongs in the first place of the arguments.
  */
 export function useBusy() {
   const [busy, setBusy] = useState(false);

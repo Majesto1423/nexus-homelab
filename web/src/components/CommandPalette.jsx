@@ -13,7 +13,6 @@ const PAGES = [
   ['Dokumente', '/docs'], ['Briefe', '/docs/briefe'], ['Brief scannen', '/docs/briefe?scan=1'], ['Netzwerk', '/network'], ['Neu im Netz', '/network?tab=new'], ['Inventar', '/inventory'], ['Dateien', '/files'], ['Einstellungen', '/settings'],
   ['Sicherheit & Zwei-Faktor', '/settings/security'], ['Proxmox-Verbindung', '/settings/proxmox'], ['Home Assistant', '/settings/homeassistant'], ['Immich', '/settings/immich'], ['TMDB & IMDb', '/settings/media'], ['IGDB & Steam', '/settings/games'], ['Meldungen', '/settings/alerts'], ['Benachrichtigungsgruppen', '/settings/alerts#gruppen'], ['E-Mail (SMTP)', '/settings/email'], ['Push (ntfy)', '/settings/push'], ['Backup', '/settings/backup'], ['Module ein- und ausschalten', '/settings/modules'], ['Benutzer & Rechte', '/settings/users'],
 ];
-// pages of the settings that belong to a module
 const SETTINGS_OF = { '/settings/proxmox': 'proxmox', '/settings/immich': 'photos', '/settings/media': 'media', '/settings/games': 'games' };
 const ADMIN_PAGES = new Set(['proxmox', 'homeassistant', 'immich', 'backup', 'modules', 'users', 'updates'].map((id) => `/settings/${id}`));
 const pageOn = (url) => (isAdmin() || !ADMIN_PAGES.has(url)) && urlOn(url) && (!SETTINGS_OF[url] || moduleOn(SETTINGS_OF[url]));
@@ -53,7 +52,6 @@ export default function CommandPalette({ onClose }) {
     return () => { alive = false; clearTimeout(t); };
   }, [q, again]);
 
-  // flat list for the keyboard, grouped for display; pages first
   const items = useMemo(() => {
     const term = q.trim().toLowerCase();
     const pages = PAGES.filter(([l, url]) => pageOn(url) && (!term || l.toLowerCase().includes(term))).slice(0, term ? 3 : 10)

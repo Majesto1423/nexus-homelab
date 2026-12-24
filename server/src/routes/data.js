@@ -36,7 +36,6 @@ export function update(table, id, values) {
   return db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id);
 }
 
-// rules: the fields that may be set and what they may contain, see fields.js
 function crud(path, table, rules, { orderBy = 'id', beforeUpdate, validate, afterSave, afterDelete } = {}) {
   const fields = Object.keys(rules);
   dataRouter.get(path, (req, res) => res.json(db.prepare(`SELECT * FROM ${table} ORDER BY ${orderBy}`).all()));
@@ -65,8 +64,6 @@ function crud(path, table, rules, { orderBy = 'id', beforeUpdate, validate, afte
     res.json({ ok: true });
   });
 }
-
-// ---------- Inventory & network ----------
 
 const BOARD_FIELDS = ['category', 'manufacturer', 'model', 'serial', 'location', 'purchase_date', 'price', 'vendor', 'warranty_until', 'notes', 'image'];
 const CUSTOM_TYPES = ['text', 'number', 'date', 'url', 'checkbox', 'textarea'];
@@ -121,7 +118,6 @@ dataRouter.delete('/inventory-boards/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// the fields a board adds itself, as JSON
 const extraFields = {
   clean(v) {
     if (typeof v === 'object') return JSON.stringify(v);
@@ -189,7 +185,6 @@ crud('/subnets', 'subnets', {
   },
 });
 
-// a switch port holds either a rack cable or one network device
 function portBusy(device, port, ignoreNetDevice) {
   const cable = db.prepare('SELECT id FROM rack_cables WHERE (a_device = @d AND a_port = @p) OR (b_device = @d AND b_port = @p)').get({ d: device, p: port });
   if (cable) return 'ist schon mit einem Kabel belegt';
@@ -217,9 +212,6 @@ export function validateSwitchPort(v, id) {
   v.switch_port = port;
 }
 
-// ---------- Services ----------
-
-// "200", "2xx", "200-299" or several of them, see statusAccepted
 const statusCodes = {
   clean(v) {
     const s = String(v).trim();
@@ -233,7 +225,6 @@ const SERVICE_FIELDS = {
   keyword: string('Stichwort', 500), embed: flag, notify: flag, paused: flag, maintenance: { clean: normalizeWindows }, sort: int('Die Reihenfolge', 0, 100000),
 };
 
-// a service on a Proxmox node in its maintenance window counts as in maintenance too
 function withNodeMaintenance(s, now) {
   const info = maintenanceInfo(s, now);
   if (info.in_maintenance || !s.check_type || s.check_type === 'none') return info;
@@ -257,7 +248,6 @@ dataRouter.get('/services', (req, res) => {
   })));
 });
 
-// span and bucket width per timeframe of the detail charts
 const STAT_RANGES = { hour: [3600000, 60000], day: [86400000, 900000], week: [7 * 86400000, 7200000], month: [30 * 86400000, 28800000] };
 
 dataRouter.get('/services/:id/stats', (req, res) => {
@@ -276,7 +266,6 @@ dataRouter.get('/services/:id/stats', (req, res) => {
   const lat = db.prepare('SELECT latency FROM service_checks WHERE service_id = ? AND ts > ? AND ok = 1 AND latency IS NOT NULL ORDER BY latency')
     .all(id, now - 86400000).map((r) => r.latency);
 
-  // outages are runs of at least two failed checks, like the status logic in the monitor
   const incidents = [];
   let run = null;
   for (const c of db.prepare('SELECT ts, ok FROM service_checks WHERE service_id = ? ORDER BY ts').iterate(id)) {
@@ -315,7 +304,6 @@ dataRouter.post('/services/:id/check', async (req, res, next) => {
   }
 });
 
-// new order from drag and drop: the list of ids top to bottom
 dataRouter.put('/services/order', (req, res) => {
   const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Boolean) : [];
   const set = db.prepare('UPDATE services SET sort = ? WHERE id = ?');
@@ -332,8 +320,6 @@ crud('/services', 'services', SERVICE_FIELDS, {
   },
 });
 
-// ---------- Docs ----------
-
 dataRouter.get('/docs', (req, res) => {
   const rows = db.prepare('SELECT * FROM docs ORDER BY folder, title COLLATE NOCASE').all();
   if (req.query.full === '1') return res.json(rows);
@@ -341,8 +327,7 @@ dataRouter.get('/docs', (req, res) => {
   const list = [];
   for (const { content, ...d } of rows) {
     const text = plainText(content);
-    // searched is the text, not the HTML („strong“ is in every document with bold type), and not with LIKE, which only knows
-    // upper and lower case of A to Z: „übersicht“ would not find „Übersicht“
+    // not LIKE: it only knows upper and lower case of A to Z, „übersicht“ would not find „Übersicht“
     if (terms.length) {
       const hay = `${d.title} ${d.folder || ''} ${text}`.toLowerCase();
       if (!terms.every((t) => hay.includes(t))) continue;
@@ -388,8 +373,6 @@ dataRouter.delete('/docs/:id', (req, res) => {
   db.prepare('DELETE FROM docs WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
 });
-
-// ---------- Racks ----------
 
 const RACK_FIELDS = {
   name: string('Name', 200, 'Bitte einen Namen angeben'), units: int('Die Höhe in HE', 1, 60), location: string('Standort'), notes,
@@ -477,7 +460,6 @@ dataRouter.put('/rack-devices/:id', (req, res) => {
   const v = pick(req.body, Object.keys(DEVICE_FIELDS));
   check(v, DEVICE_FIELDS, current);
   validatePlacement(current.rack_id, { ...current, ...v }, id);
-  // the client sends the new port count when model or port_count change; drop cables to ports that no longer exist
   const portTotal = Number(req.body?.port_total);
   if (Number.isInteger(portTotal) && portTotal >= 0) {
     db.prepare('DELETE FROM rack_cables WHERE (a_device = @id AND a_port >= @n) OR (b_device = @id AND b_port >= @n)').run({ id, n: portTotal });
@@ -492,8 +474,6 @@ dataRouter.delete('/rack-devices/:id', (req, res) => {
   dropLinksOf(`rack:${Number(req.params.id)}`);
   res.json({ ok: true });
 });
-
-// ---------- Rack cables ----------
 
 const CABLE_FIELDS = { color: string('Farbe', 40), label: string('Beschriftung') };
 const cableText = (body) => {
@@ -529,15 +509,12 @@ dataRouter.delete('/rack-cables/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- Alerts & dashboard ----------
-
 dataRouter.get('/alerts', (req, res) => {
   const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 100, 1), 500);
   res.json(db.prepare('SELECT * FROM alerts ORDER BY ts DESC LIMIT ?').all(limit));
 });
 
 dataRouter.delete('/alerts', (req, res) => {
-  // the private ones of this person; those about the homelab are common to all and only an admin clears them
   db.prepare('DELETE FROM shared.alerts WHERE user_id = ? OR (user_id IS NULL AND ?)').run(req.user.id, req.user.admin ? 1 : 0);
   res.json({ ok: true });
 });

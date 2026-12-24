@@ -2,9 +2,6 @@ import { Agent, WebSocket } from 'undici';
 import { getSetting } from './db.js';
 import { trimSlashes } from './util.js';
 
-// Live connection to the Home Assistant WebSocket API. It is only open while at least one
-// dashboard listens, and pushes state changes of the selected entities right away.
-
 export const HA_DEFAULTS = { url: '', token: '', verifyTls: false, entities: [] };
 export const TOGGLE_DOMAINS = new Set(['switch', 'light', 'input_boolean', 'fan', 'automation']);
 
@@ -45,11 +42,10 @@ export function snapshot() {
   };
 }
 
-// several changes in a burst (a scene, a light group) become one update
 function emit() {
   clearTimeout(emitTimer);
   emitTimer = setTimeout(() => {
-    // runs in a timer: an exception here would end the whole server process
+    // an exception in a timer would end the whole process
     try {
       const data = snapshot();
       for (const fn of listeners) fn(data);
@@ -123,8 +119,7 @@ function connect() {
       if (connected && config().entities.includes(id)) emit();
     }
   };
-  // an exception thrown in a WebSocket event handler would end the whole server process,
-  // so an unexpected answer from Home Assistant is only logged
+  // an exception in a WebSocket event handler would end the whole process
   socket.onmessage = (ev) => {
     try {
       handleMessage(ev);
@@ -152,12 +147,10 @@ export function haSubscribe(fn) {
   fn(snapshot());
   return () => {
     listeners.delete(fn);
-    // keep the connection a little longer, e.g. while the page reloads
     if (!listeners.size) closeTimer = setTimeout(() => { if (!listeners.size) disconnect(); }, 60000);
   };
 }
 
-// settings changed: reconnect with the new address/token, or just resend the entity list
 export function haRestart() {
   backoff = 5000;
   error = null;

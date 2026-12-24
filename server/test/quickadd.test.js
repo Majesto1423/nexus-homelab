@@ -1,11 +1,9 @@
-// What the planner's quick-add line understands (web/src/planner.js).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isDay, parseQuick } from '../../web/src/planner.js';
 
 const TODAY = '2026-12-22'; // a Tuesday
 const LISTS = [{ id: 1, name: 'Eingang' }, { id: 2, name: 'Haushalt' }];
-// only the recognised parts, the empty ones left out
 const parse = (input, today = TODAY) => {
   const { chips, kind, ...rest } = parseQuick(input, { lists: LISTS, today });
   return Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== 0));

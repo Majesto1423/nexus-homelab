@@ -4,7 +4,6 @@ import zlib from 'node:zlib';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// writes .br and .gz next to every text asset; the server sends them to browsers that accept them
 function precompress() {
   let outDir;
   return {
@@ -44,7 +43,6 @@ export default defineConfig({
     target: TARGET,
     rollupOptions: {
       output: {
-        // one chunk for all icons instead of dozens of tiny ones shared between pages
         manualChunks: (id) => (id.includes('node_modules/lucide-react') ? 'icons' : undefined),
       },
     },

@@ -3,9 +3,7 @@ import { api } from '../api.js';
 import NexusLogo from '../components/NexusLogo.jsx';
 import { useBusy, useLoad } from '../components/ui.jsx';
 
-// /invite#<token>, from the mail of an admin (Einstellungen → Benutzer): choose a password and be signed in.
-// The token is behind the #, so the browser never sends it as part of an address.
-// signedIn: somebody who is signed in in this browser at the moment
+// /invite#<token>: the token is behind the #, so the browser never sends it as part of an address.
 export default function Invite({ signedIn, onDone, onLogin }) {
   const [token] = useState(() => window.location.hash.slice(1));
   const { data: account, error: refused, reload } = useLoad(token, () => api.post('/api/auth/invite', { token }));

@@ -1,4 +1,4 @@
-// Setup, login, sessions, two-factor login and the lockout. The tests run in this order and share one server.
+// The tests run in this order and share one server.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -107,7 +107,6 @@ test('a new password signs out the other devices', async () => {
   assert.equal(r.status, 200);
   assert.equal((await other.get('/api/system')).status, 401);
   assert.equal((await admin.get('/api/system')).status, 200);
-  // back to the old one for the next tests
   assert.equal((await admin.post('/api/auth/password', { current: 'neu-geheim-123', next: PASSWORD })).status, 200);
 });
 
@@ -195,6 +194,5 @@ test('five wrong codes end the login and lock the address', async () => {
   const locked = await server.client().post('/api/auth/login', { username: 'admin', password: PASSWORD });
   assert.equal(locked.status, 429);
   assert.equal(locked.data.code, 'locked');
-  // the lock does not end sessions that already exist
   assert.equal((await admin.get('/api/system')).status, 200);
 });

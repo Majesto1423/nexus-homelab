@@ -9,18 +9,15 @@ updates:
       kleinere-updates:
         update-types: [minor, patch]
 
-  # the base images are pinned by digest; Dependabot moves the digest when the tag gets a new build
   - package-ecosystem: docker
     directories: ["/", "/app"]
     schedule:
       interval: weekly
     ignore:
-      # Nexus stays on a Node version with long-term support (22, later 24). Dependabot cannot tell those from the
-      # short-lived odd ones (23, 25 …), so a new major version is a deliberate change with the tests, not a PR.
+      # stays on LTS versions, which Dependabot cannot tell from the short-lived odd ones
       - dependency-name: node
         update-types: ["version-update:semver-major"]
-      # the Android build (app/Dockerfile.build) uses the Java version Capacitor and its Gradle plugin are made for (21);
-      # a new major version is changed together with Capacitor, not on its own
+      # the Java version has to fit Capacitor, so both change together
       - dependency-name: eclipse-temurin
         update-types: ["version-update:semver-major"]
 

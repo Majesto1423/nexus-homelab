@@ -17,7 +17,6 @@ import { effectiveTheme, setMode, syncAppearance } from '../theme.js';
 
 const MiniPlayer = lazy(() => import('./MiniPlayer.jsx'));
 
-// sidebar categories; each one can be folded away (remembered per device). The tabs come from modules.js
 const tabs = (section) => MODULES.filter((m) => m.section === section).map((m) => ({ id: m.id, to: `/${m.id}`, label: m.label, icon: m.icon }));
 const NAV = [
   { section: 'Übersicht', items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true }, ...tabs('Übersicht')] },
@@ -26,7 +25,6 @@ const NAV = [
 ];
 const isActive = (item, path) => (item.end ? path === item.to : path === item.to || path.startsWith(`${item.to}/`));
 
-// Keeps a crash to the part it happens in: a page says so, a `silent` extra is left out
 class PageBoundary extends Component {
   state = { error: null };
 
@@ -53,7 +51,6 @@ class PageBoundary extends Component {
 
 const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
 
-// shown in place of a page whose module is off (old link, bookmark, shortcut of the Android app)
 function ModuleOff({ id }) {
   const m = MODULE[id] || EXTRA_AREAS.find((x) => x.id === id);
   if (!can(id)) {
@@ -100,7 +97,7 @@ export default function Layout({ user, onLogout }) {
   const fullBleed = !off.has(pageModule) && (/^\/services\/\d+\/view/.test(location.pathname) || /^\/draw\/\d+/.test(location.pathname));
   const wide = location.pathname === '/';
   const immersive = location.pathname.startsWith('/music') && !off.has(pageModule);
-  // only looking is allowed: the buttons that change something are hidden (styles.css). Playing music changes nothing here
+  // styles.css hides the buttons that change something; playing music changes nothing here
   const readonly = pageModule && pageModule !== 'music' && !off.has(pageModule) && !canEdit(pageModule);
   const [searching, setSearching] = useState(false);
   const [folded, setFolded] = useState(() => { try { return JSON.parse(localStorage.getItem('hl-nav-folded') || '[]'); } catch { return []; } });
@@ -110,7 +107,6 @@ export default function Layout({ user, onLogout }) {
     return next;
   });
 
-  // Ctrl+K / Cmd+K anywhere, or "/" outside of text fields
   useEffect(() => {
     const onKey = (e) => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
@@ -157,10 +153,8 @@ export default function Layout({ user, onLogout }) {
         </button>
         <nav className="nav">
           {NAV.map((group) => {
-            // a folded category still shows the page you are on; the icon-only sidebar shows everything
             const isFolded = !collapsed && folded.includes(group.section);
             const shown = group.items
-              // somebody who may see the letters but not the documentation still gets there
               .map((item) => (item.id === 'docs' && off.has('docs') && !off.has('letters') ? { id: 'letters', to: '/docs/briefe', label: 'Briefe', icon: item.icon } : item))
               .filter((item) => !off.has(item.id));
             if (!shown.length) return null;

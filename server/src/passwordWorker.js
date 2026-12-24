@@ -1,4 +1,3 @@
-// the thread behind passwords.js: { id, password, hash } compares, without a hash it makes a new one
 import { parentPort } from 'node:worker_threads';
 import bcrypt from 'bcryptjs';
 

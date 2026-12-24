@@ -1,12 +1,9 @@
-// The device list sorted by topology, like UniFi shows it: every device one step further in than the one it
-// hangs on. Where something hangs comes from the network plan (UniFi uplinks, rack cables, Proxmox, lines drawn
-// by hand); the way from the internet decides who is in front of whom.
+// treeOf in server/src/devicemail.js builds the same tree, a test keeps the two alike.
 
 const UPLINKS = new Set(['Router', 'Firewall']);
 
-// plan: { nodes, links, alias } from /api/net-plan; devices: the device list
-// returns { order: [device ids in tree order], depth: Map id → level, kids: Map id → number of devices below,
-//           parent: Map id → id of the device it hangs on, loose: Set of ids the plan connects to nothing }
+// Returns { order: [device ids in tree order], depth: Map id → level, kids: Map id → number of devices below, parent:
+// Map id → id of the device it hangs on, loose: Set of ids the plan connects to nothing }.
 export function topology(plan, devices, byName) {
   const keyOf = (id) => plan.alias?.[`dev:${id}`] || `dev:${id}`;
   const nodes = new Map(plan.nodes.map((n) => [n.key, n]));
@@ -15,7 +12,7 @@ export function topology(plan, devices, byName) {
     if (!nb.has(a)) nb.set(a, []);
     nb.get(a).push(b);
   };
-  // UniFi knows which way a device is connected (a = its uplink); that wins over a shorter way through other lines
+  // a = the uplink as UniFi knows it; it wins over a shorter way through other lines
   const uplink = new Map();
   for (const l of plan.links) {
     // a VPN joins two places, each with its own internet: nothing hangs on the other place through it
@@ -28,7 +25,7 @@ export function topology(plan, devices, byName) {
     }
   }
 
-  // shortest way from the internet; parts without a way there start at their router, else their best-connected box
+  // parts without a way to the internet start at their router, else at their best-connected box
   const from = new Map(); // node key → the key it is reached from (null for a start)
   const spread = (starts, strict) => {
     const queue = [...starts];
@@ -46,18 +43,15 @@ export function topology(plan, devices, byName) {
     // an uplink that can only be reached through the device itself: take any way
     spread([...from.keys()], false);
   };
-  // one internet for each network plan ("inet:1" …)
   for (const n of plan.nodes) if (n.type === 'inet' && nb.has(n.key) && !from.has(n.key)) begin(n.key);
   const rest = () => [...nb.keys()].filter((k) => !from.has(k));
   for (let left = rest(); left.length; left = rest()) {
-    // start at a router, else at a box UniFi puts nothing in front of, else at the best-connected one
     const score = (k) => (UPLINKS.has(nodes.get(k)?.kind) ? 2 : 0) + (uplink.has(k) ? 0 : 1);
     left.sort((a, b) => (score(b) - score(a)) || (nb.get(b).length - nb.get(a).length) || a.localeCompare(b));
     begin(left[0]);
   }
 
-  // a device hangs on the nearest device in front of it; boxes that are no device (the internet, a UniFi device
-  // not taken over, a rack box) are passed through
+  // boxes that are no device (the internet, a UniFi device not taken over, a rack box) are passed through
   const devOfKey = new Map();
   for (const d of devices) devOfKey.set(keyOf(d.id), d.id);
   const parent = new Map();
@@ -84,7 +78,6 @@ export function topology(plan, devices, byName) {
   };
   for (const id of children.get(null) || []) count(id);
 
-  // branches before leaves (like UniFi), then by name
   const sorted = (ids) => [...ids].sort((a, b) => (!!children.get(b)?.length - !!children.get(a)?.length) || byName(a, b));
   const order = [];
   const depth = new Map();

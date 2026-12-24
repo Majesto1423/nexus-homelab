@@ -7,12 +7,9 @@ import { sendMail } from './mailer.js';
 import { sendNtfy } from './ntfy.js';
 import { moduleJob } from './modules.js';
 
-// Spiele: details, covers, time to beat and similar games come from IGDB (Twitch), the library and
-// the play time from Steam. The own list lives in the personal database, like the films.
-// IGDB renamed a few fields in 2025 (category → game_type, external_games.category → external_game_source),
-// so queries ask for "*" and the code reads whichever of the old and new names is there.
+// IGDB renamed fields in 2025 (category → game_type, external_games.category → external_game_source), so queries ask
+// for "*" and the code reads whichever name is there.
 
-// the addresses can be pointed elsewhere for tests
 const TWITCH_TOKEN = process.env.TWITCH_TOKEN_URL || 'https://id.twitch.tv/oauth2/token';
 const IGDB_API = (process.env.IGDB_URL || 'https://api.igdb.com/v4').replace(/\/+$/, '');
 const IGDB_IMG = (process.env.IGDB_IMG_URL || 'https://images.igdb.com/igdb/image/upload').replace(/\/+$/, '');
@@ -106,14 +103,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const parse = (json, fallback) => { try { return JSON.parse(json) ?? fallback; } catch { return fallback; } };
 const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
-// ---------- IGDB ----------
-
 const igdbConfig = () => getSetting('igdb', IGDB_DEFAULTS);
 const steamConfig = () => getSetting('steam', STEAM_DEFAULTS);
 export const igdbConfigured = () => Boolean(igdbConfig().clientId && igdbConfig().clientSecret);
 export const steamConfigured = () => Boolean(steamConfig().apiKey && steamConfig().steamId);
 
-let token = null; // { value, until, key }
+let token = null;
 async function igdbToken(c, force) {
   const key = `${c.clientId}:${c.clientSecret}`;
   if (!force && token && token.key === key && token.until > Date.now() + 120000) return token.value;
@@ -134,7 +129,7 @@ async function igdbToken(c, force) {
   return token.value;
 }
 
-// IGDB allows 4 requests per second; every call waits for its slot
+// IGDB allows 4 requests per second
 let queue = Promise.resolve();
 let lastCall = 0;
 function slot() {
@@ -180,8 +175,8 @@ async function igdb(endpoint, body, override, attempt = 0, fresh = false) {
   return res.json();
 }
 
-// a query with expanded fields; when IGDB rejects one of them (400), again with the basics only.
-// The variant that worked is remembered for a day, so the rejected one isn't sent every time.
+// IGDB rejects some expanded fields (400), then only the basics are asked for. The variant that worked is remembered
+// for a day.
 const variant = new Map();
 async function igdbTry(endpoint, bodies, key = endpoint) {
   const known = variant.get(key);
@@ -209,9 +204,9 @@ export async function testIgdb(override) {
 const clean = (q) => String(q || '').replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
 const yearOf = (unix) => (unix ? new Date(unix * 1000).getUTCFullYear() : null);
 const dateOf = (unix) => (unix ? new Date(unix * 1000).toISOString().slice(0, 10) : null);
-const ten = (v) => (v == null ? null : Math.round(v) / 10); // 0–100 → 0–10 with one decimal
+const ten = (v) => (v == null ? null : Math.round(v) / 10);
 
-// game types: the old "category" enum, or the newer game_type id (looked up once)
+// the old "category" enum; newer games have a game_type id instead
 const CATEGORY = ['Main Game', 'DLC', 'Expansion', 'Bundle', 'Standalone Expansion', 'Mod', 'Episode', 'Season', 'Remake', 'Remaster', 'Expanded Game', 'Port', 'Fork', 'Pack', 'Update'];
 const KIND_DE = {
   'main game': null, dlc: 'DLC', 'dlc addon': 'DLC', 'dlc_addon': 'DLC', expansion: 'Erweiterung', bundle: 'Bundle', 'standalone expansion': 'Eigenständige Erweiterung',
@@ -315,7 +310,6 @@ function fromIgdb(g, types) {
   };
 }
 
-// full details of several games in one request
 async function fetchGames(ids) {
   const out = new Map();
   const types = await typeNames();
@@ -326,7 +320,7 @@ async function fetchGames(ids) {
   return out;
 }
 
-// how long it takes: hastily = main story, normally = with side content, completely = 100 %; IGDB gives seconds
+// hastily = main story, normally = with side content, completely = 100 %
 async function fetchTtb(ids) {
   const out = new Map();
   for (const part of chunks([...new Set(ids)].filter((x) => Number(x) > 0), 100)) {
@@ -343,8 +337,6 @@ async function fetchTtb(ids) {
   }
   return out;
 }
-
-// ---------- Steam ----------
 
 async function steamApi(p, params, override) {
   const c = override || steamConfig();
@@ -366,7 +358,6 @@ async function steamApi(p, params, override) {
   return res.json();
 }
 
-// SteamID64, profile link (…/profiles/7656… or …/id/name) or the custom name
 async function resolveSteamId(input, override) {
   const v = trimSlashes(String(input || '').trim());
   if (!v) throw new HttpError(400, 'Bitte deine Steam-ID oder den Link zu deinem Profil eintragen');
@@ -400,7 +391,6 @@ export async function testSteam(override) {
   return { name: player.personaname, games: games ? games.length : 0, private: !games };
 }
 
-// German description from the Steam store (no key needed)
 const decode = (s) => decodeEntities(stripTags(s)).trim();
 async function steamStore(appid) {
   const res = await fetch(`${STEAM_STORE}/api/appdetails?appids=${appid}&l=german&cc=de`, { signal: AbortSignal.timeout(8000) });
@@ -418,8 +408,6 @@ async function steamStore(appid) {
     comingSoon: Boolean(d.release_date?.coming_soon),
   };
 }
-
-// ---------- own list ----------
 
 const steamRow = db.prepare('SELECT * FROM game_steam WHERE appid = ?');
 const imgUrl = (size, id) => (id ? `/api/games/img/${size}/${id}.jpg` : null);
@@ -447,7 +435,6 @@ function shape(row, steam) {
     art_url: imgUrl('t_screenshot_big', row.artwork) || steamImg(row.steam_appid, 'header.jpg'),
   };
   delete out.similar;
-  // where the own time stands against the usual length (main story with side content)
   const goal = ttb && (ttb.extra || ttb.main);
   if (goal && !row.endless && minutes) out.progress = Math.min(100, Math.round((minutes / 60 / goal) * 100));
   return out;
@@ -471,7 +458,6 @@ export function get(id) {
   return shape(row);
 }
 
-// the German store text for Steam games, fetched once when the game is opened
 export async function getFull(id) {
   const row = db.prepare('SELECT id, steam_appid, summary_de, summary_at FROM games WHERE id = ?').get(Number(id));
   if (!row) throw new HttpError(404, 'Spiel nicht in deiner Liste');
@@ -558,7 +544,6 @@ function initialCols(status, now) {
   };
 }
 
-// columns for a game from its IGDB data; the Steam app id only when no other row has it
 function igdbCols(d, ttb) {
   const { steam, ...cols } = d;
   const taken = steam ? inListSteam.get(steam) : null;
@@ -588,7 +573,6 @@ export async function add({ igdb_id: igdbId, steam_appid: appidIn, status }) {
   return get(await addFromSteam(appid, status, now));
 }
 
-// a game from the Steam library: with IGDB data when it can be matched, otherwise with what Steam knows
 async function addFromSteam(appid, status, now = Date.now(), prefetched) {
   const own = inListSteam.get(appid);
   if (own) return own.id;
@@ -645,7 +629,6 @@ export function update(id, body) {
     if (body.status !== 'done' && row.status === 'done' && !('finished_on' in body)) set.finished_on = null;
   }
   if ('my_rating' in body) {
-    // half stars: 0.5 to 10 in steps of 0.5, like the films
     const r = body.my_rating === null || body.my_rating === '' ? null : Math.round(Number(body.my_rating) * 2) / 2;
     if (r !== null && !(r >= 0.5 && r <= 10)) throw new HttpError(400, 'Bewertung zwischen 0,5 und 10');
     set.my_rating = r;
@@ -671,7 +654,7 @@ export function update(id, body) {
 export function remove(id) {
   const row = db.prepare('SELECT steam_appid FROM games WHERE id = ?').get(Number(id));
   db.prepare('DELETE FROM games WHERE id = ?').run(Number(id));
-  // removed on purpose: playing it again on Steam must not bring it back by itself
+  // removed on purpose: playing it again on Steam must not bring it back
   if (row?.steam_appid) db.prepare('UPDATE game_steam SET ignored = 1 WHERE appid = ?').run(row.steam_appid);
 }
 
@@ -691,7 +674,6 @@ export async function refresh(id) {
     const d = (await fetchGames([row.igdb_id])).get(row.igdb_id);
     if (d) applyIgdb(row.id, d, (await fetchTtb([row.igdb_id])).get(row.igdb_id));
   } else if (row.steam_appid && igdbConfigured()) {
-    // a Steam game without IGDB data: maybe IGDB knows it by now
     db.prepare('UPDATE game_steam SET matched_at = NULL WHERE appid = ?').run(row.steam_appid);
     const igdbId = (await matchSteam([row.steam_appid])).get(row.steam_appid);
     if (igdbId && !inList.get(igdbId)) {
@@ -706,9 +688,6 @@ export async function refresh(id) {
   return getFull(row.id);
 }
 
-// ---------- Steam library ----------
-
-// Steam app ids → IGDB ids, remembered in game_steam
 async function matchSteam(appids) {
   const out = new Map();
   const todo = appids.filter(Boolean);
@@ -734,7 +713,6 @@ async function matchSteam(appids) {
   return out;
 }
 
-// what runs or is remembered for each account on its own
 const mem = perUser(() => ({ syncJob: null, importJob: null, sug: { key: '', ts: 0, value: null } }));
 export function syncStatus() {
   return {
@@ -768,7 +746,6 @@ async function doSync() {
       const old = get1.get(g.appid);
       const minutes = g.playtime_forever || 0;
       ins.run({ appid: g.appid, name: g.name || `App ${g.appid}`, playtime: minutes, p2w: g.playtime_2weeks || 0, last: g.rtime_last_played || null, now });
-      // the play time since the last sync counts for today (from the second sync on)
       if (!first && old && minutes > old.playtime) {
         log.run(g.appid, today, minutes - old.playtime);
         played.push(g.appid);
@@ -786,7 +763,6 @@ async function doSync() {
     if (unmatched.length) await matchSteam(unmatched);
   }
 
-  // what was played: planned or paused becomes "Spiele ich"; new games join the list when that is on
   const auto = steamConfig().autoAdd !== false;
   for (const appid of played) {
     const own = db.prepare('SELECT id, status, started_on FROM games WHERE steam_appid = ?').get(appid);
@@ -803,7 +779,6 @@ async function doSync() {
   await syncAchievements(played);
 }
 
-// achievements of the listed Steam games: right after playing, otherwise once a week
 async function syncAchievements(played) {
   const c = steamConfig();
   const rows = db.prepare(`SELECT g.steam_appid AS appid, s.ach_at FROM games g JOIN game_steam s ON s.appid = g.steam_appid
@@ -834,7 +809,6 @@ export function syncSteam() {
   return m.syncJob;
 }
 
-// the Steam library for the import dialog: everything not on the list yet
 export function library() {
   const rows = db.prepare(`SELECT s.appid, s.name, s.playtime, s.playtime_2w, s.last_played, s.igdb_id, s.ignored FROM game_steam s
     WHERE NOT EXISTS (SELECT 1 FROM games g WHERE g.steam_appid = s.appid OR (s.igdb_id IS NOT NULL AND g.igdb_id = s.igdb_id))
@@ -861,7 +835,6 @@ export function startImport(items) {
   const job = { total: list.length, done: 0, failed: [], finished: false };
   m.importJob = job;
   (async () => {
-    // IGDB data for all matched games in a few requests
     let prefetched = null;
     if (igdbConfigured()) {
       try {
@@ -875,7 +848,6 @@ export function startImport(items) {
       try {
         const now = Date.now();
         await addFromSteam(x.appid, x.status, now, prefetched);
-        // imported games keep no invented dates
         const own = inListSteam.get(x.appid);
         if (own) db.prepare('UPDATE games SET started_on = NULL, finished_on = NULL WHERE id = ? AND added_at = ?').run(own.id, now);
       } catch (e) {
@@ -887,8 +859,6 @@ export function startImport(items) {
   })().catch((e) => { job.finished = true; console.error('Import:', e); });
   return importStatus();
 }
-
-// ---------- suggestions ----------
 
 const WEIGHTS = [[7, 1], [8, 1.5], [9, 2.2], [10, 3]];
 function seedWeight(r) {
@@ -937,7 +907,6 @@ export async function suggestions({ onlyOwned = false } = {}) {
 
   let items = [];
   if (seeds.length) {
-    // similar games are stored with the game; older rows get them now
     const missing = seeds.filter((s) => s.similar == null);
     if (missing.length) {
       const r = await igdb('games', `fields similar_games; where id = (${missing.map((s) => s.igdb_id).join(',')}); limit 50;`);
@@ -967,7 +936,6 @@ export async function suggestions({ onlyOwned = false } = {}) {
       .map((c) => ({ ...c, score: c.score * (((c.total_rating ?? 70) / 100) ** 4) * (c.votes >= 5 ? 1 : 0.6) }))
       .sort((a, b) => b.score - a.score)
       .map((c) => ({ ...c, because: c.because.sort((a, b) => b.weight - a.weight).map((b) => b.title) }));
-    // variety: one favourite may fill only part of the row
     const cap = Math.max(4, Math.ceil(20 / seeds.length) + 2);
     const per = new Map();
     const picked = [];
@@ -979,7 +947,6 @@ export async function suggestions({ onlyOwned = false } = {}) {
     items = [...picked, ...rest];
   }
   if (!items.length && !onlyOwned) {
-    // without favourites: what was rated best in the last twelve months
     mode = 'top';
     const now = Math.floor(Date.now() / 1000);
     const r = await igdb('games', `${CARD_FIELDS} where first_release_date > ${now - 365 * 86400} & first_release_date < ${now} & total_rating_count >= 10 & parent_game = null & version_parent = null; sort total_rating desc; limit 60;`);
@@ -1021,8 +988,6 @@ export function playing() {
     .sort((a, b) => (b.steam?.last_played || b.updated_at || 0) - (a.steam?.last_played || a.updated_at || 0));
 }
 
-// ---------- statistics ----------
-
 export function stats(yearParam) {
   const games = db.prepare('SELECT g.*, s.playtime AS steam_time FROM games g LEFT JOIN game_steam s ON s.appid = g.steam_appid').all();
   const logs = db.prepare('SELECT appid, day, minutes FROM game_playlog').all();
@@ -1052,7 +1017,6 @@ export function stats(yearParam) {
     .sort((a, b) => a.finished_on.localeCompare(b.finished_on));
   for (const g of finished) { const b = bucket(g.finished_on); if (b) b.finished++; }
 
-  // most played: in a year from the daily Steam log, over everything from the total play time
   let top;
   if (year) {
     top = [...timeBy.entries()].map(([appid, minutes]) => {
@@ -1104,9 +1068,6 @@ export function stats(yearParam) {
   };
 }
 
-// ---------- image cache ----------
-// Covers come through the server like the film posters: faster on repeat, and IGDB/Steam never see the browser.
-
 const IMG_DIR = path.join(DATA_DIR, 'games-cache');
 const IGDB_SIZES = new Set(['t_cover_small', 't_cover_big', 't_cover_big_2x', 't_screenshot_med', 't_screenshot_big', 't_720p', 't_thumb']);
 const STEAM_FILES = new Set(['library_600x900.jpg', 'header.jpg', 'capsule_231x87.jpg']);
@@ -1132,7 +1093,6 @@ async function download(urls, target) {
     }
     last = res.status === 404 ? 404 : 502;
   }
-  // a missing picture is remembered for a day, so the browser doesn't ask Steam again and again
   if (last === 404) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(`${target}.missing`, '');
@@ -1178,9 +1138,6 @@ function pruneImages(limit = 300 * 1024 * 1024) {
   }
 }
 
-// ---------- background ----------
-
-// IGDB data monthly; games that are not out yet every three days (dates move)
 async function refreshStale() {
   if (!igdbConfigured()) return;
   const now = Date.now();
@@ -1197,7 +1154,6 @@ async function refreshStale() {
   }
 }
 
-// a game on the list comes out today: dashboard message, and push/e-mail when those channels are on
 function releasesToday() {
   const today = isoDay();
   if (metaGet('release_check') === today) return;
@@ -1215,7 +1171,6 @@ function releasesToday() {
 export function startGames() {
   const run = (fn) => Promise.resolve().then(fn).catch((e) => console.error('Spiele:', e.message));
   setInterval(() => { try { pruneImages(); } catch (e) { console.error('Spiele-Bild-Cache:', e.message); } }, 6 * 3600000);
-  // Steam every two hours: the play time since the last time counts for that day
   const steam = moduleJob('games', () => run(() => steamConfigured() && syncSteam()), { perUser: true });
   setTimeout(steam, 90000);
   setInterval(steam, 2 * 3600000);
