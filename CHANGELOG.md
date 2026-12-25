@@ -2,6 +2,24 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 26.12.2 – 25.12.2026
+
+- Planer: Termine kannst du auf „Nur für mich sichtbar“ stellen und anderen Benutzern zuweisen. Wer zugewiesen ist, bekommt eine Meldung, sieht den Termin auch dann, wenn er privat ist, und wird daran erinnert.
+- Planer: Nexus zeigt jetzt auch Kalender aus Google, Apple, Outlook oder Nextcloud an. Du trägst sie unter Einstellungen → Planer & Kalender ein, sehen kannst nur du sie. Geändert wird dort nichts.
+- Backup: Ein Backup enthält jetzt alles, also auch Dateien, Briefe, Bilder und Zeichnungen. Bisher waren es nur die Datenbanken. Nexus sichert auf Knopfdruck oder nach Zeitplan, verschlüsselt und auf Wunsch auf ein NAS oder per WebDAV. Den Zeitplan schaltest du unter Einstellungen → Backup ein.
+- Backup: Zurückspielen geht im Browser. Den Stand davor hebt Nexus 14 Tage auf, so lange kannst du zurückwechseln.
+- Papierkorb: Gelöschte Dokumente, Dateien, Briefe und Zeichnungen lassen sich 30 Tage lang zurückholen. Von Dokumenten und ersetzten Dateien gibt es außerdem frühere Fassungen.
+- Dateien: Lädst du eine Datei hoch, die es dort schon gibt, fragt Nexus, ob es sie ersetzen oder beide behalten soll. Große Uploads brechen nicht mehr nach fünf Minuten ab.
+- Reisen und Einkaufslisten: Einzelne Reisen und Listen kannst du mit anderen Konten teilen, zum Ansehen oder auch zum Ändern. Ohne Freigabe sieht sie weiter nur, wer sie angelegt hat.
+- Benutzer: Gruppen geben mehreren Konten dieselben Rechte. Die Zwei-Faktor-Anmeldung machst du auf Wunsch zur Pflicht, für Admins oder für alle.
+- Benutzer: Die Anmeldung geht auch mit einem Firmenkonto, zum Beispiel über Microsoft Entra ID, Google Workspace, Keycloak oder Authentik. Die Android-App braucht weiter ein Passwort.
+- Protokoll: Unter Einstellungen → Protokoll sehen Admins, wer was geändert hat, zum Beispiel wer ein Dokument gelöscht oder eine VM gestoppt hat. Private Daten stehen dort nicht.
+- Inventar: Rechnungen, Anleitungen und Fotos hängst du direkt an den Eintrag. Etiketten mit QR-Code druckst du auf A4-Bögen oder mit dem Etikettendrucker.
+- Inventar: Du hältst fest, wer ein Gerät hat und bis wann. Ist die Rückgabe überfällig, kommt eine Meldung. Vorhandene Listen übernimmst du aus einer CSV-Datei.
+- In der Firma: Die Modulauswahl „Unternehmen“ schaltet aus, was im Betrieb selten gebraucht wird. Unter Einstellungen → Name & Firma bekommt Nexus einen eigenen Namen und ein eigenes Logo. Wetter, Filme und Spiele nutzen Quellen, die nur privat kostenlos sind. Was im Betrieb gilt, steht in der README.
+- Firmenkonto und WebDAV sind neu und bisher nur mit nachgebauten Diensten getestet. Klappt es mit deinem nicht, melde es bitte auf GitHub.
+- Die Datenbank bekommt neue Tabellen und Felder, deine Daten bleiben, wie sie sind. Zurück auf 26.12.1 kommst du auch ohne Backup. Private Termine und Dokumente im Papierkorb sehen dort aber wieder alle Konten, die Planer oder Dokumente öffnen dürfen.
+
 ## 26.12.1 – 24.12.2026
 
 - Versionsnummern: Ab jetzt stehen sie für Jahr, Monat und laufendes Update. 26.12.1 ist das erste nach diesem Schema im Dezember 2026, im Januar geht es mit 27.1.1 los. Am Aktualisieren ändert sich nichts.

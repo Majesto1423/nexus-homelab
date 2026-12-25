@@ -102,7 +102,7 @@ sudo ln -s "$PWD/update.sh" /usr/local/bin/nexus-update
 
 > **Bis Version 1.6 wurde Nexus auf deinem Server gebaut**, ab 1.7.0 kommt es fertig von GitHub. Der Wechsel passiert beim ersten Update von selbst, danach räumt `docker image prune` das alte Image weg. Hast du den Code von Nexus selbst geändert, steig vorher auf [Selbst bauen](#selbst-bauen) um, sonst läuft danach das offizielle Image ohne deine Änderungen.
 
-**Vorher sichern:** Lade unter *Einstellungen → Backup* mit *Alles herunterladen* ein vollständiges [Backup](#backup) herunter. Oder halte Nexus mit `docker compose stop` an und kopiere den Ordner `data/`.
+**Vorher sichern:** Lade unter *Einstellungen → Backup* mit *Alles herunterladen* ein vollständiges [Backup](#backup) herunter (ab Version 26.12.2). Oder halte Nexus mit `docker compose stop` an und kopiere den Ordner `data/`.
 
 Wenn etwas klemmt:
 
