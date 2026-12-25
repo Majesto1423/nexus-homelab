@@ -51,25 +51,25 @@ function put(what, place, from, info) {
   return id;
 }
 
+function ids(what, place) {
+  const dir = box(what, place);
+  try { return fs.readdirSync(dir).filter((name) => ID.test(name)); } catch { return []; }
+}
+
 function read(what, place, id) {
-  if (typeof id !== 'string' || !ID.test(id)) return null;
   const dir = path.join(box(what, place), id);
   try {
     const content = path.join(dir, 'content');
-    return { id, place, ...JSON.parse(fs.readFileSync(path.join(dir, 'info.json'), 'utf8')), content: fs.existsSync(content) ? content : null };
+    return { ...JSON.parse(fs.readFileSync(path.join(dir, 'info.json'), 'utf8')), id, place, content: fs.existsSync(content) ? content : null };
   } catch { return null; }
 }
 
-function all(what, place) {
-  let names = [];
-  try { names = fs.readdirSync(box(what, place)); } catch { return []; }
-  return names.map((id) => read(what, place, id)).filter(Boolean).sort((a, b) => b.at - a.at);
-}
+const all = (what, place) => ids(what, place).map((id) => read(what, place, id)).filter(Boolean).sort((a, b) => b.at - a.at);
 
-function need(what, place, id) {
-  const entry = read(what, place, id);
-  if (!entry) throw new HttpError(404, 'Das ist nicht mehr im Papierkorb');
-  return entry;
+/** an id from a request only chooses among the entries that are there, it never gets into a path */
+function pick(what, place, wanted) {
+  const id = ids(what, place).find((x) => x === wanted);
+  return id ? read(what, place, id) : null;
 }
 
 const drop = (what, place, id) => { if (ID.test(id)) fs.rmSync(path.join(box(what, place), id), { recursive: true, force: true }); };
@@ -77,8 +77,8 @@ const drop = (what, place, id) => { if (ID.test(id)) fs.rmSync(path.join(box(wha
 export const discard = (kind, place, from, info) => put('trash', place, from, { kind, ...info });
 export const trashed = (kind, place = 'own') => all('trash', place).filter((e) => e.kind === kind);
 export function trashEntry(kind, place, id) {
-  const entry = need('trash', place, id);
-  if (entry.kind !== kind) throw new HttpError(404, 'Das ist nicht mehr im Papierkorb');
+  const entry = pick('trash', place, id);
+  if (entry?.kind !== kind) throw new HttpError(404, 'Das ist nicht mehr im Papierkorb');
   return entry;
 }
 export const forgetTrash = (entry) => drop('trash', entry.place, entry.id);
@@ -90,7 +90,7 @@ export function keepVersion(place, from, rel) {
   for (const old of versionsOf(place, rel).slice(VERSION_COUNT)) drop('versions', place, old.id);
 }
 export function versionEntry(place, rel, id) {
-  const entry = read('versions', place, id);
+  const entry = pick('versions', place, id);
   if (!entry?.content || entry.path !== rel) throw new HttpError(404, 'Diese Fassung gibt es nicht mehr');
   return entry;
 }
@@ -110,10 +110,8 @@ export function dropVersions(place, rel) {
 
 function purge(what, place, days) {
   const old = Date.now() - days * 86400000;
-  let names = [];
-  try { names = fs.readdirSync(box(what, place)); } catch { return; }
   // the time is in the name, so entries whose info.json is broken go as well
-  for (const id of names) if (ID.test(id) && Number(id.slice(0, 13)) < old) drop(what, place, id);
+  for (const id of ids(what, place)) if (Number(id.slice(0, 13)) < old) drop(what, place, id);
 }
 
 export function purgeTrash() {

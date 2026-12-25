@@ -333,7 +333,7 @@ inventoryRouter.post('/inventory/import', (req, res) => {
       return key;
     });
   };
-  const mapping = Array.isArray(b.mapping) ? head.map((_, i) => (targets.some((t) => t.key === b.mapping[i]) ? b.mapping[i] : '')) : guess();
+  const mapping = Array.isArray(b.mapping) ? head.map((_, i) => targets.find((t) => t.key === b.mapping[i])?.key || '') : guess();
   const double = mapping.find((k, i) => k && mapping.indexOf(k) !== i);
   if (double) throw new HttpError(400, `„${targets.find((t) => t.key === double).label}“ ist zwei Spalten zugeordnet`);
 

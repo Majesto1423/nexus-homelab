@@ -112,6 +112,25 @@ test('the common folder: everybody restores, only an admin deletes for good', as
   assert.deepEqual(log, ['Wiederhergestellt Gemeinsam/vertrag.txt', 'Gelöscht Gemeinsam/vertrag.txt', 'Datei hochgeladen Gemeinsam/vertrag.txt']);
 });
 
+test('an entry is only found under its own id', async () => {
+  await upload(lea, '', 'bleibt.txt', 'eins');
+  await upload(lea, '', 'bleibt.txt', 'zwei', '&replace=1');
+  const [version] = (await lea.get('/api/files/versions?path=bleibt.txt')).data.versions;
+  await upload(lea, '', 'notiz.txt', 'x');
+  await lea.del('/api/files?path=notiz.txt');
+  const item = (await trash(lea)).find((e) => e.name === 'notiz.txt');
+  const all = () => ['files', 'trash', 'versions'].map((dir) => fs.readdirSync(path.join(server.dataDir, 'users/2', dir), { recursive: true }).sort());
+  const before = all();
+  const odd = [`../trash/${item.id}`, `../versions/${version.id}`, `${item.id}/content`, `${item.id}/`, `./${item.id}`, '../files', '__proto__', `${'0'.repeat(13)}-00000000`];
+  for (const id of [...odd, version.id]) {
+    const url = `/api/files/trash/own/${encodeURIComponent(id)}`;
+    assert.deepEqual([(await lea.post(`${url}/restore`)).status, (await lea.del(url)).status], [404, 404], id);
+  }
+  for (const id of [...odd, item.id, [version.id], { id: version.id }, null]) assert.equal((await lea.post('/api/files/versions/restore', { path: 'bleibt.txt', id })).status, 404, JSON.stringify(id));
+  for (const id of [...odd, item.id, `${version.id}&id=x`]) assert.equal((await lea.get(`/api/files/versions/download?path=bleibt.txt&id=${id}`)).status, 404, id);
+  assert.deepEqual(all(), before);
+});
+
 test('a new version of a file keeps the older ones, also after renaming', async () => {
   await upload(lea, '', 'liste.txt', 'eins');
   assert.equal(await upload(lea, '', 'liste.txt', 'zwei', '&replace=1'), 'liste.txt');

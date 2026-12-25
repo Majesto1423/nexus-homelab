@@ -219,7 +219,7 @@ Mehr für den Betrieb: [Gruppen](#gruppen), [Zwei-Faktor-Pflicht](#zwei-faktor-p
 
 ## HTTPS
 
-Nexus selbst spricht nur HTTP. Für HTTPS stellst du einen Reverse-Proxy davor (Zoraxy, Nginx Proxy Manager, Traefik, Caddy …), leitest ihn auf `http://<IP-des-Servers>` weiter und trägst seine Adresse als `TRUSTED_PROXIES` in `.env` ein, zum Beispiel `192.168.1.5/32`. Nur dann sieht Nexus die echten Client-Adressen, die es für die Anmeldesperre braucht. WebSockets müssen erlaubt sein.
+Nexus selbst spricht nur HTTP. Für HTTPS stellst du einen Reverse-Proxy davor (Zoraxy, Nginx Proxy Manager, Traefik, Caddy …), leitest ihn auf `http://<IP-des-Servers>` weiter und trägst seine Adresse als `TRUSTED_PROXIES` in `.env` ein, zum Beispiel `192.168.1.5/32`. Nur dann sieht Nexus die echten Client-Adressen, die es für die Anmeldesperre und die Begrenzung der Anfragen braucht. WebSockets müssen erlaubt sein.
 
 ## Papierkorb und frühere Fassungen
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { authRouter, requireAuth, secondFactorFirst } from './auth.js';
 import { dataRouter } from './routes/data.js';
 import { inventoryRouter, startInventory } from './routes/inventory.js';
@@ -71,12 +72,20 @@ app.use((req, res, next) => {
   next();
 });
 
+// So that nobody takes the whole server. Far above what a page asks for, even one full of pictures. Without a login the
+// address counts, and a whole office may share one.
+const perMinute = { windowMs: 60000, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Zu viele Anfragen in kurzer Zeit. Bitte eine Minute warten.' } };
+const strangers = rateLimit({ ...perMinute, limit: 3000 });
+const accounts = rateLimit({ ...perMinute, limit: 30000, keyGenerator: (req) => String(req.user.id) });
+
 app.get('/api/health', health);
 // only small bodies before the session check: nobody without a login can make the server read 25 MB of JSON
-app.use('/api/auth', express.json({ limit: '100kb' }), authRouter);
+app.use('/api/auth', strangers, express.json({ limit: '100kb' }), authRouter);
 // the secret token in the address replaces the login
+app.use('/ics', strangers);
 app.use(icsRouter);
-app.use('/api', requireAuth, (req, res, next) => { clearTimeout(req.arrival); next(); }, secondFactorFirst, express.json({ limit: '25mb' }), readOwner, (req, res, next) => runAs(req.user, next), guard, audit, asOwner);
+app.use('/api', requireAuth, accounts);
+app.use('/api', (req, res, next) => { clearTimeout(req.arrival); next(); }, secondFactorFirst, express.json({ limit: '25mb' }), readOwner, (req, res, next) => runAs(req.user, next), guard, audit, asOwner);
 app.use('/api', (req, res, next) => {
   if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return next();
   const { send } = res;

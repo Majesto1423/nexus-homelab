@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { accountChanged, adminOnly } from './access.js';
 import { record } from './audit.js';
 import { cookieValue, requireAuth, secondFactorFirst, startSession, succeedLogin } from './auth.js';
@@ -59,7 +60,7 @@ ssoRouter.get('/start', ah(async (req, res) => {
   if (req.query.here !== '1' && new URL(c.address).host !== req.headers.host) return res.redirect(`${c.address}/api/auth/sso/start?here=1&next=${encodeURIComponent(next)}`);
   try { return res.redirect(await start(req, res, { next })); } catch (e) {
     console.error('Firmenkonto:', logLine(e.message));
-    return back(res, 'down');
+    return back(res, e.status === 429 ? 'busy' : 'down');
   }
 }));
 
@@ -106,7 +107,9 @@ async function createAccount(claims) {
   return id;
 }
 
-ssoRouter.get('/callback', ah(async (req, res) => {
+// every return asks the company's service, and nobody has to be signed in for that
+const brake = rateLimit({ windowMs: 60000, limit: PER_ADDRESS, legacyHeaders: false, handler: (req, res) => back(res, 'busy') });
+ssoRouter.get('/callback', brake, ah(async (req, res) => {
   const key = cookieValue(req.headers.cookie, COOKIE) || '';
   const flow = flows.get(key);
   flows.delete(key);

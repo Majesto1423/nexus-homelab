@@ -101,6 +101,8 @@ test('export and import with German numbers and dates', async () => {
   assert.deepEqual(look.errors.map((e) => e.line), [4, 7]);
   assert.equal((await admin.get('/api/inventory')).data.length, 1, 'only looked at');
   assert.match((await admin.post('/api/inventory/import', { board_id: 1, text, mapping: ['name', 'name'] })).data.error, /zwei Spalten/);
+  const odd = ['name', '__proto__', 'constructor', 'id', ['price'], null, { key: 'serial' }];
+  assert.deepEqual((await admin.post('/api/inventory/import', { board_id: 1, text, mapping: odd })).data.mapping, ['name', '', '', '', '', '', '', ''], 'only the columns it knows');
   assert.equal((await admin.post('/api/inventory/import', { board_id: 1, text, mapping: look.mapping, run: true })).data.done, 3);
   const monitor = (await admin.get('/api/inventory')).data.find((i) => i.name === 'Monitor');
   assert.deepEqual([monitor.price, monitor.purchase_date, monitor.manufacturer, JSON.parse(monitor.extra)], [1234.56, '2026-12-24', 'Dell', { c_ram1: 1.5, c_gepr: true }]);

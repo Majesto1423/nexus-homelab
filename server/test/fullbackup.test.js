@@ -289,6 +289,19 @@ test('a swap that breaks off goes on, one that fails is taken back', async () =>
   assert.equal(state(back), 'alt/alt');
 });
 
+test('the message about a failed restore names no paths of the server', async () => {
+  const dataDir = tempDir();
+  const error = "EACCES: permission denied, rename '/data/files'";
+  fs.writeFileSync(path.join(dataDir, '.restore-result.json'), JSON.stringify({ at: Date.now(), by: 'admin', ok: false, error }));
+  const other = await startServer({ dataDir });
+  try {
+    const c = await setupAdmin(other, 'admin', PASSWORD);
+    const [{ level, message }] = (await c.get('/api/alerts')).data;
+    assert.deepEqual([level, /EACCES|\/data/.test(message), /Einstellungen → Backup/.test(message)], ['error', false, true], message);
+    assert.equal((await c.get('/api/backup/state')).data.restored.error, error);
+  } finally { await other.stop(); }
+});
+
 test('WebDAV as target', async () => {
   const store = new Map();
   let folder = false;

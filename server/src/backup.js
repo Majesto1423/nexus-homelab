@@ -395,7 +395,7 @@ function tellResult() {
   const what = r.undo ? 'Der Stand vor dem Einspielen' : `Das Backup${from}`;
   setSetting('backup-restored', { at: r.at, ok: r.ok, undo: Boolean(r.undo), created: r.created || null, error: r.error || null });
   record('backup', r.ok ? (r.undo ? 'Einspielen rückgängig gemacht' : 'Backup eingespielt') : 'Einspielen fehlgeschlagen', from.trim() || null, [], { user: { id: null, username: r.by } });
-  alert(r.ok ? 'ok' : 'error', SOURCE, r.ok ? `${what} wurde eingespielt` : `${what} konnte nicht eingespielt werden, es gilt weiter der bisherige Stand (${r.error})`);
+  alert(r.ok ? 'ok' : 'error', SOURCE, r.ok ? `${what} wurde eingespielt` : `${what} konnte nicht eingespielt werden, es gilt weiter der bisherige Stand. Der Grund steht unter Einstellungen → Backup.`);
 }
 
 function purgeBefores() {

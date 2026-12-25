@@ -137,6 +137,7 @@ export function TwoFactorSection({ Section, onDone }) {
 export const SSO_TEXT = {
   off: 'Die Anmeldung mit dem Firmenkonto ist nicht eingerichtet.',
   down: 'Der Anmeldedienst antwortet gerade nicht. Versuch es später noch einmal oder frag deinen Admin.',
+  busy: 'Gerade laufen zu viele Anmeldungen. Versuch es in einer Minute noch einmal.',
   expired: 'Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Versuch es noch einmal.',
   denied: 'Die Anmeldung wurde abgebrochen.',
   failed: 'Die Anmeldung mit dem Firmenkonto hat nicht geklappt. Den Grund findet dein Admin im Protokoll.',

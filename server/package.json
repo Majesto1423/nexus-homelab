@@ -12,6 +12,7 @@
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.2.0",
     "express": "^4.21.2",
+    "express-rate-limit": "^8.7.6",
     "multer": "^2.0.2",
     "net-snmp": "^3.29.3",
     "nodemailer": "^10.6.10",
