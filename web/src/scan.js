@@ -19,11 +19,11 @@ function decode(blob) {
   });
 }
 
-export async function loadSource(blob, max = MAX_SOURCE) {
+export async function loadSource(blob, max = MAX_SOURCE, enlarge = false) {
   const img = await decode(blob);
   const w = img.naturalWidth;
   const h = img.naturalHeight;
-  const s = Math.min(1, max / Math.max(w, h));
+  const s = Math.min(enlarge ? Infinity : 1, max / Math.max(w, h));
   const c = canvasOf(w * s, h * s);
   const ctx = c.getContext('2d');
   ctx.imageSmoothingQuality = 'high';

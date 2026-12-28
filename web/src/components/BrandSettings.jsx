@@ -3,8 +3,12 @@ import { Trash2, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api, uploadImage } from '../api.js';
 import { setBrand } from '../brand.js';
+import { MAX_WIDTH, uploadSignature } from '../signature.js';
 import { Field, Skeleton, toast, useBusy, useLoad } from './ui.jsx';
 import { Pill, Result, SetCard, SetRow, ToggleRow, secretPh } from './settingsUi.jsx';
+
+const PICTURES = 'image/png,image/svg+xml,image/webp,image/jpeg';
+const picked = (use) => (e) => { const [f] = e.target.files; e.target.value = ''; if (f) use(f); };
 
 const LICENCES = [
   ['Open-Meteo (Wetter)', 'Kostenlos nur für nicht-kommerzielle Nutzung. Mit einem Schlüssel aus einem bezahlten Tarif auch in Firmen erlaubt.'],
@@ -12,6 +16,49 @@ const LICENCES = [
   ['TMDB (Filme & Serien)', 'Der kostenlose Schlüssel gilt nur für nicht-kommerzielle Nutzung. Firmen brauchen eine Vereinbarung mit TMDB, sonst bleibt das Modul besser aus.'],
   ['IGDB (Spiele)', 'Kostenlos nur für nicht-kommerzielle Nutzung. Firmen fragen bei IGDB nach einer Partnerschaft.'],
 ];
+
+function Signature({ data, put, busy, once }) {
+  const [width, setWidth] = useState(null);
+  const [own, setOwn] = useState(MAX_WIDTH);
+  const file = useRef(null);
+  const max = Math.min(MAX_WIDTH, own);
+  const shown = Math.min(width ?? data.signatureWidth, max);
+  const setPicture = once(async (f) => {
+    try { await put(f ? await uploadSignature(f) : { signature: null }); setWidth(null); toast(f ? 'Signatur gespeichert' : 'Signatur entfernt'); } catch (e) { toast(e.message, true); }
+  });
+  const save = once(async () => { try { await put({ signatureWidth: shown }); setWidth(null); toast('Gespeichert'); } catch (e) { toast(e.message, true); } });
+  return (
+    <SetCard title="E-Mail-Signatur" nav="Signatur" description={<>Dieses Bild steht als Unterschrift unter jeder E-Mail, die Nexus verschickt. Eine Test-E-Mail schickst du unter <Link to="/settings/email">E-Mail (SMTP)</Link>.</>}
+      actions={data.signature && <><div className="spacer" /><button type="button" className="btn primary" onClick={save} disabled={busy || width === null || shown === data.signatureWidth}>Speichern</button></>}>
+      <div className="set-rows">
+        <SetRow title="Bild" description="PNG, JPG, WebP oder SVG. Durchsichtige Stellen werden weiß, damit dunkle Schrift auch in dunklen Mailprogrammen lesbar bleibt.">
+          <span className="btn-group">
+            <button type="button" className="btn sm" onClick={() => file.current.click()} disabled={busy}><Upload size={14} /> {data.signature ? 'Ändern' : 'Hochladen'}</button>
+            {data.signature && <button type="button" className="btn sm icon danger" onClick={() => setPicture(null)} disabled={busy} title="Signatur entfernen" aria-label="Signatur entfernen"><Trash2 size={14} /></button>}
+            <input ref={file} type="file" accept={PICTURES} hidden onChange={picked(setPicture)} />
+          </span>
+        </SetRow>
+        {data.signature && (
+          <SetRow title="Breite" description="Am Handy höchstens so breit wie der Bildschirm.">
+            <span className="ap-slider br-width">
+              <input type="range" min={Math.min(40, max)} max={max} value={shown} onChange={(e) => setWidth(Number(e.target.value))} aria-label="Breite der Signatur" />
+              <span>{shown} px</span>
+            </span>
+          </SetRow>
+        )}
+      </div>
+      {data.signature && (
+        <figure className="br-mail">
+          <figcaption>Vorschau</figcaption>
+          <div>
+            <p>„NAS“ ist wieder erreichbar</p>
+            <img src={data.signature} alt="Deine Signatur" style={{ width: shown }} onLoad={(e) => setOwn(e.currentTarget.naturalWidth)} />
+          </div>
+        </figure>
+      )}
+    </SetCard>
+  );
+}
 
 export default function BrandSettings() {
   const { data, setData, error, reload } = useLoad('branding', (signal) => api.get('/api/settings/branding', signal));
@@ -49,8 +96,9 @@ export default function BrandSettings() {
             </span>
           </SetRow>
         </div>
-        <input ref={file} type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" hidden onChange={(e) => { const [f] = e.target.files; e.target.value = ''; if (f) setLogo(f); }} />
+        <input ref={file} type="file" accept={PICTURES} hidden onChange={picked(setLogo)} />
       </SetCard>
+      <Signature data={data} put={put} busy={busy} once={once} />
       <SetCard title="Nutzung in einer Firma" nav="Firma" description="Ein Teil der Daten, die Nexus aus dem Internet holt, ist nur für private Nutzung kostenlos.">
         <div className="set-rows">
           <ToggleRow title="Nexus läuft in einer Firma" description="Wetter gibt es dann nur mit eigenem Schlüssel, IMDb-Bewertungen bleiben aus." value={data.company} disabled={busy} onChange={setCompany} />

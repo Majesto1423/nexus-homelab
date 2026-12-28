@@ -1,6 +1,8 @@
+import path from 'node:path';
 import nodemailer from 'nodemailer';
-import { brandName } from './brand.js';
+import { brandName, mailSignature } from './brand.js';
 import { currentUser, getSetting } from './db.js';
+import { escapeHtml } from './html.js';
 import { HttpError, networkError } from './util.js';
 
 export const SMTP_DEFAULTS = { host: '', port: 587, secure: false, user: '', pass: '', from: '', to: '' };
@@ -13,6 +15,30 @@ export function mailAddress(value) {
 }
 export const mailReady = () => Boolean(getSetting('smtp', SMTP_DEFAULTS).host);
 
+const LINK = /(https?:\/\/[^\s<>"„“]*[^\s<>"„“.,;:!?)\]])/;
+const htmlOf = (text) => text.split(LINK).map((part, i) => (i % 2 ? `<a href="${escapeHtml(part)}">${escapeHtml(part)}</a>` : escapeHtml(part))).join('')
+  .replace(/ {2,}/g, (s) => `${'&nbsp;'.repeat(s.length - 1)} `).replace(/\r?\n/g, '<br>\n');
+
+/** Only HTML can show a picture. Outlook takes its size from the attribute, the others from the style. */
+function withSignature(text) {
+  const picture = mailSignature();
+  if (!picture) return { text };
+  const { name, width, content } = picture;
+  const cid = `${name}@nexus`;
+  return {
+    text,
+    html: `<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<div style="font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.5; word-break: break-word">
+${htmlOf(text)}
+<br><br>
+<img src="cid:${cid}" alt="${escapeHtml(brandName())}" width="${width}" style="display: block; width: ${width}px; max-width: 100%; height: auto; border: 0">
+</div>
+</body></html>`,
+    attachments: [{ cid, filename: `signatur${path.extname(name)}`, content }],
+  };
+}
+
 export async function sendMail(subject, text, override) {
   const s = override || getSetting('smtp', SMTP_DEFAULTS);
   if (!s.host || !s.to) throw new HttpError(400, 'SMTP-Server und Empfänger müssen eingetragen sein');
@@ -24,7 +50,7 @@ export async function sendMail(subject, text, override) {
     connectionTimeout: 10000,
   });
   try {
-    await transport.sendMail({ from: s.from || s.user, to: s.to, subject: subject.replace('[Nexus]', () => `[${brandName()}]`), text });
+    await transport.sendMail({ from: s.from || s.user, to: s.to, subject: subject.replace('[Nexus]', () => `[${brandName()}]`), ...withSignature(text) });
   } catch (e) { throw new HttpError(502, failure(e)); }
 }
 

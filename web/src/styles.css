@@ -5976,6 +5976,12 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 .sidebar.collapsed .brand-own { max-width: 44px; object-position: center; }
 .br-logo .brand-own { height: 34px; max-width: 140px; margin-right: 6px; }
 .br-any { min-width: 0; overflow-wrap: anywhere; }
+.br-width { width: 260px; max-width: 100%; }
+.br-mail { margin: 0; }
+.br-mail figcaption { margin-bottom: 6px; font-size: calc(13px * var(--fs, 1)); color: var(--text-2); }
+.br-mail > div { padding: 16px; border: 1px solid var(--border); border-radius: calc(8px * var(--round)); background: #fff; color: #222; font: 15px/1.5 Arial, Helvetica, sans-serif; }
+.br-mail p { margin: 0 0 22px; }
+.br-mail img { display: block; max-width: 100%; height: auto; }
 .so-map { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 label.wel-company { align-items: flex-start; gap: 10px; max-width: 62ch; margin-top: 16px; }
 .wel-company input { flex: none; width: 18px; height: 18px; margin: 1px 2px 0 0; }

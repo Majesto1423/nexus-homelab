@@ -21,13 +21,16 @@ before(async () => {
 after(async () => { await server?.stop(); await mail.close(); meteo.closeAllConnections(); meteo.close(); });
 
 const brand = async () => (await server.client().get('/api/auth/status')).data.brand;
+async function upload(data, type) {
+  const form = new FormData();
+  form.append('file', new Blob([data], { type }), 'bild');
+  return (await (await fetch(`${server.url}/api/images`, { method: 'POST', headers: { cookie: admin.cookie, 'x-hl': '1' }, body: form })).json()).url;
+}
 
 test('own name and logo, also on the sign-in page and in messages', async () => {
   assert.deepEqual(await brand(), { name: null, logo: null, company: false, weather: true });
   assert.equal((await server.client().get('/api/auth/logo')).status, 404);
-  const form = new FormData();
-  form.append('file', new Blob([PNG], { type: 'image/png' }), 'logo.png');
-  const { url } = await (await fetch(`${server.url}/api/images`, { method: 'POST', headers: { cookie: admin.cookie, 'x-hl': '1' }, body: form })).json();
+  const url = await upload(PNG, 'image/png');
   for (const logo of ['https://example.org/x.png', '/api/images/../homelab.db', 5]) assert.equal((await admin.put('/api/settings/branding', { logo })).status, 400);
   assert.equal((await admin.put('/api/settings/branding', { name: 'Muster $& GmbH', logo: url })).status, 200);
   const b = await brand();
@@ -39,6 +42,31 @@ test('own name and logo, also on the sign-in page and in messages', async () => 
   assert.equal((await mail.wait(1))[0].subject, '[Muster $& GmbH] Test-E-Mail');
   assert.match((await admin.post('/api/auth/2fa/setup', { password: PASSWORD })).data.uri, /^otpauth:\/\/totp\/Muster%20%24%26%20GmbH%3Aadmin\?.*issuer=Muster%20%24%26%20GmbH/);
   assert.equal((await admin.put('/api/settings/branding', { name: '', logo: null })).data.brand.logo, null);
+});
+
+test('a picture as signature: PNG or JPG, not too big, and not for the sign-in page', async () => {
+  const set = (patch) => admin.put('/api/settings/branding', patch);
+  const signature = await upload(PNG, 'image/png');
+  const saved = await set({ signature, signatureWidth: 240 });
+  assert.deepEqual([saved.status, saved.data.signature, saved.data.signatureWidth], [200, signature, 240]);
+  const wrong = [await upload(PNG, 'image/webp'), await upload(PNG, 'image/svg+xml'), await upload(Buffer.alloc(201 * 1024), 'image/png'),
+    `/api/images/${'0'.repeat(24)}.png`, '/api/images/../homelab.db', 'https://example.org/x.png', 5, [signature], {}];
+  for (const x of wrong) assert.equal((await set({ signature: x })).status, 400, JSON.stringify(x));
+  for (const x of [0, 601, 12.5, '240', null]) assert.equal((await set({ signatureWidth: x })).status, 400, JSON.stringify(x));
+  await set({ name: 'Muster' });
+  const now = (await admin.get('/api/settings/branding')).data;
+  assert.deepEqual([now.signature, now.signatureWidth], [signature, 240], 'what is not in the request stays');
+  assert.deepEqual(Object.keys(await brand()), ['name', 'logo', 'company', 'weather']);
+  const sent = async () => {
+    mail.mails.length = 0;
+    assert.equal((await admin.post('/api/settings/smtp/test', { ...mail.settings, to: 'admin@example.org' })).status, 200);
+    return (await mail.wait(1))[0];
+  };
+  const [picture] = (await sent()).images;
+  assert.ok(picture.data.equals(PNG));
+  await set({ signature: null, name: '' });
+  const plain = await sent();
+  assert.deepEqual([plain.html, plain.images], [undefined, []]);
 });
 
 test('a company needs its own key for the weather and gets no IMDb ratings', async () => {

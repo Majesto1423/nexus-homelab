@@ -140,18 +140,27 @@ export function totp(secret, step = totpStepNow()) {
 }
 
 const unquote = (s, underscore) => Buffer.from((underscore ? s.replace(/_/g, ' ') : s.replace(/=\r?\n/g, ''))
-  .replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString('utf8');
+  .replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1');
 
-function readMail(raw) {
+function readPart(raw) {
   const cut = raw.indexOf('\r\n\r\n');
   const head = raw.slice(0, cut).replace(/\r\n[ \t]+/g, ' ');
   const field = (name) => new RegExp(`^${name}: (.*)$`, 'im').exec(head)?.[1] || '';
   const body = raw.slice(cut + 4).replace(/\r\n$/, '');
+  const type = field('Content-Type');
+  const boundary = /boundary="([^"]+)"/.exec(type)?.[1];
+  if (boundary) return { field, parts: body.split(`--${boundary}`).slice(1, -1).flatMap((p) => readPart(p.slice(2)).parts) };
   const how = field('Content-Transfer-Encoding').toLowerCase();
-  const text = how === 'base64' ? Buffer.from(body, 'base64').toString('utf8') : how === 'quoted-printable' ? unquote(body) : Buffer.from(body, 'latin1').toString('utf8');
+  const data = how === 'base64' ? Buffer.from(body, 'base64') : how === 'quoted-printable' ? unquote(body) : Buffer.from(body, 'latin1');
+  return { field, parts: [{ type, cid: field('Content-Id').slice(1, -1), disposition: field('Content-Disposition'), data }] };
+}
+
+function readMail(raw) {
+  const { field, parts } = readPart(raw);
   const subject = field('Subject').replace(/\?=\s+=\?/g, '?==?')
-    .replace(/=\?utf-8\?([qb])\?(.*?)\?=/gi, (_, k, v) => (k.toLowerCase() === 'b' ? Buffer.from(v, 'base64').toString('utf8') : unquote(v, true)));
-  return { to: field('To'), subject, text: text.replace(/\r\n/g, '\n') };
+    .replace(/=\?utf-8\?([qb])\?(.*?)\?=/gi, (_, k, v) => (k.toLowerCase() === 'b' ? Buffer.from(v, 'base64') : unquote(v, true)).toString('utf8'));
+  const read = (type) => parts.find((p) => p.type.startsWith(type))?.data.toString('utf8').replace(/\r\n/g, '\n');
+  return { to: field('To'), subject, text: read('text/plain'), html: read('text/html'), images: parts.filter((p) => p.type.startsWith('image/')) };
 }
 
 export async function mailServer() {

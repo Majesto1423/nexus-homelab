@@ -217,7 +217,7 @@ docker compose exec homelab node -e "require('better-sqlite3')('/data/homelab.db
 
 ## In der Firma
 
-Beim ersten Start oder später unter *Einstellungen → Module* schaltet *Unternehmen* alles aus, was im Betrieb selten gebraucht wird. Unter *Einstellungen → Name & Firma* bekommt Nexus einen eigenen Namen und ein eigenes Logo. Dort gibst du auch an, dass Nexus in einer Firma läuft. Das ist wichtig, weil einige Datenquellen nur für private Nutzung kostenlos sind (Stand Dezember 2026, maßgeblich sind die Bedingungen der Anbieter):
+Beim ersten Start oder später unter *Einstellungen → Module* schaltet *Unternehmen* alles aus, was im Betrieb selten gebraucht wird. Unter *Einstellungen → Name & Firma* bekommt Nexus einen eigenen Namen und ein eigenes Logo, auf Wunsch auch ein Bild als Signatur unter allen E-Mails. Dort gibst du auch an, dass Nexus in einer Firma läuft. Das ist wichtig, weil einige Datenquellen nur für private Nutzung kostenlos sind (Stand Dezember 2026, maßgeblich sind die Bedingungen der Anbieter):
 
 | Quelle | In der Firma |
 |---|---|
