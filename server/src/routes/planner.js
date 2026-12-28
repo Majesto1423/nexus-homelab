@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { db, getSetting, setSetting, ALERT_DEFAULTS, addColumn, allUsers, currentUser, runAs } from '../db.js';
 import { can } from '../access.js';
+import { choice } from '../alertchoice.js';
 import { sendNtfy } from '../ntfy.js';
 import { sendMail, testMessage } from '../mailer.js';
 import { parseWindows } from '../maintenance.js';
@@ -523,7 +524,7 @@ function eventWhen(e) {
 function tellPeople(people, title, e) {
   const me = currentUser();
   for (const id of people.filter((p) => p !== me.id)) {
-    tell(id, 'Planer', `${me.username}: ${title} „${e.title}“ (${eventWhen(e)})`, {
+    tell(id, 'events', 'Planer', `${me.username}: ${title} „${e.title}“ (${eventWhen(e)})`, {
       title: `${title} „${e.title}“`, text: `${eventWhen(e)}\nvon ${me.username}`,
       extra: { tags: ['calendar'], click: `homelab://open/planner?event=${e.id}&edate=${e.start_date}` },
     });
@@ -1068,19 +1069,19 @@ export function dueReminders(now = new Date()) {
   const window = (at) => t >= at && t - at < 6 * 3600000;
   for (const task of db.prepare('SELECT * FROM tasks WHERE done_at IS NULL AND remind IS NOT NULL AND due_date >= ? AND due_date <= ?').all(addDays(today, -1), addDays(today, 70))) {
     const at = atTime(task.due_date, task.due_time) - task.remind * 60000;
-    if (window(at)) out.push({ key: `task:${task.id}:${task.due_date}:${task.due_time || ''}:${task.remind}`, title: task.title, message: `${dueText(task, today)}${task.notes ? `\n${task.notes.slice(0, 200)}` : ''}`, click: `homelab://open/planner/tasks?task=${task.id}` });
+    if (window(at)) out.push({ kind: 'taskReminders', key: `task:${task.id}:${task.due_date}:${task.due_time || ''}:${task.remind}`, title: task.title, message: `${dueText(task, today)}${task.notes ? `\n${task.notes.slice(0, 200)}` : ''}`, click: `homelab://open/planner/tasks?task=${task.id}` });
   }
   for (const e of eventItems(addDays(today, -1), addDays(today, MAX_REMIND_DAYS + 1))) {
     if (e.remind == null || e.others) continue;
     const at = atTime(e.date, e.time) - e.remind * 60000;
-    if (window(at)) out.push({ key: `${e.key}:${e.time || ''}:${e.remind}`, title: e.title, message: `${e.time ? `${e.time}${e.end_time ? `–${e.end_time}` : ''} · ${remindLabel(Math.max(0, Math.round((atTime(e.date, e.time) - t) / 60000)))}` : 'Heute'}${e.sub ? `\n📍 ${e.sub}` : ''}`, click: `homelab://open${e.url}` });
+    if (window(at)) out.push({ kind: 'eventReminders', key: `${e.key}:${e.time || ''}:${e.remind}`, title: e.title, message: `${e.time ? `${e.time}${e.end_time ? `–${e.end_time}` : ''} · ${remindLabel(Math.max(0, Math.round((atTime(e.date, e.time) - t) / 60000)))}` : 'Heute'}${e.sub ? `\n📍 ${e.sub}` : ''}`, click: `homelab://open${e.url}` });
   }
   return out;
 }
 
-function checkReminders(now = new Date()) {
-  const alerts = getSetting('alerts', ALERT_DEFAULTS);
-  if (!alerts.ntfy && !alerts.email) return;
+export function checkReminders(now = new Date()) {
+  const c = choice();
+  if (!c.ntfy && !c.email) return;
   const s = plannerSettings();
   const sent = sentState();
   const before = sent.size;
@@ -1090,7 +1091,7 @@ function checkReminders(now = new Date()) {
     sent.add(key);
     push(title, message, extra).catch((e) => console.error('Planer: Erinnerung fehlgeschlagen', e.message));
   };
-  for (const r of dueReminders(now)) send(r.key, r.title, r.message, { tags: ['bell'], click: r.click });
+  for (const r of dueReminders(now)) if (c[r.kind]) send(r.key, r.title, r.message, { tags: ['bell'], click: r.click });
   if (s.summary && now.getHours() >= s.summaryHour && now.getHours() < s.summaryHour + 4) {
     const msg = summaryText(now);
     if (msg) send(`summary:${today}`, 'Heute', msg, { tags: ['spiral_calendar_pad'], click: 'homelab://open/planner' });

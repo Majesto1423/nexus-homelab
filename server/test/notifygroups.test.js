@@ -84,7 +84,7 @@ beforeEach(() => {
 
 const group = (name, people, devices) => saveGroup(null, { name, users: people.map((p) => users[p]), devices: devices.map((d) => dev[d]) });
 const to = () => mails.map((m) => m.to.split('@')[0]).sort();
-const down = (name) => alert('error', 'Netzwerk', `"${name}" ist nicht erreichbar`, `netdevice:${dev[name]}`);
+const down = (name) => alert('deviceDown', 'error', `"${name}" ist nicht erreichbar`, `netdevice:${dev[name]}`);
 
 describe('who gets a mail', () => {
   test('the people of a group about its devices, nobody else', async () => {
@@ -120,7 +120,7 @@ describe('who gets a mail', () => {
     ]);
     assert.equal(about('router')[0].subject, '[Nexus] Fehler: "router" ist nicht erreichbar');
     mails.length = 0;
-    alert('error', 'Dienst', '"web" ist nicht erreichbar');
+    alert('serviceDown', 'error', '"web" ist nicht erreichbar');
     await mail.wait(1);
     assert.deepEqual(to(), ['chef']);
   });
@@ -177,7 +177,7 @@ describe('what the mail says', () => {
       `- Port 4: 0 B empfangen, ${day(0.1e6)} GB gesendet`,
       '',
     ], 'the bridge and the port that is gone are left out, broadcasts do not count as passed on');
-    assert.equal(lines.at(-1), 'Du bekommst diese E-Mail, weil du in Nexus in der Gruppe Büro bist.');
+    assert.equal(lines.at(-1), 'Du bekommst diese E-Mail, weil du in Nexus in der Gruppe Büro bist. Was dir gemeldet wird, stellst du unter Einstellungen → Meldungen ein.');
   });
 
   test('without numbers of its own: those of the port in front of it, else it says so', async () => {
@@ -302,7 +302,7 @@ describe('groups', () => {
     assert.throws(() => saveGroup(null, { name: 'büro' }), /gibt es schon/);
     assert.throws(() => saveGroup(999, { name: 'x' }), /gibt es nicht mehr/);
     saveGroup(id, { users: [users.ben, 999, 'x', users.ben] });
-    assert.deepEqual(groupList({ people: true }), [{ id, name: 'Büro', devices: [dev.nas], users: [users.ben] }]);
+    assert.deepEqual(groupList({ people: true }), [{ id, name: 'Büro', devices: [dev.nas], users: [users.ben], muted: [] }]);
     assert.equal('users' in groupList()[0], false);
     assert.equal(moveDevices(id, [dev.nas, dev.ap, 999], true), 1);
     assert.equal(moveDevices(id, [dev.nas, dev.switch], false), 1);
@@ -384,7 +384,7 @@ describe('with UniFi', () => {
     await refresh();
     assert.ok(!(await loadPlan()).plan.nodes.some((n) => n.label === 'handy' && n.type === 'client'));
     saveGroup(null, { name: 'WLAN', users: [users.anna], devices: [ids['uni-ap']] });
-    alert('error', 'Netzwerk', '"uni-ap" ist nicht erreichbar', `netdevice:${ids['uni-ap']}`);
+    alert('deviceDown', 'error', '"uni-ap" ist nicht erreichbar', `netdevice:${ids['uni-ap']}`);
     const [{ text }] = await mail.wait(1);
     assert.match(text, /Modell: U6-Lite\n/);
     assert.match(text, /Hängt an: USW, Port 1\n/);

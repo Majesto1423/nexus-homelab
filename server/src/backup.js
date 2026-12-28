@@ -19,7 +19,6 @@ import { VERSION, newer } from './updates.js';
 import { HttpError, ah, isoDay, text, trimSlashes } from './util.js';
 import { webdav } from './webdav.js';
 
-const SOURCE = 'Nexus-Backup';
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
 const KEEP_BEFORE = 14 * DAY;
@@ -250,13 +249,13 @@ async function run() {
     for (const old of newestFirst(await target.list()).slice(c.keep)) await target.remove(old.name);
     const { failing } = state();
     saveState({ lastOk: Date.now(), name, size, sec: Math.round((Date.now() - started) / 1000), error: null, failing: false });
-    if (failing) alert('ok', SOURCE, 'Das Backup von Nexus läuft wieder');
+    if (failing) alert('ownBackup', 'ok', 'Das Backup von Nexus läuft wieder');
     return name;
   } catch (e) {
     const error = niceError(e);
     const { failing } = state();
     saveState({ error, failing: true });
-    if (!failing) alert('error', SOURCE, `Das Backup von Nexus ist fehlgeschlagen: ${error}`);
+    if (!failing) alert('ownBackup', 'error', `Das Backup von Nexus ist fehlgeschlagen: ${error}`);
     throw e instanceof HttpError ? e : new HttpError(500, error);
   }
 }
@@ -395,7 +394,7 @@ function tellResult() {
   const what = r.undo ? 'Der Stand vor dem Einspielen' : `Das Backup${from}`;
   setSetting('backup-restored', { at: r.at, ok: r.ok, undo: Boolean(r.undo), created: r.created || null, error: r.error || null });
   record('backup', r.ok ? (r.undo ? 'Einspielen rückgängig gemacht' : 'Backup eingespielt') : 'Einspielen fehlgeschlagen', from.trim() || null, [], { user: { id: null, username: r.by } });
-  alert(r.ok ? 'ok' : 'error', SOURCE, r.ok ? `${what} wurde eingespielt` : `${what} konnte nicht eingespielt werden, es gilt weiter der bisherige Stand. Der Grund steht unter Einstellungen → Backup.`);
+  alert('ownBackup', r.ok ? 'ok' : 'error', r.ok ? `${what} wurde eingespielt` : `${what} konnte nicht eingespielt werden, es gilt weiter der bisherige Stand. Der Grund steht unter Einstellungen → Backup.`);
 }
 
 function purgeBefores() {

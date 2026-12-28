@@ -1,6 +1,7 @@
 import { Agent, request } from 'undici';
 import { db, getSetting, setSetting } from './db.js';
-import { alert, alertSettings } from './monitor.js';
+import { wanted } from './alertchoice.js';
+import { alert } from './monitor.js';
 import { moduleJob } from './modules.js';
 import { normalizeMac } from './netneigh.js';
 import { plans } from './netplans.js';
@@ -432,11 +433,11 @@ async function syncController(c) {
     }
   })();
   if (first) { setSetting('unifi_synced', { plans: [...synced, c.plan] }); return; }
-  if (!fresh.length || !alertSettings().newDevices) return;
+  if (!fresh.length || !wanted('newDevices')) return;
   const documented = new Set(db.prepare('SELECT LOWER(mac) AS mac FROM net_devices WHERE mac IS NOT NULL').all().map((r) => normalizeMac(r.mac)));
   for (const x of fresh) {
     const where = unifiConfigs().length > 1 ? ` in ${c.name}` : '';
-    if (!documented.has(x.mac)) alert('warning', 'Netzwerk', `Neues Gerät im Netz${where}: ${x.name ? `${x.name} · ` : ''}${x.ip} (${x.mac})`);
+    if (!documented.has(x.mac)) alert('newDevices', 'warning', `Neues Gerät im Netz${where}: ${x.name ? `${x.name} · ` : ''}${x.ip} (${x.mac})`);
   }
 }
 

@@ -5,7 +5,8 @@ import { pipeline } from 'node:stream/promises';
 import express from 'express';
 import { spawn } from 'node:child_process';
 import { databaseFiles, db, DATA_DIR, getSetting, setSetting, ALERT_DEFAULTS } from '../db.js';
-import { adminOnly, isAdmin } from '../access.js';
+import { adminOnly, can, isAdmin } from '../access.js';
+import { choice, saveChoice } from '../alertchoice.js';
 import { record } from '../audit.js';
 import { ah, HttpError, isoDay, trimSlashes } from '../util.js';
 import { backupState } from '../backup.js';
@@ -18,12 +19,13 @@ import { setNodeWindows, nodeMaintenance } from '../pvemaint.js';
 import { openConsole } from '../console.js';
 import { markIntentional } from '../monitor.js';
 import { mailAddress, sendMail, SMTP_DEFAULTS, testMessage } from '../mailer.js';
-import { myGroups } from '../notify.js';
+import { chooseGroups, myGroups } from '../notify.js';
 import { sendNtfy, NTFY_DEFAULTS } from '../ntfy.js';
 import * as immich from '../immich.js';
 import * as airtrail from '../airtrail.js';
 import * as spotify from '../spotify.js';
 import { search, related } from '../graph.js';
+import { plannerSettings } from './planner.js';
 import { HA_DEFAULTS, ha } from './widgets.js';
 import { haRestart } from '../halive.js';
 import { UNIFI_DEFAULTS, forgetController, syncUnifiNeighbors, unifiConfigs, unifiStatus, unifiTest } from '../unifi.js';
@@ -227,6 +229,20 @@ systemRouter.put('/appearance', (req, res) => {
 
 const PROXMOX_DEFAULTS = { url: '', tokenId: '', secret: '', node: '', verifyTls: false };
 
+/** Einstellungen → Meldungen; the two of the planner are stored with its other settings */
+function messages() {
+  const { summary, summaryHour, wasteReminder, wasteHour, waste, layers } = plannerSettings();
+  const { groups, ...chosen } = choice();
+  return {
+    alerts: { ...getSetting('alerts', ALERT_DEFAULTS), ...chosen, summary, wasteReminder },
+    alertInfo: {
+      summaryHour, wasteHour, waste: Boolean(layers.waste && waste.area_id),
+      ungrouped: can('network') ? db.prepare('SELECT COUNT(*) AS n FROM net_devices WHERE id NOT IN (SELECT device_id FROM notify_group_devices)').get().n : 0,
+    },
+    notifyGroups: myGroups(),
+  };
+}
+
 function ownSettings() {
   const smtp = getSetting('smtp', SMTP_DEFAULTS);
   const ntfy = getSetting('ntfy', NTFY_DEFAULTS);
@@ -237,8 +253,7 @@ function ownSettings() {
     own: true,
     smtp: { to: smtp.to, ready: Boolean(smtp.host) },
     ntfy: { ...ntfy, token: '', hasToken: Boolean(ntfy.token) },
-    alerts: getSetting('alerts', ALERT_DEFAULTS),
-    notifyGroups: myGroups(),
+    ...messages(),
     airtrail: { url: air.url, publicUrl: air.publicUrl, apiKey: '', hasKey: Boolean(air.apiKey) },
     jellyfin: {
       ready: Boolean(jf.url && jf.apiKey), connected: Boolean(jf.userId), userName: jf.userName || '',
@@ -260,8 +275,7 @@ function masked() {
       const c = getSetting('ntfy', NTFY_DEFAULTS);
       return { ...c, token: '', hasToken: Boolean(c.token) };
     })(),
-    alerts: getSetting('alerts', ALERT_DEFAULTS),
-    notifyGroups: myGroups(),
+    ...messages(),
     updates: updateInfo(),
     backup: backupState(),
     sso: ssoInfo(),
@@ -609,43 +623,50 @@ systemRouter.post('/settings/unifi/test', adminOnly, ah(async (req, res) => {
   res.json(await unifiTest(mergeUnifi(req.body || {}, id)));
 }));
 
-const limit = (v, fallback, max) => Math.min(Math.max(Math.round(Number(v ?? fallback)) || 0, 0), max);
+const flag = (v) => Boolean(v);
+/** an empty field keeps what was there */
+const between = (min, max) => (v, old) => {
+  const n = Math.round(Number(v));
+  return v === '' || v === null || !Number.isFinite(n) ? old : Math.min(Math.max(n, min), max);
+};
+const OWN_ALERTS = {
+  email: flag, ntfy: flag, newEpisodes: flag, gameReleases: flag,
+  financeReminder: flag, financeReminderDay: between(0, 6), financeReminderHour: between(0, 23),
+  travelReminders: flag, travelReminderHour: between(0, 23),
+};
+// the same for everybody, so changes are logged under these names
+const THRESHOLDS = {
+  diskThreshold: ['Speicher-Warnung', between(50, 99)],
+  netCpu: ['Netzwerkgeräte: CPU', between(0, 100)],
+  netMem: ['Netzwerkgeräte: RAM', between(0, 100)],
+  netTemp: ['Netzwerkgeräte: Temperatur', between(0, 120)],
+  netToner: ['Drucker: Toner und Tinte', between(0, 100)],
+  backupDays: ['Backup zu alt', between(0, 365)],
+  diskWear: ['SSD verschlissen', between(0, 100)],
+  warrantyDays: ['Garantie-Warnung', between(1, 365)],
+  certDays: ['Zertifikats-Warnung', between(0, 90)],
+};
 
+/** only what changed: what is missing here stays as it is */
 systemRouter.put('/settings/alerts', (req, res) => {
   const b = req.body || {};
-  setSetting('alerts', {
-    email: Boolean(b.email),
-    ntfy: Boolean(b.ntfy),
-    serviceDown: Boolean(b.serviceDown),
-    guestDown: Boolean(b.guestDown),
-    proxmoxDown: Boolean(b.proxmoxDown),
-    deviceDown: Boolean(b.deviceDown),
-    deviceLimits: Boolean(b.deviceLimits ?? true),
-    netCpu: limit(b.netCpu, 90, 100),
-    netMem: limit(b.netMem, 90, 100),
-    netTemp: limit(b.netTemp, 80, 120),
-    deviceEvents: Boolean(b.deviceEvents ?? true),
-    newDevices: Boolean(b.newDevices),
-    printerAlerts: Boolean(b.printerAlerts ?? true),
-    netToner: limit(b.netToner, 10, 100),
-    backupAlerts: Boolean(b.backupAlerts ?? true),
-    backupDays: limit(b.backupDays, 8, 365),
-    diskHealth: Boolean(b.diskHealth ?? true),
-    diskWear: limit(b.diskWear, 10, 100),
-    diskThreshold: Math.min(Math.max(Number(b.diskThreshold) || 90, 50), 99),
-    warrantyDays: Math.min(Math.max(Number(b.warrantyDays) || 30, 1), 365),
-    certDays: Math.min(Math.max(Number(b.certDays ?? 14) || 0, 0), 90),
-    loginAlerts: Boolean(b.loginAlerts),
-    ipChange: Boolean(b.ipChange),
-    wanDown: Boolean(b.wanDown ?? true),
-    newEpisodes: Boolean(b.newEpisodes),
-    gameReleases: Boolean(b.gameReleases ?? true),
-    financeReminder: Boolean(b.financeReminder),
-    financeReminderDay: Math.min(Math.max(Math.round(Number(b.financeReminderDay ?? 6)), 0), 6),
-    financeReminderHour: Math.min(Math.max(Math.round(Number(b.financeReminderHour ?? 10)), 0), 23),
-    travelReminders: Boolean(b.travelReminders),
-    travelReminderHour: Math.min(Math.max(Math.round(Number(b.travelReminderHour ?? 18)), 0), 23),
-  });
+  const old = getSetting('alerts', ALERT_DEFAULTS);
+  const next = { ...old };
+  const changed = [];
+  for (const [key, clean] of Object.entries(OWN_ALERTS)) if (key in b) next[key] = clean(b[key], old[key]);
+  if (isAdmin()) {
+    for (const [key, [f, clean]] of Object.entries(THRESHOLDS)) {
+      if (!(key in b)) continue;
+      next[key] = clean(b[key], old[key]);
+      if (next[key] !== old[key]) changed.push({ f, a: String(old[key]), b: String(next[key]) });
+    }
+  }
+  saveChoice(b);
+  chooseGroups(b.groups);
+  setSetting('alerts', next);
+  const planner = Object.fromEntries(['summary', 'wasteReminder'].filter((key) => key in b).map((key) => [key, Boolean(b[key])]));
+  if (Object.keys(planner).length) setSetting('planner', { ...getSetting('planner', {}), ...planner });
+  if (changed.length) record('settings', 'Einstellungen geändert', 'Meldungen', changed);
   res.json(masked());
 });
 

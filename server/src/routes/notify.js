@@ -1,7 +1,7 @@
 import express from 'express';
 import { adminOnly, isAdmin } from '../access.js';
-import { testMessage } from '../mailer.js';
-import { deleteGroup, groupList, saveGroup, testGroup } from '../notify.js';
+import { mailReady, testMessage } from '../mailer.js';
+import { deleteGroup, groupList, people, saveGroup, testGroup } from '../notify.js';
 import { ah } from '../util.js';
 
 export const notifyRouter = express.Router();
@@ -9,6 +9,7 @@ export const notifyRouter = express.Router();
 const all = () => groupList({ people: isAdmin() });
 
 notifyRouter.get('/notify-groups', (req, res) => res.json(all()));
+notifyRouter.get('/notify-groups/people', adminOnly, (req, res) => res.json({ mail: mailReady(), people: people() }));
 notifyRouter.post('/notify-groups', adminOnly, (req, res) => {
   const id = saveGroup(null, req.body || {});
   res.json({ id, groups: all() });

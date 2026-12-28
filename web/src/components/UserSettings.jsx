@@ -230,7 +230,7 @@ export default function UserSettings({ onOwnMail }) {
 
   return (
     <>
-      <SetCard title="Konten" description="Jeder meldet sich mit einem eigenen Konto an. Was jemand sehen und ändern darf, stellst du pro Modul ein. An die E-Mail-Adresse gehen seine Meldungen, jeder kann seine eigene auch selbst unter E-Mail ändern."
+      <SetCard title="Konten" description="Jeder meldet sich mit einem eigenen Konto an. Was jemand sehen und ändern darf, stellst du pro Modul ein. An die E-Mail-Adresse gehen seine Meldungen, jeder kann seine eigene auch selbst unter E-Mail ändern. Was ihm gemeldet wird, wählt jeder selbst unter Meldungen."
         actions={<><div className="spacer" /><button type="button" className="btn primary" onClick={() => setDialog({ kind: 'edit' })}><UserPlus size={15} /> Benutzer anlegen</button></>}>
         {!users ? <Skeleton error={error} onRetry={reload} /> : (
           <div className="set-rows">

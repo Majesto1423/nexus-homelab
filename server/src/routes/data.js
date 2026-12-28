@@ -2,6 +2,7 @@ import express from 'express';
 import { allUsers, currentUser, db, runAs } from '../db.js';
 import { HttpError, isoDay, ownKey, toDb } from '../util.js';
 import { amount, changed, check, day, flag, host, int, inventoryId, ips, link, notes, oneOf, splitIps, string } from '../fields.js';
+import { clearAlerts, shownAlerts } from '../alertchoice.js';
 import { plainText } from '../html.js';
 import { checkService, hourlyBuckets } from '../monitor.js';
 import { maintenanceInfo, normalizeWindows, inMaintenance } from '../maintenance.js';
@@ -568,11 +569,11 @@ dataRouter.delete('/rack-cables/:id', (req, res) => {
 
 dataRouter.get('/alerts', (req, res) => {
   const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 100, 1), 500);
-  res.json(db.prepare('SELECT * FROM alerts ORDER BY ts DESC LIMIT ?').all(limit));
+  res.json(shownAlerts(limit));
 });
 
 dataRouter.delete('/alerts', (req, res) => {
-  db.prepare('DELETE FROM shared.alerts WHERE user_id = ? OR (user_id IS NULL AND ?)').run(req.user.id, req.user.admin ? 1 : 0);
+  clearAlerts();
   res.json({ ok: true });
 });
 
@@ -582,7 +583,7 @@ dataRouter.get('/dashboard', (req, res) => {
   res.json({
     services: off.has('services') ? [] : db.prepare('SELECT id, name, url, icon, status, latency, embed, paused, maintenance, check_type, check_target FROM services ORDER BY sort, name COLLATE NOCASE').all()
       .map(({ maintenance, check_type, check_target, ...s }) => ({ ...s, in_maintenance: inMaintenance({ maintenance }) || (!!check_type && check_type !== 'none' && !!serviceNodeWindow({ url: s.url, check_target })) })),
-    alerts: db.prepare('SELECT * FROM alerts ORDER BY ts DESC LIMIT 8').all(),
+    alerts: shownAlerts(8),
     warranty: off.has('inventory') ? [] : db.prepare("SELECT id, name, warranty_until FROM inventory WHERE warranty_until IS NOT NULL AND warranty_until != '' AND warranty_until <= ? ORDER BY warranty_until LIMIT 8").all(soon),
     network: off.has('network') ? [] : db.prepare(`SELECT id, hostname, ip, kind, status, latency, last_change, may_be_off FROM net_devices
       WHERE monitor IN ('ping', 'snmp', 'unifi') ORDER BY CASE status WHEN 'down' THEN CASE may_be_off WHEN 1 THEN 4 ELSE 0 END WHEN 'warn' THEN 1 WHEN 'unknown' THEN 2 ELSE 3 END, hostname COLLATE NOCASE`).all(),

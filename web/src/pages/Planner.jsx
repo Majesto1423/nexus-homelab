@@ -397,7 +397,7 @@ function EventModal({ id, date, preset, onClose, onChanged }) {
         {showPeople && (
           <PickList label="Zugewiesen an" items={(people || []).map((p) => ({ id: p.id, label: p.me ? `${p.name} (ich)` : p.name }))} chosen={chosen} onChange={(ids) => set({ people: ids })} />
         )}
-        {showPeople && <p className="hint pl-people-hint">{chosen.length ? 'Nur diese Personen werden erinnert. Wer neu dazukommt, bekommt eine Meldung.' : 'Ohne Auswahl gilt der Termin für alle.'}</p>}
+        {showPeople && <p className="hint pl-people-hint">{chosen.length ? 'Nur diese Personen werden erinnert. Wer neu dazukommt, bekommt eine Meldung. Beides kann jeder unter Einstellungen → Meldungen ausschalten.' : 'Ohne Auswahl gilt der Termin für alle.'}</p>}
         <label className="check"><input type="checkbox" checked={!!e.private} onChange={(x) => set({ private: x.target.checked })} /> {`Nur für ${mayEdit || !e.owner ? 'mich' : e.owner}${chosen.length ? ' und die Zugewiesenen' : ''} sichtbar`}</label>
         <label className="field"><span>Notizen</span><textarea value={e.notes || ''} onChange={(x) => set({ notes: x.target.value })} rows={3} /></label>
       </fieldset>

@@ -34,7 +34,7 @@ function checkLimits(d, state, sample, now, send, settings) {
   state.limit ||= {};
   if (!d.last_check || now - d.last_check > GAP) state.over = {};
   for (const [key, m] of Object.entries(METRICS)) {
-    const limit = settings.deviceLimits === false ? 0 : limitOf(d, key, settings);
+    const limit = limitOf(d, key, settings);
     const value = sample[key];
     if (!limit) {
       delete state.over[key];
@@ -104,7 +104,7 @@ function checkPorts(d, state, ports, now, send) {
 
 function checkPrinter(d, state, p, now, send, settings) {
   if (!p) return;
-  const limit = settings.printerAlerts === false ? 0 : limitOf(d, 'toner', settings);
+  const limit = limitOf(d, 'toner', settings);
   const low = state.low || {};
   state.low = {};
   for (const s of p.supplies) {
@@ -126,7 +126,6 @@ function checkPrinter(d, state, p, now, send, settings) {
   const told = state.told || {};
   state.fault = {};
   state.told = {};
-  if (settings.printerAlerts === false) return;
   // without percentages the printer's own warning is all there is
   const blind = !p.supplies.some((s) => s.ink && s.percent !== null);
   for (const [key, label, worth] of FAULTS) {
@@ -140,7 +139,7 @@ function checkPrinter(d, state, p, now, send, settings) {
   }
 }
 
-const watchesDown = (d, settings) => d.notify !== 0 && !d.may_be_off && settings.deviceDown !== false;
+const watchesDown = (d) => d.notify !== 0 && !d.may_be_off;
 
 export function evaluate(d, r, now = Date.now()) {
   const state = parseJson(d.alert_state, {});
@@ -149,9 +148,8 @@ export function evaluate(d, r, now = Date.now()) {
   const name = d.hostname || d.ip;
   const ref = `netdevice:${d.id}`;
   const on = d.notify !== 0;
-  const push = (level, message) => { alert(level, 'Netzwerk', `"${name}"${message}`, ref); return true; };
-  const sendLimit = (level, message) => on && push(level, `: ${message}`);
-  const sendEvent = (level, message) => on && settings.deviceEvents !== false && push(level, `: ${message}`);
+  const send = (kind) => (level, message) => on && alert(kind, level, `"${name}": ${message}`, ref);
+  const sendEvent = send('deviceEvents');
 
   const bootedAt = r.uptime != null ? now - r.uptime * 10 : now;
   const rebooted = r.rebooted && !inMaintenance(d, bootedAt);
@@ -160,16 +158,16 @@ export function evaluate(d, r, now = Date.now()) {
   const known = d.status && d.status !== 'unknown';
   // "ist nicht erreichbar" is decided after the round by reportOutages. The first check of a device reports nothing.
   if (r.status === 'down' && d.status !== 'down') {
-    state.outage = known && watchesDown(d, settings) ? { since: now } : { since: now, quiet: 1 };
+    state.outage = known && watchesDown(d) ? { since: now } : { since: now, quiet: 1 };
     if (state.back) { state.outage.told = state.back; delete state.back; }
   }
   const back = d.status === 'down' && r.status !== 'down';
-  if (back && (state.outage ? state.outage.sent : true) && watchesDown(d, settings)) {
-    push('ok', ` ist wieder erreichbar${rebooted ? ' (wurde neu gestartet)' : ''}`);
+  if (back && (state.outage ? state.outage.sent : true) && watchesDown(d)) {
+    alert('deviceDown', 'ok', `"${name}" ist wieder erreichbar${rebooted ? ' (wurde neu gestartet)' : ''}`, ref);
   }
   if (back && state.outage?.told && !state.outage.sent) state.back = state.outage.told;
   if (back) delete state.outage;
-  if (rebooted && !back && on && !calm && settings.deviceEvents !== false) push('warning', ' wurde neu gestartet');
+  if (rebooted && !back && on && !calm) alert('deviceEvents', 'warning', `"${name}" wurde neu gestartet`, ref);
 
   if (r.status === 'down') delete state.snmpSince;
   if (d.monitor !== 'snmp' || r.status === 'down') return state;
@@ -181,9 +179,9 @@ export function evaluate(d, r, now = Date.now()) {
   }
   delete state.snmpSince;
   if (state.snmpLost) { delete state.snmpLost; sendEvent('ok', 'SNMP antwortet wieder'); }
-  checkLimits(d, state, r.sample, now, sendLimit, settings);
+  checkLimits(d, state, r.sample, now, send('deviceLimits'), settings);
   checkPorts(d, state, r.ports, now, sendEvent);
-  checkPrinter(d, state, r.printer, now, sendLimit, settings);
+  checkPrinter(d, state, r.printer, now, send('printerAlerts'), settings);
   return state;
 }
 
@@ -248,7 +246,6 @@ function deviceState(d, now, missed) {
 // `plan` is null if it could not be built (then every outage is reported). `missed(id)`: the device answered before but
 // not at its last check. Returns the changed alert states by id.
 export function reportOutages(rows, plan, { now = Date.now(), missed = () => false } = {}) {
-  const settings = alertSettings();
   const devices = new Map(rows.map((d) => [`dev:${d.id}`, d]));
   const labels = new Map((plan?.nodes || []).map((n) => [n.key, n.label]));
   const nameOf = (key) => { const d = devices.get(key); return d ? d.hostname || d.ip : labels.get(key) || key; };
@@ -258,14 +255,14 @@ export function reportOutages(rows, plan, { now = Date.now(), missed = () => fal
   for (const [key, d] of devices) {
     const state = parseJson(d.alert_state, {});
     if (state.back && d.status !== 'down') {
-      if (watchesDown(d, settings)) returned.push({ id: d.id, name: nameOf(key), gates: state.back });
+      if (watchesDown(d)) returned.push({ id: d.id, name: nameOf(key), gates: state.back });
       delete state.back;
       changed.set(d.id, state);
     }
     if (d.status !== 'down' || inMaintenance(d, now)) continue;
     const o = state.outage;
     if (!o || o.sent || o.quiet) continue;
-    if (!watchesDown(d, settings)) { o.quiet = 1; changed.set(d.id, state); continue; }
+    if (!watchesDown(d)) { o.quiet = 1; changed.set(d.id, state); continue; }
     open.set(key, { d, state, o });
   }
   if (returned.length) notifyBehind('ok', returned);
@@ -301,8 +298,9 @@ export function reportOutages(rows, plan, { now = Date.now(), missed = () => fal
     } else if (!o.released || d.last_check > o.released) {
       const also = behind(key);
       const list = also.length > 4 ? `${also.slice(0, 3).join(', ')} und ${also.length - 3} weitere` : also.join(', ');
-      alert('error', 'Netzwerk', `"${nameOf(key)}" ist nicht erreichbar${list ? ` (dahinter ebenfalls: ${list})` : ''}`, `netdevice:${d.id}`);
-      o.sent = 1;
+      const message = `"${nameOf(key)}" ist nicht erreichbar${list ? ` (dahinter ebenfalls: ${list})` : ''}`;
+      if (alert('deviceDown', 'error', message, `netdevice:${d.id}`)) o.sent = 1;
+      else o.quiet = 1;
       delete o.released;
     }
   }

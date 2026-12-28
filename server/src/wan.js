@@ -1,6 +1,6 @@
 import dns from 'node:dns';
 import { db, getSetting, setSetting } from './db.js';
-import { alert, alertSettings, pingHost, publicIp } from './monitor.js';
+import { alert, pingHost, publicIp } from './monitor.js';
 import { moduleJob } from './modules.js';
 import { HttpError } from './util.js';
 
@@ -129,7 +129,7 @@ function trackOutage(now, up, reason) {
     if (!open) return;
     db.prepare('UPDATE wan_outages SET end = ? WHERE id = ?').run(now, open.id);
     if (open.alerted) {
-      alert('ok', 'Internet', `Internet wieder da nach ${durationText(now - open.start)} (weg seit ${timeText(open.start)} Uhr)`, 'wan');
+      alert('wanDown', 'ok', `Internet wieder da nach ${durationText(now - open.start)} (weg seit ${timeText(open.start)} Uhr)`, 'wan');
     }
     return;
   }
@@ -141,9 +141,8 @@ function trackOutage(now, up, reason) {
   // once the router answered nobody can say the home network was the cause
   const why = open.reason === 'line' || reason === 'line' ? 'line' : reason;
   db.prepare('UPDATE wan_outages SET checks = ?, reason = ? WHERE id = ?').run(checks, why, open.id);
-  if (checks >= ALERT_AFTER && !open.alerted && alertSettings().wanDown !== false) {
+  if (checks >= ALERT_AFTER && !open.alerted && alert('wanDown', 'error', `Internet weg seit ${timeText(open.start)} Uhr: ${REASONS[why]}`, 'wan')) {
     db.prepare('UPDATE wan_outages SET alerted = 1 WHERE id = ?').run(open.id);
-    alert('error', 'Internet', `Internet weg seit ${timeText(open.start)} Uhr: ${REASONS[why]}`, 'wan');
   }
 }
 

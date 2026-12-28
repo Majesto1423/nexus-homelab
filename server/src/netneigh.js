@@ -1,6 +1,7 @@
 import dns from 'node:dns/promises';
 import { db } from './db.js';
-import { alert, alertSettings } from './monitor.js';
+import { wanted } from './alertchoice.js';
+import { alert } from './monitor.js';
 import { accessOf, readNeighbors } from './snmp.js';
 import { moduleJob } from './modules.js';
 import { HttpError } from './util.js';
@@ -97,11 +98,11 @@ async function run() {
     db.prepare('DELETE FROM net_neighbors WHERE ignored = 0 AND last_seen < ?').run(now - KEEP);
   })();
 
-  if (first || !fresh.length || !alertSettings().newDevices) return;
+  if (first || !fresh.length || !wanted('newDevices')) return;
   const unknown = new Map(listNeighbors().map((n) => [n.mac, n]));
   for (const { mac } of fresh) {
     const n = unknown.get(mac);
-    if (n) alert('warning', 'Netzwerk', `Neues Gerät im Netz: ${n.name ? `${n.name} · ` : ''}${n.ip} (${mac})`);
+    if (n) alert('newDevices', 'warning', `Neues Gerät im Netz: ${n.name ? `${n.name} · ` : ''}${n.ip} (${mac})`);
   }
 }
 

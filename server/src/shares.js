@@ -62,7 +62,7 @@ export function shareRouter(kind, { items, others }) {
       const add = db.prepare('INSERT INTO shared.shares (kind, owner_id, item_id, user_id, edit) VALUES (?, ?, ?, ?, ?)');
       for (const id of people) add.run(kind, req.user.id, item.id, id, req.body.edit === false ? 0 : 1);
     })();
-    for (const id of people) if (!before.has(id)) tell(id, source, `${req.user.username} teilt ${what} „${item[title]}“ mit dir`);
+    for (const id of people) if (!before.has(id)) tell(id, 'shares', source, `${req.user.username} teilt ${what} „${item[title]}“ mit dir`);
     res.json(answer(item.id));
   });
   router.delete(`${others}/:owner/:id`, (req, res) => {

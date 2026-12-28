@@ -5,9 +5,10 @@ import express from 'express';
 import multer from 'multer';
 import QRCode from 'qrcode';
 import { can } from '../access.js';
+import { gets } from '../alertchoice.js';
 import { record } from '../audit.js';
 import { parseCsv, toCsv } from '../csv.js';
-import { DATA_DIR, allUsers, currentUser, db, keepUser, userById } from '../db.js';
+import { DATA_DIR, allUsers, currentUser, db, keepUser, runAs, userById } from '../db.js';
 import { amount, check, day, notes, string } from '../fields.js';
 import { moduleJob } from '../modules.js';
 import { alert } from '../monitor.js';
@@ -200,7 +201,7 @@ inventoryRouter.post('/inventory/:id/loan', (req, res) => {
   db.prepare('INSERT INTO shared.inventory_loans (item_id, user_id, person, out_date, due_date, note, given_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(item.id, user?.id ?? null, person, out, due, text(b.note, 1000), req.user.username);
   record('inventory', 'Ausgegeben', item.name, [{ f: 'An', a: '', b: person }, ...(due ? [{ f: 'Rückgabe bis', a: '', b: due }] : [])]);
-  if (user && user.id !== req.user.id) tell(user.id, 'Inventar', `${req.user.username} hat dir „${item.name}“ ausgegeben${due ? `, Rückgabe bis ${loanDate(due)}` : ''}`);
+  if (user && user.id !== req.user.id) tell(user.id, 'lent', 'Inventar', `${req.user.username} hat dir „${item.name}“ ausgegeben${due ? `, Rückgabe bis ${loanDate(due)}` : ''}`);
   res.json(detail(item.id));
 });
 
@@ -213,7 +214,7 @@ inventoryRouter.put('/inventory/:id/loan', (req, res) => {
     .run(due, 'note' in req.body ? text(req.body.note, 1000) : had.note, due, had.id);
   if (due !== had.due_date) {
     record('inventory', 'Rückgabe geändert', item.name, [{ f: 'Rückgabe bis', a: had.due_date || '', b: due || '' }]);
-    if (had.user_id && had.user_id !== req.user.id) tell(had.user_id, 'Inventar', due ? `„${item.name}“: Rückgabe jetzt bis ${loanDate(due)}` : `„${item.name}“ hat keinen Rückgabetermin mehr`);
+    if (had.user_id && had.user_id !== req.user.id) tell(had.user_id, 'lent', 'Inventar', due ? `„${item.name}“: Rückgabe jetzt bis ${loanDate(due)}` : `„${item.name}“ hat keinen Rückgabetermin mehr`);
   }
   res.json(detail(item.id));
 });
@@ -226,7 +227,7 @@ inventoryRouter.post('/inventory/:id/return', (req, res) => {
   if (back < had.out_date) throw new HttpError(400, 'Die Rückgabe liegt vor der Ausgabe');
   db.prepare('UPDATE shared.inventory_loans SET back_date = ?, back_note = ?, taken_by = ? WHERE id = ?').run(back, text(req.body?.note, 1000), req.user.username, had.id);
   record('inventory', 'Zurückgenommen', item.name, [{ f: 'Von', a: '', b: had.person }]);
-  if (had.user_id && had.user_id !== req.user.id) tell(had.user_id, 'Inventar', `Deine Rückgabe von „${item.name}“ ist eingetragen`);
+  if (had.user_id && had.user_id !== req.user.id) tell(had.user_id, 'lent', 'Inventar', `Deine Rückgabe von „${item.name}“ ist eingetragen`);
   res.json(detail(item.id));
 });
 
@@ -242,9 +243,14 @@ export function checkLoans(today = isoDay()) {
   const late = db.prepare(`SELECT l.id, l.user_id, l.person, l.due_date, i.name FROM inventory_loans l JOIN inventory i ON i.id = l.item_id
     WHERE l.back_date IS NULL AND l.reminded = 0 AND l.due_date < ?`).all(today);
   for (const l of late) {
-    alert('warning', 'Inventar', `„${l.name}“ ist noch bei ${l.person}, die Rückgabe war am ${loanDate(l.due_date)} fällig`);
-    if (l.user_id && !userById(l.user_id)?.admin) tell(l.user_id, 'Inventar', `Bitte gib „${l.name}“ zurück, das war am ${loanDate(l.due_date)} fällig`, { level: 'warning' });
-    db.prepare('UPDATE inventory_loans SET reminded = 1 WHERE id = ?').run(l.id);
+    const due = loanDate(l.due_date);
+    const borrower = userById(l.user_id);
+    const told = [
+      alert('loans', 'warning', `„${l.name}“ ist noch bei ${l.person}, die Rückgabe war am ${due} fällig`),
+      // whoever hears about every item that is late has just been told
+      borrower && !runAs(borrower, () => gets('loans')) && tell(borrower.id, 'lent', 'Inventar', `Bitte gib „${l.name}“ zurück, das war am ${due} fällig`, { level: 'warning' }),
+    ];
+    if (told.some(Boolean)) db.prepare('UPDATE inventory_loans SET reminded = 1 WHERE id = ?').run(l.id);
   }
 }
 

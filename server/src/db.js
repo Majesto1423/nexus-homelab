@@ -287,6 +287,7 @@ addColumn('net_devices', 'maintenance', 'TEXT');
 addColumn('net_devices', 'may_be_off', 'INTEGER DEFAULT 0');
 addColumn('net_devices', 'alert_state', 'TEXT');
 addColumn('alerts', 'ref', 'TEXT');
+addColumn('alerts', 'kind', 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS net_metrics (
   device_id INTEGER NOT NULL REFERENCES net_devices(id) ON DELETE CASCADE,
   ts INTEGER NOT NULL,
@@ -414,6 +415,8 @@ CREATE TABLE IF NOT EXISTS notify_group_devices (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_notify_group_users ON notify_group_users(user_id);
 CREATE INDEX IF NOT EXISTS idx_notify_group_devices ON notify_group_devices(device_id);`);
+// switched off by the member, who still belongs to the group
+addColumn('notify_group_users', 'muted', 'INTEGER NOT NULL DEFAULT 0');
 if (!db.prepare('SELECT COUNT(*) AS n FROM inventory_boards').get().n) {
   const { lastInsertRowid } = db.prepare('INSERT INTO inventory_boards (name, icon, categories, fields, custom, sort) VALUES (?, ?, ?, ?, ?, 0)').run(
     'Hardware', 'server',
@@ -534,7 +537,9 @@ function personalDb(id) {
       CREATE TEMP VIEW docs AS SELECT * FROM shared.docs WHERE deleted_at IS NULL;
       CREATE TEMP VIEW events AS SELECT * FROM shared.events WHERE owner_id IS NULL OR owner_id = ${Number(id)}
         OR id IN (SELECT event_id FROM shared.event_people WHERE user_id = ${Number(id)});
-      CREATE TEMP VIEW alerts AS SELECT * FROM shared.alerts WHERE user_id = ${Number(id)} OR (user_id IS NULL AND sees_source(source));
+      CREATE TEMP VIEW alerts AS SELECT * FROM shared.alerts WHERE user_id = ${Number(id)} OR (user_id IS NULL AND (sees_source(source)
+        OR ref = 'user:${Number(id)}' OR ref IN (SELECT 'netdevice:' || d.device_id FROM shared.notify_group_devices d
+          JOIN shared.notify_group_users u ON u.group_id = d.group_id WHERE u.user_id = ${Number(id)} AND u.muted = 0)));
     `);
     open.set(id, c);
     als.run(user, () => { for (const fn of schemas) fn(); });
@@ -586,7 +591,7 @@ export const optimize = (first) => {
 export const PERSONAL_SETTINGS = {
   dashboard: true, appearance: true, dashboard_notes: true, dashboard_bookmarks: true, weather: true,
   steam: true, jellyfin_state: true, food: true,
-  finance_reminder: true, travel_reminders: true, planner_sent: true, ntfy: true,
+  finance_reminder: true, travel_reminders: true, planner_sent: true, ntfy: true, notify: true, alerts_cleared: true,
   alerts: ['email', 'ntfy', 'newEpisodes', 'gameReleases', 'financeReminder', 'financeReminderDay', 'financeReminderHour', 'travelReminders', 'travelReminderHour'],
   smtp: ['to'],
   airtrail: ['apiKey'],
@@ -637,6 +642,7 @@ export function dropSetting(key) {
 export const ALERT_DEFAULTS = {
   email: false,
   ntfy: false,
+  // the homelab switches used to be the same for everybody, now they are where an admin's own choice starts (alertchoice.js)
   serviceDown: true,
   guestDown: true,
   proxmoxDown: true,

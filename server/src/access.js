@@ -111,5 +111,5 @@ export function accountChanged(userId) {
 
 export const mayWrite = (area) => can(area, 'edit');
 
-const SOURCE_AREA = { Dienst: 'services', Proxmox: 'proxmox', Backup: 'proxmox', Festplatte: 'proxmox', Netzwerk: 'network', Inventar: 'inventory' };
+const SOURCE_AREA = { Dienst: 'services', Proxmox: 'proxmox', Backup: 'proxmox', Festplatte: 'proxmox', Netzwerk: 'network', Internet: 'network', Inventar: 'inventory' };
 setSourceCheck((source) => isAdmin() || (SOURCE_AREA[source] ? can(SOURCE_AREA[source]) : false));

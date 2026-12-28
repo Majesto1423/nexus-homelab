@@ -34,7 +34,7 @@ test('only admins make and change groups, and see who is in them', async () => {
   const r = await admin.post('/api/notify-groups', { name: 'Büro', users: [ids.viewer], devices: [ids.a] });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   group = r.data.id;
-  assert.deepEqual(r.data.groups, [{ id: group, name: 'Büro', devices: [ids.a], users: [ids.viewer] }]);
+  assert.deepEqual(r.data.groups, [{ id: group, name: 'Büro', devices: [ids.a], users: [ids.viewer], muted: [] }]);
   assert.deepEqual((await editor.get('/api/notify-groups')).data, [{ id: group, name: 'Büro', devices: [ids.a] }]);
   assert.equal((await editor.post('/api/notify-groups', { name: 'Meine' })).status, 403);
   assert.equal((await editor.put(`/api/notify-groups/${group}`, { users: [ids.editor] })).status, 403);
@@ -69,9 +69,19 @@ test('the groups of one device are part of its form; without them in the request
   assert.deepEqual((await admin.get('/api/notify-groups')).data[0].devices, [ids.a, ids.b, ids.c]);
 });
 
-test('people see the groups they are in, and a test reaches them', async () => {
-  assert.deepEqual((await viewer.get('/api/settings')).data.notifyGroups, ['Büro']);
-  assert.deepEqual((await admin.get('/api/settings')).data.notifyGroups, []);
+test('people see their groups, those with the right to the network all of them, and a test reaches the members', async () => {
+  const mine = async (who) => (await who.get('/api/settings')).data.notifyGroups;
+  const inside = [{ id: group, name: 'Büro', devices: 3, on: true }];
+  assert.deepEqual(await mine(viewer), inside);
+  assert.deepEqual(await mine(admin), [{ ...inside[0], on: false }]);
+  const fremd = server.client();
+  await fremd.login('fremd', PASS);
+  assert.deepEqual(await mine(fremd), []);
+  assert.deepEqual((await fremd.put('/api/settings/alerts', { groups: { [group]: true } })).data.notifyGroups, []);
+  assert.deepEqual((await admin.get('/api/notify-groups')).data[0].users, [ids.viewer]);
+
+  assert.deepEqual((await admin.get('/api/notify-groups/people')).data.people.find((p) => p.name === 'viewer'), { id: ids.viewer, name: 'viewer', push: false, mail: 'viewer@example.org', all: false, off: false });
+  assert.equal((await editor.get('/api/notify-groups/people')).status, 403);
   const r = await admin.post(`/api/notify-groups/${group}/test`);
   assert.deepEqual(r.data, { sent: ['viewer'], failed: [] });
   assert.equal(mail.mails[0].to, 'viewer@example.org');

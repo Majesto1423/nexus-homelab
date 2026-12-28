@@ -438,7 +438,7 @@ export default function Dashboard() {
   const cancelEdit = () => { setBoards(saved); setEditing(false); setAdding(false); setRenaming(null); };
 
   const clearAlerts = async () => {
-    if (!window.confirm(isAdmin() ? 'Alle Meldungen löschen?' : 'Deine eigenen Meldungen löschen? Meldungen aus dem Homelab kann nur ein Admin löschen.')) return;
+    if (!window.confirm('Deine Liste der Meldungen leeren?')) return;
     await api.del('/api/alerts').catch((e) => toast(e.message, true));
     reloadData();
   };

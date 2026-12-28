@@ -1,6 +1,7 @@
 import { db, getSetting, setSetting } from './db.js';
 import { pve, isConfigured } from './proxmox.js';
 import { nodeInMaintenance } from './pvemaint.js';
+import { choice, onDashboard, wanted } from './alertchoice.js';
 import { alert, alertSettings } from './monitor.js';
 import { moduleJob } from './modules.js';
 import { HttpError } from './util.js';
@@ -89,9 +90,8 @@ const dayText = (n) => (n === 1 ? '1 Tag' : `${n} Tage`);
 const names = (list) => (list.length > 6 ? `${list.slice(0, 5).map((g) => g.name).join(', ')} und ${list.length - 5} weitere` : list.map((g) => g.name).join(', '));
 
 export async function checkBackups({ now = Date.now(), force = false } = {}) {
-  const settings = alertSettings();
-  const on = settings.backupAlerts !== false;
-  const days = Number(settings.backupDays ?? 8) || 0;
+  const on = wanted('backupAlerts');
+  const days = Number(alertSettings().backupDays ?? 8) || 0;
   const m = meta();
   const first = !m.backups;
   const [nodeList, resources] = await Promise.all([pve('GET', '/nodes'), pve('GET', '/cluster/resources')]);
@@ -167,7 +167,7 @@ export async function checkBackups({ now = Date.now(), force = false } = {}) {
       })),
     });
   })();
-  for (const [level, message] of messages) alert(level, 'Backup', message);
+  for (const [level, message] of messages) alert('backupAlerts', level, message);
 }
 
 export function backupReport(now = Date.now()) {
@@ -270,9 +270,8 @@ async function readNode(node) {
 }
 
 export async function checkDisks({ now = Date.now() } = {}) {
-  const settings = alertSettings();
-  const on = settings.diskHealth !== false;
-  const wear = Number(settings.diskWear ?? 10) || 0;
+  const on = wanted('diskHealth');
+  const wear = Number(alertSettings().diskWear ?? 10) || 0;
   const nodes = await pve('GET', '/nodes');
   const names_ = nodes.map((n) => n.node);
   for (const r of db.prepare('SELECT id, node FROM pve_disks').all()) if (!names_.includes(r.node)) db.prepare('DELETE FROM pve_disks WHERE id = ?').run(r.id);
@@ -301,12 +300,12 @@ export async function checkDisks({ now = Date.now() } = {}) {
         const worse = before === undefined || (p.value && p.value > before);
         if (!worse) { next[p.key] = p.value ? Math.max(before, p.value) : 1; continue; }
         if (!on) { if (before !== undefined) next[p.key] = before; continue; }
-        alert(p.level, 'Festplatte', `${label}: ${p.text}${before > 0 && p.value ? `, vorher ${before.toLocaleString('de-DE')}` : ''}`);
+        alert('diskHealth', p.level, `${label}: ${p.text}${before > 0 && p.value ? `, vorher ${before.toLocaleString('de-DE')}` : ''}`);
         next[p.key] = p.value || 1;
       }
       const solved = Object.keys(told).filter((k) => !(k in next) && !problems.some((p) => p.key === k) && k !== 'wear');
-      if (on && solved.length) alert('ok', 'Festplatte', `${label}: ${problems.length ? 'ein Problem ist behoben' : 'wieder in Ordnung'}`);
-      if (on && row?.missing > 1) alert('ok', 'Festplatte', `${label} ist wieder da`);
+      if (on && solved.length) alert('diskHealth', 'ok', `${label}: ${problems.length ? 'ein Problem ist behoben' : 'wieder in Ordnung'}`);
+      if (on && row?.missing > 1) alert('diskHealth', 'ok', `${label} ist wieder da`);
       db.prepare(`INSERT INTO pve_disks (id, node, kind, data, told, seen, missing) VALUES (?, ?, ?, ?, ?, ?, 0)
         ON CONFLICT(id) DO UPDATE SET node = excluded.node, data = excluded.data, told = excluded.told, seen = excluded.seen, missing = 0`)
         .run(item.id, node, item.kind, JSON.stringify(data), JSON.stringify(next), now);
@@ -317,7 +316,7 @@ export async function checkDisks({ now = Date.now() } = {}) {
       const data = parse(r.data, {});
       if (found.has(r.id) || (r.kind === 'zfs' && !pools)) continue;
       if (data.type === 'usb' || now - r.seen > 30 * DAY) { db.prepare('DELETE FROM pve_disks WHERE id = ?').run(r.id); continue; }
-      if (r.missing === 1 && on) alert('error', 'Festplatte', `${itemLabel(r.kind, node, data)} wird nicht mehr erkannt`);
+      if (r.missing === 1 && on) alert('diskHealth', 'error', `${itemLabel(r.kind, node, data)} wird nicht mehr erkannt`);
       if (r.missing < 2) db.prepare('UPDATE pve_disks SET missing = missing + 1 WHERE id = ?').run(r.id);
     }
   }
@@ -351,16 +350,17 @@ export function withDiskHealth(hw) {
   };
 }
 
+/** the hints on the dashboard, like the messages there only what somebody wants to see */
 export function healthSummary() {
-  const s = alertSettings();
+  const c = choice();
   const now = Date.now();
-  const days = Number(s.backupDays ?? 8) || 0;
-  const guests = s.backupAlerts === false ? [] : db.prepare('SELECT * FROM pve_backups WHERE ignored = 0').all();
+  const days = Number(alertSettings().backupDays ?? 8) || 0;
+  const guests = !onDashboard('backupAlerts', c) ? [] : db.prepare('SELECT * FROM pve_backups WHERE ignored = 0').all();
   const late = days ? guests.filter((g) => now - (g.last_ok || g.first_seen) > days * DAY) : [];
   return {
     no_backup: late.length,
     failed: guests.filter((g) => stateOf(g, days, now) === 'failed' && !late.includes(g)).length,
-    disks: s.diskHealth === false ? [] : diskReport().filter((d) => d.missing || d.problems.length)
+    disks: !onDashboard('diskHealth', c) ? [] : diskReport().filter((d) => d.missing || d.problems.length)
       .map((d) => ({ node: d.node, name: d.kind === 'zfs' ? `ZFS-Pool ${d.name}` : d.model || d.devpath, text: d.missing ? 'wird nicht mehr erkannt' : d.problems[0].text })),
   };
 }

@@ -9,7 +9,7 @@ import { api } from '../api.js';
 import { counted, relative } from '../format.js';
 import { isAdmin } from '../access.js';
 import UserSettings from '../components/UserSettings.jsx';
-import NotifyGroups from '../components/NotifyGroups.jsx';
+import AlertSettings, { alertCards, alertChanges } from '../components/AlertSettings.jsx';
 import BackupSettings from '../components/BackupSettings.jsx';
 import AuditLog from '../components/AuditLog.jsx';
 import SsoSettings from '../components/SsoSettings.jsx';
@@ -127,7 +127,7 @@ function SpotifyAccount({ saved, onChanged }) {
 const LAYER_TAB = { food: ['food'], trips: ['travel'], warranty: ['inventory'], maintenance: ['services', 'proxmox'] };
 const layerOn = (k) => !LAYER_TAB[k] || LAYER_TAB[k].some(moduleOn);
 
-function PlannerSettings() {
+function PlannerSettings({ onSaved }) {
   const { data: p, error, reload, setData: setP } = useLoad('planner', (signal) => api.get('/api/planner/settings', signal));
   const { data: types, error: noTypes, reload: loadTypes } = useLoad('waste types', (signal) => api.get('/api/planner/waste/types', signal));
   const [busy, setBusy] = useState('');
@@ -158,6 +158,7 @@ function PlannerSettings() {
     try {
       const next = await api.put('/api/planner/settings', patch);
       setP(next);
+      onSaved();
       if (ok) setRes({ ok: true, text: ok });
       return next;
     } catch (e) { toast(e.message, true); return null; } finally { setBusy(''); }
@@ -248,7 +249,7 @@ function PlannerSettings() {
         <Result value={res} />
       </SetCard>
 
-      <SetCard title="Tägliche Zusammenfassung" nav="Zusammenfassung" description={<>Morgens kommt eine Nachricht mit überfälligen und heutigen Aufgaben, Terminen, Müllabfuhr und Essensplan. Erinnerungen an einzelne Aufgaben stellst du an der Aufgabe selbst ein. Verschickt wird über die Kanäle unter <Link to="/settings/alerts">Meldungen</Link> (Push und/oder E-Mail).</>}>
+      <SetCard title="Tägliche Zusammenfassung" nav="Zusammenfassung" description={<>Morgens kommt eine Nachricht mit überfälligen und heutigen Aufgaben, Terminen, Müllabfuhr und Essensplan. Erinnerungen an einzelne Aufgaben stellst du an der Aufgabe selbst ein. Ob du erinnert wirst und worüber, steht unter <Link to="/settings/alerts">Meldungen</Link>.</>}>
         <div className="set-rows">
           <ToggleRow title="Zusammenfassung" value={p.summary} onChange={(v) => save({ summary: v })} />
           {p.summary && (
@@ -455,7 +456,7 @@ function UpdateSettings({ info, onInfo }) {
 }
 
 // `sections`: [section-bar label, extra search words]. The overview search jumps to the card (#slug), so keep the
-// labels in sync with the `nav`/`title` of the SetCards.
+// labels in sync with the `nav`/`title` of the SetCards. `cards`: { label: () => is it there? } where that depends.
 const GROUPS = [
   {
     title: 'Homelab',
@@ -488,8 +489,8 @@ const GROUPS = [
     items: [
       { id: 'planner', module: 'planner', icon: CalendarCheck, color: '#0d9488', title: 'Planer & Kalender', text: 'Müllabfuhr, Feiertage, fremde Kalender, Kalender-Abo', keywords: 'müll abfall tonne feiertage kalender ics ical google apple icloud outlook exchange nextcloud einbinden abo aufgaben termine erinnerung zusammenfassung',
         sections: [['Ebenen', 'feiertage bundesland garantien reisen essensplan wartung'], ['Müllabfuhr', 'müll abfall tonne straße ort mymuell'], ['Zusammenfassung', 'morgens täglich uhrzeit'], ['Fremde Kalender', 'google apple icloud outlook nextcloud ics einbinden abonnieren'], ['Kalender-Abo', 'ics icsx handy kalender']] },
-      { id: 'alerts', icon: Bell, color: '#f59e0b', title: 'Meldungen', text: 'Wann und wohin gemeldet wird', keywords: 'warnung alarm speicher garantie zertifikat',
-        sections: [['Kanäle', 'dashboard e-mail push'], ['Homelab', 'dienste vms container netzwerk proxmox anmeldung ip port neustart snmp neue geräte drucker papierstau backup sicherung festplatte smart zfs'], ['Gruppen', 'benachrichtigungsgruppen benutzer geräte empfänger verteiler e-mail'], ['Medien', 'folgen serien spiele erscheinen'], ['Erinnerungen', 'finanzen reisen wöchentlich'], ['Schwellenwerte', 'speicher garantie zertifikat netzwerk cpu ram temperatur drucker toner tinte backup alter ssd verschleiß']] },
+      { id: 'alerts', icon: Bell, color: '#f59e0b', title: 'Meldungen', text: 'Was dir gemeldet wird und wohin', keywords: 'warnung alarm benachrichtigung', cards: alertCards,
+        sections: [['Kanäle', 'dashboard e-mail push'], ['Homelab', 'dienste zertifikate vms container proxmox speicher backup sicherung festplatte smart zfs internet ip neue geräte garantie rückgabe'], ['Netzwerkgeräte', 'netzwerk ausfall gruppen geräte auslastung temperatur port neustart snmp drucker papierstau'], ['Gruppen', 'benachrichtigungsgruppen benutzer geräte empfänger verteiler e-mail'], ['Sicherheit', 'anmeldung login zwei-faktor nexus-backup'], ['Kalender', 'termine aufgaben erinnerung zusammenfassung müllabfuhr'], ['Alltag', 'erinnerungen finanzen reisen wöchentlich geteilt wunschpreis ausgeliehen'], ['Medien', 'folgen serien spiele erscheinen'], ['Schwellenwerte', 'speicher garantie zertifikat netzwerk cpu ram temperatur drucker toner tinte backup alter ssd verschleiß']] },
       { id: 'email', icon: Mail, color: '#3b82f6', title: 'E-Mail (SMTP)', text: 'Versand von Meldungen per E-Mail', keywords: 'smtp mail server',
         sections: [['SMTP-Server', 'port benutzer passwort absender empfänger']] },
       { id: 'push', icon: BellRing, color: '#8b5cf6', title: 'Push (ntfy)', text: 'Meldungen sofort aufs Handy', keywords: 'ntfy handy app topic',
@@ -528,7 +529,6 @@ const OWN = {
   games: { title: 'Steam', text: 'Eigene Steam-Bibliothek abgleichen', sections: [['Steam', 'web-api-schlüssel steam-id profil'], ['Steam-Abgleich', 'bibliothek spielzeit übernehmen']] },
   spotify: { text: 'Eigenes Spotify-Konto verbinden', sections: [['Konto', 'anmelden verbinden trennen'], ['Bewerten', 'liken lieblingssongs sterne']] },
   planner: { text: 'Ebenen, Erinnerungen, Zusammenfassung, Kalender-Abo' },
-  alerts: { sections: [['Kanäle', 'dashboard e-mail push'], ['Medien', 'folgen serien spiele erscheinen'], ['Erinnerungen', 'finanzen reisen wöchentlich']] },
   email: { title: 'E-Mail', text: 'Wohin deine Meldungen gehen', sections: [['Empfänger', 'adresse mail']] },
 };
 const mine = (i) => (isAdmin() || !OWN[i.id] ? i : { ...i, ...OWN[i.id] });
@@ -619,6 +619,7 @@ function useSettingsSearch(q) {
       for (const i of g.items) {
         if (hit(`${i.title} ${i.text} ${i.keywords} ${g.title}`)) pages.push(i);
         for (const [label, kw] of i.sections || []) {
+          if (i.cards?.[label] && !i.cards[label]()) continue;
           if (i.sections.length > 1 && hit(`${label} ${kw} ${i.title}`) && !hit(`${i.title}`)) cards.push({ item: i, label });
         }
       }
@@ -850,7 +851,7 @@ function Overview({ saved, sec, onSaved }) {
   const ntfyOk = !!saved.ntfy.topic;
   const channel = async (k, v) => {
     setBusy(true);
-    try { onSaved(await api.put('/api/settings/alerts', { ...saved.alerts, [k]: v })); toast('Gespeichert'); } catch (e) { toast(e.message, true); } finally { setBusy(false); }
+    try { onSaved(await api.put('/api/settings/alerts', { [k]: v })); toast('Gespeichert'); } catch (e) { toast(e.message, true); } finally { setBusy(false); }
   };
   const rows = [...SERVICES, 'email', 'push'].map((id) => ITEMS[id]).filter(itemOn).map(mine);
 
@@ -1464,11 +1465,6 @@ function Appearance() {
   );
 }
 
-const ALERT_TAB = {
-  serviceDown: 'services', guestDown: 'proxmox', deviceDown: 'network', deviceLimits: 'network', deviceEvents: 'network', newDevices: 'network', printerAlerts: 'network', wanDown: 'network', proxmoxDown: 'proxmox', backupAlerts: 'proxmox', diskHealth: 'proxmox',
-  newEpisodes: 'media', gameReleases: 'games', financeReminder: 'finance', travelReminders: 'travel',
-};
-
 export default function Settings() {
   const { section } = useParams();
   useModulesOff();
@@ -1503,14 +1499,19 @@ export default function Settings() {
     setBusy(key);
     try { await fn(); } finally { setBusy(''); }
   };
-  const save = (key, path, okText = 'Gespeichert.') => run(`${key}-save`, async () => {
+  const save = (key, path, okText = 'Gespeichert.', body = s[key]) => run(`${key}-save`, async () => {
     try {
-      const x = await api.put(path, s[key]);
+      const x = await api.put(path, body);
       setSaved(x);
       setS((prev) => ({ ...prev, [key]: key === 'ntfy' && !x.ntfy.topic ? prev.ntfy : x[key] }));
       say(key, true, okText);
     } catch (e) { say(key, false, e.message); }
   });
+  // Some of the messages are changed in a dialog or on the page of the planner. What is not saved yet stays.
+  const reloadAlerts = () => api.get('/api/settings').then(({ alerts, alertInfo, notifyGroups }) => {
+    setS((x) => ({ ...x, alerts: { ...alerts, ...alertChanges(x.alerts, saved.alerts) } }));
+    setSaved((x) => ({ ...x, alerts, alertInfo, notifyGroups }));
+  }).catch((e) => toast(e.message, true));
   const test = (key, path, okText) => run(`${key}-test`, async () => {
     try { say(key, true, okText(await api.post(path, s[key]))); } catch (e) { say(key, false, e.message); }
   });
@@ -1560,7 +1561,7 @@ export default function Settings() {
       body = <UpdateSettings info={saved.updates} onInfo={(updates) => setSaved((x) => ({ ...x, updates }))} />;
       break;
     case 'planner':
-      body = <PlannerSettings />;
+      body = <PlannerSettings onSaved={reloadAlerts} />;
       break;
     case 'proxmox':
       body = (
@@ -1889,122 +1890,22 @@ export default function Settings() {
       );
       break;
 
-    case 'alerts': {
-      const alertOn = (k) => !ALERT_TAB[k] || moduleOn(ALERT_TAB[k]);
-      const a = (k) => (v) => set('alerts')(k, v);
-      const smtpOk = mailOk(saved);
-      const ntfyOk = !!saved.ntfy.topic;
-      const on = (keys) => {
-        const list = keys.filter(alertOn);
-        const n = list.filter((k) => s.alerts[k] ?? true).length;
-        return <Pill info={{ tone: n ? 'ok' : 'off', text: `${n} von ${list.length} an` }} />;
-      };
+    case 'alerts':
       body = (
         <>
-          <SetCard title="Kanäle" description="Meldungen erscheinen immer im Dashboard. Optional zusätzlich per E-Mail oder als Push aufs Handy.">
-            <div className="set-rows">
-              <ToggleRow title="Dashboard" description="Immer aktiv" value disabled onChange={() => {}} />
-              <ToggleRow title="E-Mail"
-                description={smtpOk ? `An ${saved.smtp.to}` : <>{saved.own ? 'Es ist noch kein Empfänger eingetragen.' : 'SMTP ist noch nicht eingerichtet.'} <Link to="/settings/email">Einrichten</Link></>}
-                value={s.alerts.email} onChange={a('email')} />
-              <ToggleRow title="Push (ntfy)"
-                description={ntfyOk ? `Thema ${saved.ntfy.topic.slice(0, 16)}…` : <>ntfy ist noch nicht eingerichtet. <Link to="/settings/push">Einrichten</Link></>}
-                value={s.alerts.ntfy} onChange={a('ntfy')} />
-              {saved.notifyGroups.length > 0 && (
-                <SetRow title={saved.notifyGroups.length > 1 ? 'Gruppen' : 'Gruppe'}
-                  description={<>Meldungen zu den Geräten in {saved.notifyGroups.join(', ')} bekommst du immer per E-Mail{smtpOk ? ` an ${saved.smtp.to}.` : <>, dafür fehlt aber noch {saved.smtp.to ? 'ein Mailserver' : 'deine Adresse'}. {(isAdmin() || !saved.smtp.to) && <Link to="/settings/email">Einrichten</Link>}</>}</>} />
-              )}
-            </div>
-          </SetCard>
-          {isAdmin() && <SetCard title="Homelab" status={on(['serviceDown', 'guestDown', 'deviceDown', 'deviceLimits', 'deviceEvents', 'printerAlerts', 'newDevices', 'proxmoxDown', 'backupAlerts', 'diskHealth', 'loginAlerts', 'ipChange', 'wanDown'])} description="Wenn im Homelab etwas ausfällt oder sich ändert. Gilt für alle: Im Dashboard sieht sie, wer das Modul sehen darf, E-Mail und Push gehen an Admins und bei Netzwerkgeräten auch an deren Gruppen.">
-            <div className="set-rows">
-              {alertOn('serviceDown') && <ToggleRow title="Dienste" description="Dienst nicht erreichbar / wieder erreichbar" value={s.alerts.serviceDown} onChange={a('serviceDown')} />}
-              {alertOn('guestDown') && <ToggleRow title="VMs und Container" description="Unerwartet gestoppt" value={s.alerts.guestDown} onChange={a('guestDown')} />}
-              {alertOn('deviceDown') && <ToggleRow title="Netzwerkgeräte" description="Nicht erreichbar / wieder erreichbar" value={s.alerts.deviceDown} onChange={a('deviceDown')} />}
-              {alertOn('deviceLimits') && <ToggleRow title="Auslastung und Temperatur" description="Ein Netzwerkgerät liegt 5 Minuten über einem Schwellenwert" value={s.alerts.deviceLimits ?? true} onChange={a('deviceLimits')} />}
-              {alertOn('deviceEvents') && <ToggleRow title="Ports, Neustarts und SNMP" description="Ein überwachter Port fällt auf, ein Gerät startet neu oder SNMP antwortet nicht mehr" value={s.alerts.deviceEvents ?? true} onChange={a('deviceEvents')} />}
-              {alertOn('printerAlerts') && <ToggleRow title="Drucker" description="Toner oder Tinte fast leer, Papierstau, kein Papier und andere Störungen" value={s.alerts.printerAlerts ?? true} onChange={a('printerAlerts')} />}
-              {alertOn('newDevices') && <ToggleRow title="Neue Geräte im Netz" description="Ein unbekanntes Gerät meldet sich beim Router. Handys wechseln ihre Adresse und können mehrfach auftauchen" value={s.alerts.newDevices ?? false} onChange={a('newDevices')} />}
-              {alertOn('proxmoxDown') && <ToggleRow title="Proxmox" description="Proxmox nicht erreichbar" value={s.alerts.proxmoxDown} onChange={a('proxmoxDown')} />}
-              {alertOn('backupAlerts') && <ToggleRow title="Backups" description="Proxmox-Backup fehlgeschlagen, zu alt oder keins bekannt" value={s.alerts.backupAlerts ?? true} onChange={a('backupAlerts')} />}
-              {alertOn('diskHealth') && <ToggleRow title="Festplatten" description="SMART-Fehler, verschlissene SSD, fehlende Platte oder gestörter ZFS-Pool in Proxmox" value={s.alerts.diskHealth ?? true} onChange={a('diskHealth')} />}
-              <ToggleRow title="Anmeldungen" description="Anmeldung gesperrt / Anmeldung von neuer IP-Adresse" value={s.alerts.loginAlerts} onChange={a('loginAlerts')} />
-              <ToggleRow title="Öffentliche IP" description="Öffentliche IP-Adresse hat sich geändert" value={s.alerts.ipChange} onChange={a('ipChange')} />
-              {alertOn('wanDown') && <ToggleRow title="Internet" description="Internet seit zwei Minuten weg / wieder da, mit Dauer" value={s.alerts.wanDown ?? true} onChange={a('wanDown')} />}
-            </div>
-          </SetCard>}
-          {isAdmin() && moduleOn('network') && <NotifyGroups SetCard={SetCard} />}
-          {['newEpisodes', 'gameReleases'].some(alertOn) && <SetCard title="Medien" status={on(['newEpisodes', 'gameReleases'])}>
-            <div className="set-rows">
-              {alertOn('newEpisodes') && <ToggleRow title="Neue Folgen" description="Neue Folge einer Serie, die du schaust oder gesehen hast" value={s.alerts.newEpisodes} onChange={a('newEpisodes')} />}
-              {alertOn('gameReleases') && <ToggleRow title="Spiele erscheinen" description="Ein Spiel aus deiner Liste erscheint heute" value={s.alerts.gameReleases ?? true} onChange={a('gameReleases')} />}
-            </div>
-          </SetCard>}
-          {['financeReminder', 'travelReminders'].some(alertOn) && <SetCard title="Erinnerungen" status={on(['financeReminder', 'travelReminders'])} description="Regelmäßige Hinweise. Müllabfuhr und Tageszusammenfassung stellst du unter Planer & Kalender ein.">
-            <div className="set-rows">
-              {alertOn('financeReminder') && <ToggleRow title="Ausgaben eintragen" description="Wöchentliche Erinnerung, deine Ausgaben in Finanzen zu erfassen" value={s.alerts.financeReminder ?? true} onChange={a('financeReminder')} />}
-              {alertOn('financeReminder') && (s.alerts.financeReminder ?? true) && (
-                <SetRow title="Erinnerung am" description="Tag und Uhrzeit der Finanz-Erinnerung">
-                  <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                    <select value={s.alerts.financeReminderDay ?? 6} onChange={(e) => a('financeReminderDay')(Number(e.target.value))} aria-label="Wochentag" style={{ width: 'auto' }}>
-                      {['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'].map((d, i) => <option key={i} value={i}>{d}</option>)}
-                    </select>
-                    <select value={s.alerts.financeReminderHour ?? 10} onChange={(e) => a('financeReminderHour')(Number(e.target.value))} aria-label="Uhrzeit" style={{ width: 'auto' }}>
-                      {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
-                    </select>
-                    <button type="button" className="btn sm" onClick={() => api.post('/api/finance/reminder/test').then(() => toast('Erinnerung verschickt')).catch((e) => toast(e.message, true))}>Test</button>
-                  </span>
-                </SetRow>
-              )}
-              {alertOn('travelReminders') && <ToggleRow title="Reisen" description="Am Abend vorher: Abreise, Check-in, Flüge und Züge, offene Packliste" value={s.alerts.travelReminders ?? true} onChange={a('travelReminders')} />}
-              {alertOn('travelReminders') && (s.alerts.travelReminders ?? true) && (
-                <SetRow title="Reise-Erinnerung ab" description="Uhrzeit am Vortag">
-                  <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                    <select value={s.alerts.travelReminderHour ?? 18} onChange={(e) => a('travelReminderHour')(Number(e.target.value))} aria-label="Uhrzeit" style={{ width: 'auto' }}>
-                      {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
-                    </select>
-                    <button type="button" className="btn sm" onClick={() => api.post('/api/travel/reminder/test').then(() => toast('Erinnerung verschickt')).catch((e) => toast(e.message, true))}>Test</button>
-                  </span>
-                </SetRow>
-              )}
-            </div>
-          </SetCard>}
-          {isAdmin() && <SetCard title="Schwellenwerte" description="Ab wann das Dashboard warnt, für alle Benutzer.">
-            <div className="set-rows">
-              <NumberRow title="Speicher-Warnung" description="Ab dieser Belegung eines Speichers" unit="%" min={1} max={100} value={s.alerts.diskThreshold} onChange={a('diskThreshold')} />
-              {alertOn('deviceLimits') && (s.alerts.deviceLimits ?? true) && (
-                <>
-                  <NumberRow title="Netzwerkgeräte: CPU" description="0 = aus, pro Gerät änderbar" unit="%" min={0} max={100} value={s.alerts.netCpu ?? 90} onChange={a('netCpu')} />
-                  <NumberRow title="Netzwerkgeräte: RAM" description="0 = aus, pro Gerät änderbar" unit="%" min={0} max={100} value={s.alerts.netMem ?? 90} onChange={a('netMem')} />
-                  <NumberRow title="Netzwerkgeräte: Temperatur" description="Wärmster Sensor, 0 = aus, pro Gerät änderbar" unit="°C" min={0} max={120} value={s.alerts.netTemp ?? 80} onChange={a('netTemp')} />
-                </>
-              )}
-              {alertOn('printerAlerts') && (s.alerts.printerAlerts ?? true) && (
-                <NumberRow title="Drucker: Toner und Tinte" description="Ab diesem Rest, 0 = aus, pro Gerät änderbar" unit="%" min={0} max={100} value={s.alerts.netToner ?? 10} onChange={a('netToner')} />
-              )}
-              {alertOn('backupAlerts') && (s.alerts.backupAlerts ?? true) && (
-                <NumberRow title="Backup zu alt" description="Nach so vielen Tagen ohne neues Backup, 0 = aus" unit="Tage" min={0} max={365} value={s.alerts.backupDays ?? 8} onChange={a('backupDays')} />
-              )}
-              {alertOn('diskHealth') && (s.alerts.diskHealth ?? true) && (
-                <NumberRow title="SSD verschlissen" description="Ab dieser restlichen Lebensdauer, 0 = aus" unit="%" min={0} max={100} value={s.alerts.diskWear ?? 10} onChange={a('diskWear')} />
-              )}
-              <NumberRow title="Garantie-Warnung" description="So viele Tage vor Ablauf" unit="Tage" min={0} value={s.alerts.warrantyDays} onChange={a('warrantyDays')} />
-              <NumberRow title="Zertifikats-Warnung" description="So viele Tage vor Ablauf, 0 = aus" unit="Tage" min={0} value={s.alerts.certDays} onChange={a('certDays')} />
-            </div>
-          </SetCard>}
+          <AlertSettings saved={saved} value={s.alerts} set={set('alerts')} mailOk={mailOk(saved)} onGroups={reloadAlerts} />
           <Result value={result.alerts} />
           {dirty('alerts') && (
             <div className="set-savebar" role="status">
               <span>Ungespeicherte Änderungen</span>
               <div className="spacer" />
               <button className="btn ghost" onClick={() => setS((x) => ({ ...x, alerts: saved.alerts }))} disabled={!!busy}><Undo2 size={15} /> Verwerfen</button>
-              <button className="btn primary" onClick={() => save('alerts', '/api/settings/alerts')} disabled={!!busy}>{busy === 'alerts-save' ? 'Speichere…' : 'Speichern'}</button>
+              <button className="btn primary" onClick={() => save('alerts', '/api/settings/alerts', 'Gespeichert.', alertChanges(s.alerts, saved.alerts))} disabled={!!busy}>{busy === 'alerts-save' ? 'Speichere…' : 'Speichern'}</button>
             </div>
           )}
         </>
       );
       break;
-    }
 
     case 'security':
       body = (

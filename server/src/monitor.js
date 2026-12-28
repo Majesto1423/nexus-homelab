@@ -2,7 +2,8 @@ import net from 'node:net';
 import tls from 'node:tls';
 import { spawn } from 'node:child_process';
 import { Agent, request } from 'undici';
-import { allUsers, db, getSetting, optimize, runAs, setSetting, ALERT_DEFAULTS } from './db.js';
+import { choice, forAccounts, gets, KINDS, wanted } from './alertchoice.js';
+import { db, getSetting, optimize, setSetting, ALERT_DEFAULTS } from './db.js';
 import { sendMail } from './mailer.js';
 import { sendNtfy } from './ntfy.js';
 import { notifyDevice, prefixOf } from './notify.js';
@@ -21,29 +22,35 @@ import { moduleJob } from './modules.js';
 const CHECK_INTERVAL = 60 * 1000;
 const insecure = new Agent({ connect: { rejectUnauthorized: false } });
 
+/** the thresholds, they are the same for everybody; who hears about it: alertchoice.js */
 export function alertSettings() {
   return getSetting('alerts', ALERT_DEFAULTS);
 }
 
-export function alert(level, source, message, ref = null) {
-  db.prepare('INSERT INTO shared.alerts (ts, level, source, message, ref) VALUES (?, ?, ?, ?, ?)').run(Date.now(), level, source, message, ref);
+/** `kind`: see KINDS in alertchoice.js. False if nobody wants to hear about it, then it does not count as told. */
+export function alert(kind, level, message, ref = null) {
+  if (!wanted(kind)) return false;
+  const { source, device } = KINDS[kind];
+  db.prepare('INSERT INTO shared.alerts (ts, level, source, message, ref, kind) VALUES (?, ?, ?, ?, ?, ?)').run(Date.now(), level, source, message, ref, kind);
   console.log(logLine(`[alert:${level}] ${source}: ${message}`));
-  const device = Number(/^netdevice:(\d+)$/.exec(ref || '')?.[1]);
-  if (device) { notifyDevice(level, source, message, device); return; }
-  const prefix = prefixOf(level);
-  for (const admin of allUsers().filter((u) => u.admin)) {
-    runAs(admin, () => {
-      const settings = alertSettings();
-      if (settings.email) {
-        sendMail(`[Nexus] ${prefix}: ${message}`, `${new Date().toLocaleString('de-DE')}\n${source}: ${message}`)
-          .catch((e) => console.error('E-Mail fehlgeschlagen:', e.message));
-      }
-      if (settings.ntfy) {
-        sendNtfy(level, `Nexus ${prefix}: ${source}`, message)
-          .catch((e) => console.error('ntfy fehlgeschlagen:', e.message));
-      }
-    });
+  if (device) {
+    notifyDevice(kind, level, message, Number(ref.slice('netdevice:'.length)));
+    return true;
   }
+  const prefix = prefixOf(level);
+  forAccounts(() => {
+    const c = choice();
+    if (!gets(kind, ref, c)) return;
+    if (c.email) {
+      sendMail(`[Nexus] ${prefix}: ${message}`, `${new Date().toLocaleString('de-DE')}\n${source}: ${message}`)
+        .catch((e) => console.error('E-Mail fehlgeschlagen:', e.message));
+    }
+    if (c.ntfy) {
+      sendNtfy(level, `Nexus ${prefix}: ${source}`, message)
+        .catch((e) => console.error('ntfy fehlgeschlagen:', e.message));
+    }
+  });
+  return true;
 }
 
 function hostFromUrl(url) {
@@ -227,9 +234,9 @@ export async function checkService(s) {
     .run(status, latency, now, error, changed ? 1 : 0, now, s.id);
 
   const quiet = s.paused || inMaintenance(s, now) || !!serviceNodeWindow(s, now);
-  if (changed && s.status !== 'unknown' && s.notify && !quiet && alertSettings().serviceDown) {
-    if (status === 'down') alert('error', 'Dienst', `"${s.name}" ist nicht erreichbar (${error})`);
-    else alert('ok', 'Dienst', `"${s.name}" ist wieder erreichbar`);
+  if (changed && s.status !== 'unknown' && s.notify && !quiet) {
+    if (status === 'down') alert('serviceDown', 'error', `"${s.name}" ist nicht erreichbar (${error})`);
+    else alert('serviceDown', 'ok', `"${s.name}" ist wieder erreichbar`);
   }
   await checkCert(s);
 }
@@ -254,10 +261,10 @@ async function checkCert(s) {
   if (soon && !alerted && s.notify && !s.paused && !inMaintenance(s) && !serviceNodeWindow(s)) {
     const left = Math.floor((expires - Date.now()) / 86400000);
     const when = new Date(expires).toLocaleDateString('de-DE');
-    alert('warning', 'Dienst', left < 0
+    const told = alert('certs', 'warning', left < 0
       ? `Zertifikat von "${s.name}" ist am ${when} abgelaufen`
       : `Zertifikat von "${s.name}" läuft am ${when} ab (noch ${left === 1 ? '1 Tag' : `${left} Tage`})`);
-    alerted = 1;
+    if (told) alerted = 1;
   } else if (!soon) {
     alerted = 0;
   }
@@ -310,30 +317,28 @@ function checkUsage(key, label, used, total, threshold) {
   if (!total) return;
   const pct = (used / total) * 100;
   if (pct >= threshold && !diskAlerted.has(key)) {
-    diskAlerted.add(key);
-    alert('warning', 'Proxmox', `${label} ist zu ${pct.toFixed(0)} % voll`);
+    if (alert('storageFull', 'warning', `${label} ist zu ${pct.toFixed(0)} % voll`)) diskAlerted.add(key);
   } else if (pct < threshold - 2 && diskAlerted.has(key)) {
     diskAlerted.delete(key);
-    alert('ok', 'Proxmox', `${label} ist wieder unter ${threshold} % (${pct.toFixed(0)} %)`);
+    alert('storageFull', 'ok', `${label} ist wieder unter ${threshold} % (${pct.toFixed(0)} %)`);
   }
 }
 
 // The guest states from before a maintenance window are kept: a VM that is still down afterwards is reported then.
 async function watchProxmox() {
   if (!isConfigured()) return;
-  const settings = alertSettings();
   const now = Date.now();
   let ov;
   try {
     ov = await overview();
   } catch (e) {
     if (!proxmoxDown && !(apiNode && nodeInMaintenance(apiNode, now))) {
-      if (settings.proxmoxDown) alert('error', 'Proxmox', e.message);
+      alert('proxmoxDown', 'error', e.message);
       proxmoxDown = true;
     }
     return;
   }
-  if (proxmoxDown && settings.proxmoxDown) alert('ok', 'Proxmox', `Proxmox (${ov.nodes.find((n) => n.local)?.node || ov.node}) ist wieder erreichbar`);
+  if (proxmoxDown) alert('proxmoxDown', 'ok', `Proxmox (${ov.nodes.find((n) => n.local)?.node || ov.node}) ist wieder erreichbar`);
   proxmoxDown = false;
   apiNode = ov.nodes.find((n) => n.local)?.node || apiNode;
 
@@ -342,10 +347,10 @@ async function watchProxmox() {
     const up = n.online && n.status;
     if (!up && !nodeDown.has(n.node) && !n.in_maintenance) {
       nodeDown.add(n.node);
-      if (settings.proxmoxDown) alert('error', 'Proxmox', `Node ${n.node} ist nicht erreichbar`);
+      alert('proxmoxDown', 'error', `Node ${n.node} ist nicht erreichbar`);
     } else if (up && nodeDown.has(n.node)) {
       nodeDown.delete(n.node);
-      if (settings.proxmoxDown) alert('ok', 'Proxmox', `Node ${n.node} ist wieder erreichbar`);
+      alert('proxmoxDown', 'ok', `Node ${n.node} ist wieder erreichbar`);
     }
   }
   const quiet = (name) => { const n = nodes.get(name); return !n || !!n.in_maintenance || !n.online || !n.status; };
@@ -359,13 +364,13 @@ async function watchProxmox() {
       continue;
     }
     next.set(g.vmid, { status: g.status, node: g.node });
-    if (settings.guestDown && prev?.status === 'running' && g.status !== 'running' && !recentAction) {
-      alert('error', 'Proxmox', `${g.type === 'qemu' ? 'VM' : 'LXC'} ${g.vmid} (${g.name}) auf ${g.node} läuft nicht mehr (Status: ${g.status})`);
+    if (prev?.status === 'running' && g.status !== 'running' && !recentAction) {
+      alert('guestDown', 'error', `${g.type === 'qemu' ? 'VM' : 'LXC'} ${g.vmid} (${g.name}) auf ${g.node} läuft nicht mehr (Status: ${g.status})`);
     }
   }
   lastGuests = next;
 
-  const threshold = Number(settings.diskThreshold) || 90;
+  const threshold = Number(alertSettings().diskThreshold) || 90;
   for (const s of ov.storage) {
     if (s.status && s.status !== 'available') continue;
     checkUsage(`storage:${s.shared ? '' : s.node}:${s.storage}`, `Speicher "${s.storage}"${s.shared ? '' : ` auf ${s.node}`}`, s.disk, s.maxdisk, threshold);
@@ -388,9 +393,7 @@ export function recordPublicIp(ip) {
   if (!ip || ip === known.ip) return known;
   const next = { ip, since: Date.now(), previous: known.ip };
   setSetting('public_ip', next);
-  if (known.ip && alertSettings().ipChange) {
-    alert('warning', 'Internet', `Öffentliche IP-Adresse hat sich geändert: ${known.ip} → ${ip}`);
-  }
+  if (known.ip) alert('ipChange', 'warning', `Öffentliche IP-Adresse hat sich geändert: ${known.ip} → ${ip}`);
   return next;
 }
 
@@ -424,10 +427,10 @@ function checkWarranty() {
   for (const item of items) {
     const expired = item.warranty_until < isoDay();
     const date = new Date(item.warranty_until).toLocaleDateString('de-DE');
-    alert('warning', 'Inventar', expired
+    const told = alert('warranty', 'warning', expired
       ? `Garantie von "${item.name}" ist am ${date} abgelaufen`
       : `Garantie von "${item.name}" läuft am ${date} ab`);
-    db.prepare('UPDATE inventory SET warranty_notified = 1 WHERE id = ?').run(item.id);
+    if (told) db.prepare('UPDATE inventory SET warranty_notified = 1 WHERE id = ?').run(item.id);
   }
 }
 

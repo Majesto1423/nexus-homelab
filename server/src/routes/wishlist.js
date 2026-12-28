@@ -1,6 +1,7 @@
 import express from 'express';
-import { db, getSetting, ALERT_DEFAULTS, personalSchema } from '../db.js';
+import { db, personalSchema } from '../db.js';
 import { mayWrite } from '../access.js';
+import { choice } from '../alertchoice.js';
 import { HttpError, ah, isDate, isoDay, text } from '../util.js';
 import { sendNtfy } from '../ntfy.js';
 import { sendMail } from '../mailer.js';
@@ -231,10 +232,10 @@ function values(b, prev = null) {
 }
 
 async function notify(title, message, click) {
-  const alerts = getSetting('alerts', ALERT_DEFAULTS);
+  const c = choice();
   const jobs = [];
-  if (alerts.ntfy) jobs.push(sendNtfy('ok', title, message, undefined, { tags: ['moneybag'], click }).catch((e) => console.error('ntfy fehlgeschlagen:', e.message)));
-  if (alerts.email) jobs.push(sendMail(`[Nexus] ${title}`, `${message}\n\nNexus → Wunschliste`).catch((e) => console.error('E-Mail fehlgeschlagen:', e.message)));
+  if (c.ntfy) jobs.push(sendNtfy('ok', title, message, undefined, { tags: ['moneybag'], click }).catch((e) => console.error('ntfy fehlgeschlagen:', e.message)));
+  if (c.email) jobs.push(sendMail(`[Nexus] ${title}`, `${message}\n\nNexus → Wunschliste`).catch((e) => console.error('E-Mail fehlgeschlagen:', e.message)));
   await Promise.all(jobs);
 }
 
@@ -256,7 +257,7 @@ export async function checkPrice(id, { quiet = false } = {}) {
     recordPrice(id, p.price);
   })();
   if (w.target_price != null) {
-    if (p.price <= w.target_price && (w.notified_price == null || p.price < w.notified_price)) {
+    if (p.price <= w.target_price && (w.notified_price == null || p.price < w.notified_price) && (quiet || choice().wishPrices)) {
       db.prepare('UPDATE wishes SET notified_price = ? WHERE id = ?').run(p.price, id);
       if (!quiet) {
         notify('Wunschpreis erreicht', `${w.title}: ${eur(p.price, p.currency)} (Wunschpreis ${eur(w.target_price, p.currency)})${w.shop ? ` bei ${w.shop}` : ''}`, `homelab://open/wishlist?wish=${id}`)

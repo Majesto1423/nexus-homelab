@@ -6,7 +6,7 @@ import { GROUP_RIGHTS, db, getSetting, parseUser, setSetting } from './db.js';
 import { sessionsEnded } from './access.js';
 import { record } from './audit.js';
 import { HttpError, ah } from './util.js';
-import { alert, alertSettings } from './monitor.js';
+import { alert } from './monitor.js';
 import { askForModules, modulesPending } from './modules.js';
 import { brandInfo, brandName, sendLogo } from './brand.js';
 import { checkPassword, hashPassword } from './passwords.js';
@@ -149,12 +149,12 @@ function assertNotLocked(req, username) {
 function failLogin(req, username, reason) {
   recordAttempt(req, username, false, reason);
   // a name that does not exist may be a password typed into the wrong field
-  const known = db.prepare('SELECT username FROM users WHERE username = ?').get(username || '');
+  const known = db.prepare('SELECT id, username FROM users WHERE username = ?').get(username || '');
   record('login', reason === '2fa' ? 'Falscher Bestätigungscode' : 'Anmeldung fehlgeschlagen', known?.username ?? 'unbekannter Benutzername', [], { user: null, ip: req.ip });
   const ip = failures('ip', req.ip).n;
   const user = username ? failures('username', username).n : 0;
-  if ((ip === MAX_PER_IP || user === MAX_PER_USER) && alertSettings().loginAlerts) {
-    alert('warning', 'Anmeldung', `Anmeldung für "${username || '?'}" nach mehreren Fehlversuchen von ${req.ip} für 15 Minuten gesperrt`);
+  if (ip === MAX_PER_IP || user === MAX_PER_USER) {
+    alert('loginAlerts', 'warning', `Anmeldung für "${username || '?'}" nach mehreren Fehlversuchen von ${req.ip} für 15 Minuten gesperrt`, known && `user:${known.id}`);
   }
 }
 
@@ -162,8 +162,8 @@ export function succeedLogin(req, user, detail = []) {
   const known = db.prepare('SELECT 1 FROM login_attempts WHERE ip = ? AND username = ? AND ok = 1 LIMIT 1').get(req.ip, user.username);
   recordAttempt(req, user.username, true, null);
   record('login', 'Angemeldet', null, detail, { user: { id: user.id, username: user.username }, ip: req.ip });
-  if (!known && alertSettings().loginAlerts && db.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ok = 1').get().n > 1) {
-    alert('ok', 'Anmeldung', `Neue Anmeldung als "${user.username}" von ${req.ip}`);
+  if (!known && db.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ok = 1').get().n > 1) {
+    alert('loginAlerts', 'ok', `Neue Anmeldung als "${user.username}" von ${req.ip}`, `user:${user.id}`);
   }
 }
 
@@ -419,7 +419,7 @@ authRouter.post('/2fa/enable', requireAuth, (req, res) => {
   db.prepare('UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_last = ?, recovery_codes = ? WHERE id = ?')
     .run(step, JSON.stringify(codes.map((c) => sha256(normalizeRecovery(c)))), user.id);
   endOtherSessions(req);
-  alert('ok', 'Anmeldung', `Zwei-Faktor-Anmeldung für "${user.username}" eingeschaltet`);
+  alert('loginAlerts', 'ok', `Zwei-Faktor-Anmeldung für "${user.username}" eingeschaltet`, `user:${user.id}`);
   record('login', 'Zwei-Faktor-Anmeldung eingeschaltet', null, [], { user: req.user });
   res.json({ ok: true, recovery: codes });
 });
@@ -430,7 +430,7 @@ authRouter.post('/2fa/disable', requireAuth, ah(async (req, res) => {
   if (!(await verifyPassword(user, req.body?.password))) throw new HttpError(400, 'Passwort ist falsch');
   if (user.totp_secret && !checkSecondFactor(user, req.body?.code)) throw new HttpError(400, 'Der Code ist falsch');
   db.prepare('UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last = NULL, recovery_codes = NULL WHERE id = ?').run(user.id);
-  alert('warning', 'Anmeldung', `Zwei-Faktor-Anmeldung für "${user.username}" ausgeschaltet`);
+  alert('loginAlerts', 'warning', `Zwei-Faktor-Anmeldung für "${user.username}" ausgeschaltet`, `user:${user.id}`);
   record('login', 'Zwei-Faktor-Anmeldung ausgeschaltet', null, [], { user: req.user });
   res.json({ ok: true });
 }));

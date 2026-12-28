@@ -164,6 +164,17 @@ Bei jedem Konto lässt sich eine E-Mail-Adresse eintragen, an sie gehen die Meld
 
 Neue Konten lädst du per E-Mail ein: Die Person bekommt einen Link und legt darüber ihr Passwort fest. Er gilt 7 Tage und nur einmal. Er führt zu der Adresse, unter der du Nexus beim Einladen geöffnet hast, die Person muss sie also erreichen können. Lässt sich die E-Mail nicht verschicken, zeigt Nexus dir den Link zum Weitergeben. Ohne Mailserver (*Einstellungen → E-Mail*) legst du das Passwort selbst fest.
 
+### Meldungen
+
+Was gemeldet wird und wohin, stellt jede Person unter *Einstellungen → Meldungen* für sich ein. Zur Auswahl steht, was ihr Konto sehen darf, zum Beispiel Dienste, Proxmox, Internet oder Netzwerkgeräte. Anmeldungen am eigenen Konto kann sich jeder melden lassen, Admins die an allen Konten.
+
+- **Kanäle:** E-Mail, Push und die Liste auf dem Dashboard.
+- **Netzwerkgeräte:** Meldungen zu allen Geräten oder nur zu bestimmten [Benachrichtigungsgruppen](#benachrichtigungsgruppen).
+- **Kalender:** Erinnerungen an Termine und Aufgaben, Termine mit anderen, die Zusammenfassung am Morgen und die Müllabfuhr lassen sich einzeln ausschalten.
+- **Am Anfang** ist bei Admins fast alles an. Alle anderen bekommen, was sie selbst betrifft, und die Meldungen ihrer Benachrichtigungsgruppen. Den Rest schalten sie selbst ein.
+
+Die Schwellenwerte, etwa ab wann ein Speicher als voll gilt, sind für alle gleich. Ändern können sie nur Admins.
+
 ### Zwei-Faktor-Pflicht
 
 Jede Person kann die Zwei-Faktor-Anmeldung unter *Einstellungen → Sicherheit* selbst einschalten. Unter *Einstellungen → Benutzer* machst du sie zur Pflicht, für Admins oder für alle. Wer sie noch nicht hat, richtet sie bei der nächsten Anmeldung ein und kommt vorher nicht weiter.
@@ -215,7 +226,7 @@ Beim ersten Start oder später unter *Einstellungen → Module* schaltet *Untern
 | TMDB (Filme & Serien) | nur nach einer Vereinbarung mit TMDB |
 | IGDB (Spiele) | nur nach einer Vereinbarung mit IGDB |
 
-Mehr für den Betrieb: [Gruppen](#gruppen), [Zwei-Faktor-Pflicht](#zwei-faktor-pflicht), [Anmeldung mit dem Firmenkonto](#anmeldung-mit-dem-firmenkonto), [Protokoll](#protokoll) und [Inventar](#inventar) mit Ausgabe an Mitarbeiter.
+Mehr für den Betrieb: [Gruppen](#gruppen), [Meldungen](#meldungen), [Zwei-Faktor-Pflicht](#zwei-faktor-pflicht), [Anmeldung mit dem Firmenkonto](#anmeldung-mit-dem-firmenkonto), [Protokoll](#protokoll) und [Inventar](#inventar) mit Ausgabe an Mitarbeiter.
 
 ## HTTPS
 
@@ -353,9 +364,9 @@ Damit das einen Neustart übersteht, die Zeilen als `net.ipv4.conf.all.bc_forwar
 
 ### Benachrichtigungsgruppen
 
-Unter *Einstellungen → Meldungen → Benachrichtigungsgruppen* fasst du Benutzer und Netzwerkgeräte zusammen. Wer in einer Gruppe ist, bekommt die Meldungen zu ihren Geräten per E-Mail, auch ohne Adminrechte und ohne Zugriff auf das Modul Netzwerk. Admins bekommen weiterhin alle Meldungen. Mehrere Geräte auf einmal ordnest du unter *Netzwerk* über die Mehrfachauswahl zu.
+Unter *Einstellungen → Meldungen → Benachrichtigungsgruppen* fasst du Benutzer und Netzwerkgeräte zusammen. Wer in einer Gruppe ist, bekommt die Meldungen zu ihren Geräten, auch ohne Adminrechte und ohne Zugriff auf das Modul Netzwerk. Sie kommen per E-Mail oder Push, je nachdem, was die Person [eingeschaltet](#meldungen) hat. Ist beides aus, kommen sie per E-Mail. Jede Person kann eine Gruppe bei sich ausschalten. Wer das Modul Netzwerk sehen darf, kann sich außerdem selbst auf bestimmte Gruppen beschränken. Mehrere Geräte auf einmal ordnest du unter *Netzwerk* über die Mehrfachauswahl zu.
 
-Im Betreff stehen Gruppe und Gerät. Darunter beschreibt die E-Mail das Gerät, was dahinter angeschlossen ist und wie viel Datenverkehr in den letzten 24 Stunden darüber lief. Den Datenverkehr kennt Nexus nur bei Geräten, die es per SNMP überwacht oder die an [UniFi](#unifi) hängen. Wie so eine E-Mail aussieht, zeigt der Knopf *Testmail* in der Gruppe.
+Im Betreff stehen Gruppe und Gerät. Darunter beschreibt die E-Mail das Gerät, was dahinter angeschlossen ist und wie viel Datenverkehr in den letzten 24 Stunden darüber lief. Den Datenverkehr kennt Nexus nur bei Geräten, die es per SNMP überwacht oder die an [UniFi](#unifi) hängen. Wie so eine E-Mail aussieht, zeigt der Knopf *Test* in der Gruppe.
 
 ## Inventar
 
