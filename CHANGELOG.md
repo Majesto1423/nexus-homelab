@@ -2,6 +2,14 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 26.12.4 – 28.12.2026
+
+- E-Mails: Unter Einstellungen → Name & Firma lädst du jetzt ein Bild hoch, das als Signatur unter jeder E-Mail von Nexus steht, auch unter Einladungen. Die Breite stellst du mit einem Regler ein, eine Vorschau zeigt das Ergebnis.
+- E-Mails: Das Bild kann eine PNG-, JPG-, WebP- oder SVG-Datei sein. Nexus macht daraus PNG oder JPG, weil Outlook die anderen Formate nicht anzeigt. Durchsichtige Stellen werden weiß, damit dunkle Schrift auch in dunklen Mailprogrammen lesbar bleibt.
+- E-Mails: Ohne Bild bleiben sie reiner Text wie bisher.
+- Die Signatur ist bisher nur mit einem nachgebauten Mailserver getestet. Sieht sie in deinem Mailprogramm falsch aus, melde es bitte auf GitHub.
+- Die Datenbank bleibt unverändert. Zurück auf 26.12.3 kommst du auch ohne Backup, E-Mails gehen dort wieder ohne Bild hinaus.
+
 ## 26.12.3 – 28.12.2026
 
 - Meldungen: Jeder Benutzer stellt jetzt unter Einstellungen → Meldungen für sich ein, was ihm gemeldet wird, zum Beispiel nur Ausfälle von Netzwerkgeräten oder nur Anmeldungen. Zur Auswahl steht, was sein Konto sehen darf. Bisher galten die Schalter für alle, und Meldungen aus dem Homelab gingen nur an Admins.
