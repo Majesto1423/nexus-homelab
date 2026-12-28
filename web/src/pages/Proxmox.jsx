@@ -1,10 +1,11 @@
-import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, Play, Power, RotateCcw, Square, Monitor, Box, RefreshCw, Search, LayoutGrid, List, Cpu, MemoryStick, HardDrive,
   ArrowDownUp, Network as NetworkIcon, Plus, CheckSquare, X, Gauge, Server, PackageCheck, Cable, Archive, ShieldCheck, Package, Tag, Wrench,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { Suspense, lazy } from '../lazy.jsx';
 import { Bar, Modal, PageSkeleton, Skeleton, StatusBadge, TabRow, opens, toast, useLoad, usePoll } from '../components/ui.jsx';
 import MetricChart, { SERIES_COLORS as C } from '../components/MetricChart.jsx';
 import { UpdatesWidget } from '../components/DashWidgets.jsx';

@@ -1301,7 +1301,7 @@ const ROUND_PRESETS = [[null, 'Wie Vorlage'], [0, 'Eckig'], [0.35, 'Leicht'], [0
 
 function LivePreview() {
   return (
-    <div className="ap-pv" aria-hidden="true" inert="">
+    <div className="ap-pv" aria-hidden="true" inert>
       <div className="ap-pv-side">
         <div className="ap-pv-brand"><span className="brand-logo"><Server size={15} /></span><span>Nexus</span></div>
         <div className="nav">

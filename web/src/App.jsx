@@ -1,9 +1,10 @@
-import { lazy, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { MapPinOff } from 'lucide-react';
 import { api } from './api.js';
 import { setUser } from './access.js';
 import { setBrand } from './brand.js';
+import { lazy } from './lazy.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
 import Invite from './pages/Invite.jsx';

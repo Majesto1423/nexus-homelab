@@ -1,9 +1,10 @@
-import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Component, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Settings, LogOut, Sun, Moon, Menu, PanelLeftClose, PanelLeftOpen, Search, ChevronDown,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { Suspense, lazy } from '../lazy.jsx';
 import { PageSkeleton, toast, ToastHost } from './ui.jsx';
 import { usePageEnter } from '../motion.jsx';
 import CommandPalette from './CommandPalette.jsx';

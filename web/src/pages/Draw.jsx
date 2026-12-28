@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Brush, Camera, Copy, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import TrashButton from '../components/Trash.jsx';
 import { api } from '../api.js';
+import { Suspense, lazy } from '../lazy.jsx';
 import { Modal, PageSkeleton, toast, useBusy, useLoad } from '../components/ui.jsx';
 
 const Editor = lazy(() => import('../draw/Editor.jsx'));

@@ -1,4 +1,4 @@
-import { Children, Suspense, createContext, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Children, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { Area, AreaChart, Bar as RBar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useAutosave } from '../autosave.js';
+import { Suspense, lazy } from '../lazy.jsx';
 import { canEdit, isAdmin } from '../access.js';
 import { Conflict, copyText, LoadError, Modal, Skeleton, toast, usePolled } from './ui.jsx';
 import { PingTool } from './NetDevices.jsx';
