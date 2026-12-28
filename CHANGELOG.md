@@ -2,6 +2,19 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 26.12.3 – 28.12.2026
+
+- Meldungen: Jeder Benutzer stellt jetzt unter Einstellungen → Meldungen für sich ein, was ihm gemeldet wird, zum Beispiel nur Ausfälle von Netzwerkgeräten oder nur Anmeldungen. Zur Auswahl steht, was sein Konto sehen darf. Bisher galten die Schalter für alle, und Meldungen aus dem Homelab gingen nur an Admins.
+- Meldungen: Zu Netzwerkgeräten kommen sie für alle Geräte oder nur für bestimmte Benachrichtigungsgruppen. Wer in einer Gruppe ist, kann sie bei sich ausschalten.
+- Meldungen: Erinnerungen an Termine, Erinnerungen an Aufgaben, Termine mit anderen, die Zusammenfassung am Morgen und die Müllabfuhr lassen sich einzeln ausschalten.
+- Meldungen: Eigene Schalter haben jetzt auch Zertifikate, volle Speicher, Garantien, überfällige Rückgaben, Ausgeliehenes, Geteiltes, Wunschpreise und das Backup von Nexus.
+- Meldungen: Nach dem Update ist bei Admins alles eingestellt wie vorher. Alle anderen bekommen wie bisher die Meldungen ihrer Benachrichtigungsgruppen und schalten den Rest selbst ein.
+- Meldungen: In Benachrichtigungsgruppen zählt jetzt, was jemand eingeschaltet hat. Wer nur Push an hat, bekommt keine E-Mail mehr dazu. Sind E-Mail und Push aus, kommt weiter eine E-Mail.
+- Dashboard: Die Liste der Meldungen und „Leeren“ gelten nur noch für das eigene Konto. Wer das Netzwerk sehen darf, sieht dort auch Meldungen zum Internet, und jeder sieht neue Anmeldungen an seinem Konto.
+- Sicherheit: Nexus nimmt nicht mehr beliebig viele Anfragen in kurzer Zeit an, damit niemand den Server lahmlegt. Die Grenze liegt weit über dem, was eine Seite braucht. Läuft Nexus hinter einem eigenen Reverse-Proxy, muss dessen Adresse als TRUSTED_PROXIES in der .env stehen, sonst zählen alle Geräte zusammen.
+- Sicherheit: Wer das Firmenkonto nutzt, sollte aktualisieren. Bisher ließ sich der Anmeldedienst über Nexus ohne Anmeldung beliebig oft befragen.
+- Die Datenbank bekommt zwei neue Felder, deine Daten bleiben, wie sie sind. Zurück auf 26.12.2 kommst du auch ohne Backup. Dort gelten dann wieder die Schalter von vorher für alle.
+
 ## 26.12.2 – 25.12.2026
 
 - Planer: Termine kannst du auf „Nur für mich sichtbar“ stellen und anderen Benutzern zuweisen. Wer zugewiesen ist, bekommt eine Meldung, sieht den Termin auch dann, wenn er privat ist, und wird daran erinnert.
