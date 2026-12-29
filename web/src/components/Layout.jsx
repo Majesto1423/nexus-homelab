@@ -99,6 +99,7 @@ export default function Layout({ user, onLogout }) {
   usePageEnter(mainRef, location.pathname.split('/')[1]);
   const fullBleed = !off.has(pageModule) && (/^\/services\/\d+\/view/.test(location.pathname) || /^\/draw\/\d+/.test(location.pathname));
   const wide = location.pathname === '/';
+  const stretch = location.pathname === '/network' && !off.has(pageModule) && new URLSearchParams(location.search).get('tab') === 'plan';
   const immersive = location.pathname.startsWith('/music') && !off.has(pageModule);
   // styles.css hides the buttons that change something; playing music changes nothing here
   const readonly = pageModule && pageModule !== 'music' && !off.has(pageModule) && !canEdit(pageModule);
@@ -194,7 +195,7 @@ export default function Layout({ user, onLogout }) {
           <span className="spacer" />
           <button className="btn icon ghost" onClick={() => setSearching(true)} aria-label="Suchen"><Search size={19} /></button>
         </div>
-        <main ref={mainRef} className={`content ${fullBleed ? 'full' : ''} ${wide ? 'wide' : ''} ${immersive ? 'immersive' : ''} ${readonly ? 'readonly' : ''} ${isAdmin() ? '' : 'member'}`}
+        <main ref={mainRef} className={`content ${fullBleed ? 'full' : ''} ${wide ? 'wide' : ''} ${stretch ? 'stretch' : ''} ${immersive ? 'immersive' : ''} ${readonly ? 'readonly' : ''} ${isAdmin() ? '' : 'member'}`}
           onDragStartCapture={readonly ? stop : undefined} onDropCapture={readonly ? stop : undefined}>
           {readonly && !fullBleed && <p className="readonly-note">Du kannst hier alles ansehen, aber nichts ändern.</p>}
           <PageBoundary path={location.pathname}>

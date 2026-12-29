@@ -1,5 +1,6 @@
 // A tree from the internet downwards. Children with children of their own stand side by side; many end devices under
-// one parent go into columns, so a switch with 30 devices stays compact.
+// one parent go into columns, so a switch with 30 devices stays compact. How many stand in one column (`rows`) follows
+// the shape of the window.
 
 export const W = 196;
 export const H = 52;
@@ -8,10 +9,14 @@ const GAP = 22; // between two subtrees
 const ROW_GAP = 10;
 const COL_GAP = 40;
 const TRUNK = 18;
-const MAX_ROWS = 6;
+export const COMB = TRUNK / 2 + 1; // from the line beside a column to its boxes
+export const ROWS = 6;
+const OTHER_ROWS = [7, 5, 8, 4, 9, 3, 10, 12, 14, 17, 20];
 const INLINE_LEAVES = 3;
 const TREE_GAP = 90;
 export const MARGIN = 40;
+export const PAD = 24; // around the plan when it is fitted
+const MAX_SPREAD = 4;
 
 const RANK = { Internet: 0, Firewall: 1, Router: 2, Switch: 3, 'Access Point': 4, Server: 5, NAS: 6, VM: 7, LXC: 8 };
 const rank = (n) => RANK[n?.kind] ?? 9;
@@ -19,7 +24,7 @@ const LINK_RANK = { wan: 0, fiber: 1, cable: 2, wifi: 3, virtual: 4, vpn: 5 };
 const byName = (a, b) => (a?.label || '').localeCompare(b?.label || '', 'de', { numeric: true });
 const cmp = (a, b) => rank(a) - rank(b) || (a?.order ?? 0) - (b?.order ?? 0) || byName(a, b);
 
-export function layoutPlan(nodes, links) {
+export function layoutPlan(nodes, links, maxRows = ROWS) {
   const byKey = new Map(nodes.map((n) => [n.key, n]));
   const adj = new Map(nodes.map((n) => [n.key, []]));
   for (const l of links) {
@@ -64,7 +69,7 @@ export function layoutPlan(nodes, links) {
     if (leaves.length <= INLINE_LEAVES) { branches = kids; leaves = []; }
     let block = null;
     if (leaves.length) {
-      const cols = Math.ceil(leaves.length / MAX_ROWS);
+      const cols = Math.ceil(leaves.length / maxRows);
       const rows = Math.ceil(leaves.length / cols);
       block = { cols, rows, w: TRUNK + cols * W + (cols - 1) * COL_GAP };
     }
@@ -76,7 +81,7 @@ export function layoutPlan(nodes, links) {
   };
 
   const pos = new Map();
-  const comb = new Map();
+  const comb = new Set();
   const place = (k, x, y) => {
     const it = info.get(k);
     pos.set(k, { x: x + (it.w - W) / 2, y });
@@ -92,7 +97,7 @@ export function layoutPlan(nodes, links) {
         const row = i % it.block.rows;
         const colX = cx + TRUNK + col * (W + COL_GAP);
         pos.set(c, { x: colX, y: cy + row * (H + ROW_GAP) });
-        comb.set(c, { trunk: colX - TRUNK / 2 - 1 });
+        comb.add(c);
       });
     }
   };
@@ -115,7 +120,62 @@ export function layoutPlan(nodes, links) {
     looseLabel = { x: MARGIN, y: top - 14 };
     loose.forEach((n, i) => pos.set(n.key, { x: MARGIN + (i % cols) * (W + GAP), y: top + Math.floor(i / cols) * (H + ROW_GAP + 8) }));
   }
-  return { pos, parent, children, comb, looseLabel, roots };
+  return { pos, parent, children, comb, looseLabel, roots, rows: maxRows };
+}
+
+// The plan reaches from one side of the window to the other: as large as it fits, then the gaps between the boxes grow.
+// Places are always stored without that (spread 1), so they hold for every window.
+export const spreadX = (x, by) => MARGIN + (x - MARGIN) * by;
+export const unspreadX = (x, by) => MARGIN + (x - MARGIN) / by;
+
+const scaleOf = (box, width, height) => Math.min(1.3, Math.max(0.2, Math.min(width / box.w, height / box.h)));
+
+// The layout that can be shown largest; another one than usual has to be worth it, or the plan jumps for nothing.
+export function layoutFor(nodes, links, width, height) {
+  let best = layoutPlan(nodes, links);
+  let scale = scaleOf(boxOf(best), width, height);
+  for (const rows of OTHER_ROWS) {
+    const layout = layoutPlan(nodes, links, rows);
+    const k = scaleOf(boxOf(layout), width, height);
+    if (k > scale * 1.05) { best = layout; scale = k; }
+  }
+  return best;
+}
+
+export function boxOf(layout, places = layout.pos.values()) {
+  let x1 = Infinity; let y1 = Infinity; let x2 = -Infinity; let y2 = -Infinity;
+  for (const p of places) {
+    x1 = Math.min(x1, p.x); y1 = Math.min(y1, p.y); x2 = Math.max(x2, p.x + W); y2 = Math.max(y2, p.y + H);
+  }
+  if (layout.looseLabel) y1 = Math.min(y1, layout.looseLabel.y - 14);
+  if (!Number.isFinite(x1)) return { x: 0, y: 0, w: 400, h: 300 };
+  return { x: x1 - PAD, y: y1 - PAD, w: x2 - x1 + 2 * PAD, h: y2 - y1 + 2 * PAD };
+}
+
+// A box moved into a gap of a wide window would cover its neighbours in a narrow one. This is the least spread that keeps
+// them apart; `movedAt` is the one it was moved at, what overlapped even there was meant to.
+export function leastSpread(moved, places, movedAt) {
+  let least = 1;
+  for (const a of moved) {
+    for (const b of places) {
+      const dx = Math.abs(a.x - b.x);
+      if (Math.abs(a.y - b.y) < H && dx > 0 && dx < W && dx * movedAt >= W) least = Math.max(least, Math.min(movedAt, (W + 8) / dx));
+    }
+  }
+  return least;
+}
+
+// `box` as it is at the spread `least`
+export function fillWindow(box, width, height, { whole = false, least = 1 } = {}) {
+  const across = width / box.w;
+  let k = scaleOf(box, width, height);
+  // A huge plan is not shrunk until nothing can be read, and on a phone sooner: then only its width has to fit, or not
+  // even that.
+  const legible = width < 600 ? 0.6 : 0.35;
+  if (!whole && k < legible) k = across >= legible ? Math.min(across, 0.75) : 0.75;
+  const used = box.w - 2 * PAD - W;
+  const free = width / k - 2 * PAD - W;
+  return { k, spread: used > 0 ? Math.max(least, Math.min(MAX_SPREAD, (free / used) * least)) : least };
 }
 
 export function route(p, c, trunk = null) {

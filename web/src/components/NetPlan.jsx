@@ -8,7 +8,7 @@ import { canEdit } from '../access.js';
 import { ipInCidr } from '../format.js';
 import { useLayer } from '../leave.js';
 import { portList } from '../rackModels.js';
-import { H, MARGIN, W, labelAt, layoutPlan, pathOf, route } from '../netplanLayout.js';
+import { COMB, H, MARGIN, ROWS, W, boxOf, fillWindow, labelAt, layoutFor, layoutPlan, leastSpread, pathOf, route, spreadX, unspreadX } from '../netplanLayout.js';
 import { downloadPlan } from '../netplanExport.js';
 import { Field, LoadError, Modal, PageSkeleton, toast, usePoll } from './ui.jsx';
 import { KIND_ICONS } from './NetDevices.jsx';
@@ -397,6 +397,8 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
   const viewRef = useRef(view);
   viewRef.current = view;
   const gesture = useRef(null);
+  // what a new window size does: 'start' and 'whole' fit the plan again, null keeps what was moved or zoomed by hand
+  const follow = useRef('start');
   const pointers = useRef(new Map());
 
   const load = () => {
@@ -431,12 +433,18 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
   const links = useMemo(() => (data ? data.links.filter((l) => byKey.has(l.a) && byKey.has(l.b)) : []), [data, byKey]);
   const linkById = useMemo(() => new Map(links.map((l) => [l.id, l])), [links]);
   const shape = useMemo(() => `${nodes.map((n) => n.key).join(',')}|${links.map((l) => l.id).join(',')}`, [nodes, links]);
-  const auto = useMemo(() => layoutPlan(nodes, links), [shape]);
   const saved = data?.pos || {};
-  const posOf = (k) => {
-    if (moving?.key === k) return moving;
+  // Moved boxes stand between the others: from the first one on, the columns no longer change with the window.
+  // `grid` is [boxes per column, spread in percent] when they were moved.
+  const moved = Object.keys(saved).filter((k) => k !== 'grid');
+  const grid = moved.length ? saved.grid || [ROWS, 100] : null;
+  const rows = grid?.[0] ?? view?.rows ?? ROWS;
+  const auto = useMemo(() => layoutPlan(nodes, links, rows), [shape, rows]);
+  const spread = view?.spread ?? 1;
+  const posOf = (k, by = spread, layout = auto) => {
     const s = saved[k];
-    return s ? { x: s[0], y: s[1] } : auto.pos.get(k) || { x: MARGIN, y: MARGIN };
+    const p = moving?.key === k ? moving : s ? { x: s[0], y: s[1] } : layout.pos.get(k) || { x: MARGIN, y: MARGIN };
+    return { x: spreadX(p.x, by), y: p.y };
   };
   const isAuto = (k) => !saved[k] && moving?.key !== k;
 
@@ -478,66 +486,84 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
   const q = query.trim().toLowerCase();
   const matches = (n) => !q || [n.label, n.ip, n.mac, n.kind].some((x) => x && String(x).toLowerCase().includes(q));
 
-  const box = () => {
-    let x1 = Infinity; let y1 = Infinity; let x2 = -Infinity; let y2 = -Infinity;
-    for (const n of nodes) {
-      const p = posOf(n.key);
-      x1 = Math.min(x1, p.x); y1 = Math.min(y1, p.y); x2 = Math.max(x2, p.x + W); y2 = Math.max(y2, p.y + H);
-    }
-    if (auto.looseLabel) { y1 = Math.min(y1, auto.looseLabel.y - 14); }
-    if (!Number.isFinite(x1)) return { x: 0, y: 0, w: 400, h: 300 };
-    return { x: x1 - 24, y: y1 - 24, w: x2 - x1 + 48, h: y2 - y1 + 48 };
-  };
+  const box = (by = spread, layout = auto) => boxOf(layout, nodes.map((n) => posOf(n.key, by, layout)));
   // `readable`: a big plan is not shrunk until nothing can be read; it starts at the top, around the internet
   const fit = (readable = false) => {
     const el = stageRef.current;
     if (!el || !nodes.length) return;
     // not getBoundingClientRect: while the enlarged dashboard module grows, it is still scaled
     const r = { width: el.clientWidth, height: el.clientHeight };
-    const b = box();
-    let k = clamp(Math.min(r.width / b.w, r.height / b.h), mini ? 0.02 : 0.2, mini ? 1 : 1.1);
-    if (readable && (!mini || (explore && k < 0.4)) && k < 0.75) {
-      k = 0.75;
-      const root = auto.roots[0] ? posOf(auto.roots[0]) : null;
-      const cx = root ? root.x + W / 2 : b.x + b.w / 2;
-      setView({ k, x: clamp(r.width / 2 - cx * k, r.width - (b.x + b.w) * k, -b.x * k), y: (explore ? 52 : 12) - b.y * k });
-      return;
+    let fill = { spread: 1 };
+    let layout = auto;
+    let top = null;
+    if (mini) {
+      const b = box(1);
+      fill.k = clamp(Math.min(r.width / b.w, r.height / b.h), 0.02, 1);
+      if (readable && explore && fill.k < 0.4) { fill.k = 0.75; top = 52; }
+    } else {
+      const legend = el.querySelector(':scope > .np-legend')?.offsetHeight;
+      if (legend) r.height -= legend + 10;
+      let least = 1;
+      if (grid) least = leastSpread(moved.filter((x) => byKey.has(x)).map((x) => posOf(x, 1)), nodes.map((n) => posOf(n.key, 1)), grid[1] / 100);
+      else layout = layoutFor(nodes, links, r.width, r.height);
+      fill = { ...fillWindow(box(least, layout), r.width, r.height, { whole: !readable, least }), rows: layout.rows };
     }
-    setView({ k, x: (r.width - b.w * k) / 2 - b.x * k, y: (r.height - b.h * k) / 2 - b.y * k });
+    const { k } = fill;
+    const b = box(fill.spread, layout);
+    if (!mini && b.h * k > r.height + 1) top = 0;
+    const root = layout.roots[0] ? posOf(layout.roots[0], fill.spread, layout) : null;
+    const cx = root ? root.x + W / 2 : b.x + b.w / 2;
+    setView({
+      ...fill,
+      x: b.w * k > r.width + 1 ? clamp(r.width / 2 - cx * k, r.width - (b.x + b.w) * k, -b.x * k) : (r.width - b.w * k) / 2 - b.x * k,
+      y: (top ?? (r.height - b.h * k) / 2) - b.y * k,
+    });
   };
-  const fittedPlan = useRef(null);
+  const fittedPlan = useRef({});
   useLayoutEffect(() => {
     if (!data) return;
-    if (view === null || (mini && !explore) || fittedPlan.current !== data.plan) {
-      fittedPlan.current = data.plan;
+    const last = fittedPlan.current;
+    fittedPlan.current = { plan: data.plan, shape };
+    if (view === null || last.plan !== data.plan) {
+      follow.current = 'start';
       fit(true);
+    } else if (mini && !explore) {
+      fit(true);
+    } else if (!mini && last.shape !== shape && follow.current && !gesture.current) {
+      fit(follow.current === 'start');
     }
   }, [data, shape]);
-  // the miniature follows its box; explored, only a new size fits again (not every reload)
-  const fitted = useRef('');
+  const stageSize = useRef(null);
+  const onSize = useRef(null);
+  onSize.current = () => {
+    const { clientWidth: w, clientHeight: h } = stageRef.current || {};
+    const last = stageSize.current;
+    if (!w || !h || (last?.w === w && last.h === h)) return;
+    stageSize.current = { w, h };
+    if (mini) fit();
+    else if (follow.current) fit(follow.current === 'start');
+    else if (last) setView((v) => v && { ...v, x: v.x + (w - last.w) / 2, y: v.y + (h - last.h) / 2 });
+  };
   useEffect(() => {
-    if (!mini || !stageRef.current) return undefined;
     const el = stageRef.current;
-    if (explore) fitted.current = `${el.clientWidth}x${el.clientHeight}`;
-    const ro = new ResizeObserver(() => {
-      const size = `${el.clientWidth}x${el.clientHeight}`;
-      if (explore && size === fitted.current) return;
-      fitted.current = size;
-      fit();
-    });
+    if (!el) return undefined;
+    // the first size was fitted when the data came
+    stageSize.current = { w: el.clientWidth, h: el.clientHeight };
+    const ro = new ResizeObserver(() => onSize.current());
     ro.observe(el);
     return () => ro.disconnect();
-  }, [mini, explore, explore ? data !== null : data]);
+  }, [mini, explore, data !== null]);
 
   const zoomAt = (base, factor, cx, cy) => {
     const r = svgRef.current.getBoundingClientRect();
     const px = cx - r.left;
     const py = cy - r.top;
     const k = clamp(base.k * factor, mini ? 0.02 : 0.2, 2.5);
-    return { k, x: px - ((px - base.x) * k) / base.k, y: py - ((py - base.y) * k) / base.k };
+    return { ...base, k, x: px - ((px - base.x) * k) / base.k, y: py - ((py - base.y) * k) / base.k };
   };
   const zoomBy = (factor) => {
     const r = svgRef.current.getBoundingClientRect();
+    follow.current = null;
     setView((v) => zoomAt(v, factor, r.left + r.width / 2, r.top + r.height / 2));
   };
   useEffect(() => {
@@ -545,6 +571,7 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     if (!el || !interactive) return undefined;
     const onWheel = (e) => {
       e.preventDefault();
+      follow.current = null;
       setView((v) => v && zoomAt(v, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -555,7 +582,8 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     const r = stageRef.current.getBoundingClientRect();
     const p = posOf(k);
     const z = Math.max(viewRef.current?.k || 1, 0.8);
-    setView({ k: z, x: r.width / 2 - (p.x + W / 2) * z, y: r.height / 2 - (p.y + H / 2) * z });
+    follow.current = null;
+    setView({ ...viewRef.current, k: z, x: r.width / 2 - (p.x + W / 2) * z, y: r.height / 2 - (p.y + H / 2) * z });
   };
 
   const reveal = (k) => {
@@ -579,10 +607,11 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     return { x: (e.clientX - r.left - v.x) / v.k, y: (e.clientY - r.top - v.y) / v.k };
   };
   const savePos = async (key, x, y) => {
-    setData((d) => ({ ...d, pos: { ...d.pos, [key]: [x, y] } }));
+    const pos = { [key]: [x, y], grid: [rows, Math.max(grid?.[1] ?? 100, Math.ceil(spread * 100))] };
+    setData((d) => ({ ...d, pos: { ...d.pos, ...pos } }));
     setMoving(null);
     try {
-      await api.put('/api/net-plan/positions', { plan: data.plan, pos: { [key]: [x, y] } });
+      await api.put('/api/net-plan/positions', { plan: data.plan, pos });
     } catch (e) {
       toast(e.message, true);
       load();
@@ -620,6 +649,7 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     if (g.mode === 'pinch') {
       const [a, b] = [...pointers.current.values()];
       if (!b) return;
+      follow.current = null;
       setView(zoomAt(g.view, Math.hypot(a.x - b.x, a.y - b.y) / g.dist, g.mid.x, g.mid.y));
       return;
     }
@@ -627,10 +657,12 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     const dy = e.clientY - g.start.y;
     if (!g.moved && Math.hypot(dx, dy) < 4) return;
     g.moved = true;
-    if (g.mode === 'pan') setView({ ...g.view, x: g.view.x + dx, y: g.view.y + dy });
-    else if (g.mode === 'node') {
-      const k = viewRef.current.k;
-      g.last = { key: g.key, x: snap(g.origin.x + dx / k), y: snap(g.origin.y + dy / k) };
+    if (g.mode === 'pan') {
+      follow.current = null;
+      setView({ ...g.view, x: g.view.x + dx, y: g.view.y + dy });
+    } else if (g.mode === 'node') {
+      const { k, spread: by } = viewRef.current;
+      g.last = { key: g.key, x: snap(unspreadX(g.origin.x + dx / k, by)), y: snap(g.origin.y + dy / k) };
       setMoving(g.last);
     } else if (g.mode === 'link') setDraft({ from: g.from, ...toWorld(e) });
   };
@@ -709,7 +741,7 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
     const parentKey = childKey === l.a ? l.b : l.a;
     const p = posOf(parentKey);
     const c = posOf(childKey);
-    const trunk = tree.has(l.id) && isAuto(parentKey) && isAuto(childKey) ? auto.comb.get(childKey)?.trunk ?? null : null;
+    const trunk = tree.has(l.id) && isAuto(parentKey) && isAuto(childKey) && auto.comb.has(childKey) ? c.x - COMB : null;
     const pts = route(p, c, trunk);
     const child = byKey.get(childKey);
     const f = flow(l, parentKey);
@@ -826,7 +858,7 @@ export default function NetPlan({ mini = false, explore = false, subnets = [], v
         <div className="btn-group np-zoom">
           <button className="btn icon" onClick={() => zoomBy(1 / 1.25)} aria-label="Verkleinern" title="Verkleinern"><Minus size={15} /></button>
           <button className="btn icon" onClick={() => zoomBy(1.25)} aria-label="Vergrößern" title="Vergrößern"><Plus size={15} /></button>
-          <button className="btn" onClick={() => fit()} title="Ganzen Plan zeigen"><Maximize2 size={15} /> Einpassen</button>
+          <button className="btn" onClick={() => { follow.current = 'whole'; fit(); }} title="Ganzen Plan zeigen"><Maximize2 size={15} /> Einpassen</button>
         </div>
         {editable && <button className="btn" onClick={rearrange} title="Alle Plätze wieder automatisch"><RotateCcw size={15} /> Neu anordnen</button>}
         <div className="btn-group" role="group" aria-label="Exportieren">

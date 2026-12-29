@@ -357,7 +357,7 @@ docker compose up -d
 
 Im Modul Netzwerk dokumentierst und überwachst du deine Geräte, Subnetze und VLANs. Dazu gehören:
 
-- **Netzplan:** entsteht automatisch aus Geräten, Serverschrank, Proxmox und Diensten. Eigene Verbindungen ziehst du mit der Maus, der Plan zeigt den Live-Zustand und lässt sich als SVG oder PNG speichern. Auf dem Dashboard gibt es ihn als Modul.
+- **Netzplan:** entsteht automatisch aus Geräten, Serverschrank, Proxmox und Diensten. Eigene Verbindungen ziehst du mit der Maus, der Plan zeigt den Live-Zustand und lässt sich als SVG oder PNG speichern. Er füllt das Fenster von links nach rechts und ordnet sich neu, wenn du es größer oder kleiner ziehst. Auf dem Dashboard gibt es ihn als Modul.
 - **IP-Adressen:** Unter *Subnetze & VLANs* zeigt ein Raster jede Adresse eines Subnetzes (bis /22) mit Belegung und Konflikten. Der Geräte-Editor schlägt die nächste freie IP vor.
 - **Internet:** Nexus prüft die Verbindung jede Minute, listet Ausfälle mit Ursache (Router oder Leitung), meldet längere Ausfälle und merkt sich deine öffentlichen IP-Adressen. Der Geschwindigkeitstest über Cloudflare (`speed.cloudflare.com`) läuft nur, wenn du ihn startest oder einschaltest.
 - **Werkzeuge:** Ping, Traceroute, DNS-Abfrage, Port-Test, Wake-on-LAN und Netzwerkscan.

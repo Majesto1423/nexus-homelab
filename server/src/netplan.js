@@ -320,7 +320,8 @@ export function savePositions(body) {
   const plan = planOf(body?.plan);
   const next = body?.reset ? {} : { ...planPositions(plan) };
   for (const [k, v] of Object.entries(body?.pos || {})) {
-    if (!validKey(k) && !/^cl:[0-9a-f:]{17}$/.test(k)) continue;
+    // grid: boxes per column and spread at which the others were moved (NetPlan.jsx)
+    if (!validKey(k) && k !== 'grid' && !/^cl:[0-9a-f:]{17}$/.test(k)) continue;
     if (v === null) { delete next[k]; continue; }
     if (!Array.isArray(v) || v.length !== 2 || !v.every((x) => Number.isFinite(x) && Math.abs(x) < 1e6)) throw new HttpError(400, 'Ungültige Position');
     next[k] = [Math.round(v[0]), Math.round(v[1])];

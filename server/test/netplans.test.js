@@ -142,6 +142,10 @@ test('positions are kept per plan', async () => {
   assert.deepEqual((await view(ids.home)).pos, {});
   assert.deepEqual((await view('all')).pos, { [`inet:${ids.home}`]: [30, 40] });
   assert.equal((await admin.put('/api/net-plan/positions', { plan: ids.home, pos: { inet: [1, 1] } })).data.pos.inet, undefined);
+  // how the others stood when the first box was moved
+  ok(await admin.put('/api/net-plan/positions', { plan: ids.garden, pos: { [`inet:${ids.garden}`]: [10, 20], grid: [4, 138] } }));
+  assert.deepEqual((await view(ids.garden)).pos.grid, [4, 138]);
+  assert.deepEqual((await admin.put('/api/net-plan/positions', { plan: ids.garden, reset: true })).data.pos, {});
 });
 
 test('renaming, the main plan, removing a controller and deleting plans', async () => {
