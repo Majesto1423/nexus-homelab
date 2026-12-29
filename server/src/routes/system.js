@@ -10,7 +10,6 @@ import { choice, saveChoice } from '../alertchoice.js';
 import { record } from '../audit.js';
 import { ah, HttpError, isoDay, trimSlashes } from '../util.js';
 import { backupState } from '../backup.js';
-import { keepBoardShares } from '../boardshares.js';
 import { ssoInfo } from '../sso.js';
 import { isCompany } from '../brand.js';
 import { VERSION } from '../updates.js';
@@ -157,56 +156,6 @@ systemRouter.get('/immich/thumb/:id', ah(async (req, res) => {
   for await (const chunk of upstream.body) res.write(chunk);
   res.end();
 }));
-
-systemRouter.get('/dashboard/layout', (req, res) => res.json(getSetting('dashboard', { widgets: [] })));
-
-// layout version 4; the client migrates version 3 on read
-const DEFAULT_SECTIONS = [
-  { id: 'alltag', label: 'Alltag' }, { id: 'medien', label: 'Medien' }, { id: 'homelab', label: 'Homelab' }, { id: 'allgemein', label: 'Allgemein' },
-];
-// layout version 5: several boards, a module is { id, x, y, w, h } in a grid of 24 columns
-const ID_RE = /^[a-z0-9-]{1,40}$/;
-const int = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : d);
-function cleanBoards(list) {
-  const ids = new Set();
-  return list.slice(0, 20)
-    .filter((b) => b && typeof b.id === 'string' && ID_RE.test(b.id) && !ids.has(b.id) && ids.add(b.id))
-    .map((b) => {
-      const seen = new Set();
-      const items = (Array.isArray(b.items) ? b.items.slice(0, 60) : [])
-        .filter((w) => w && typeof w.id === 'string' && ID_RE.test(w.id) && !seen.has(w.id) && seen.add(w.id))
-        .map((w) => {
-          const wd = int(w.w, 1, 24, 6);
-          // own: pulled narrower by hand, the room beside it stays free (web/src/dashLayout.js)
-          return { id: w.id, x: int(w.x, 0, 24 - wd, 0), y: int(w.y, 0, 2000, 0), w: wd, h: int(w.h, 1, 40, 6), ...(w.own === true && { own: true }) };
-        });
-      return { id: b.id, label: (typeof b.label === 'string' ? b.label.trim().slice(0, 40) : '') || 'Dashboard', items };
-    });
-}
-
-systemRouter.put('/dashboard/layout', (req, res) => {
-  if (Array.isArray(req.body?.boards)) {
-    const boards = cleanBoards(req.body.boards);
-    if (!boards.length) boards.push({ id: 'main', label: 'Übersicht', items: [] });
-    setSetting('dashboard', { version: 5, boards });
-    keepBoardShares(boards.map((b) => b.id));
-    return res.json({ version: 5, boards });
-  }
-  const ids = new Set();
-  let sections = (Array.isArray(req.body?.sections) ? req.body.sections.slice(0, 30) : [])
-    .filter((x) => x && typeof x.id === 'string' && /^[a-z0-9-]{1,40}$/.test(x.id) && !ids.has(x.id) && ids.add(x.id))
-    .map((x) => ({ id: x.id, label: (typeof x.label === 'string' ? x.label.trim().slice(0, 40) : '') || 'Gruppe' }));
-  if (!sections.length) sections = DEFAULT_SECTIONS;
-  const valid = new Set(sections.map((x) => x.id));
-  const list = Array.isArray(req.body?.widgets) ? req.body.widgets.slice(0, 50) : [];
-  const seen = new Set();
-  const widgets = list
-    .filter((w) => w && typeof w.id === 'string' && /^[a-z0-9-]{1,40}$/.test(w.id) && !seen.has(w.id) && seen.add(w.id))
-    .map((w) => ({ id: w.id, size: 's', section: valid.has(w.section) ? w.section : sections[0].id }));
-  setSetting('dashboard', { version: 4, sections, widgets });
-  keepBoardShares([]);
-  res.json({ version: 4, sections, widgets });
-});
 
 const APPEARANCE_ENUMS = {
   tint: ['design', 'neutral', 'warm', 'cool', 'primary'], pill: ['design', 'square', 'pill'], cards: ['border', 'flat', 'lines'],

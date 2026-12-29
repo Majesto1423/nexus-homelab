@@ -4,6 +4,8 @@ import { setupAdmin, startServer } from './helpers.js';
 
 let server;
 let admin;
+// `rev` says which state a page has seen
+const plain = (boards) => boards.map(({ rev, ...b }) => { assert.match(rev, /^[\w-]{22}$/); return b; });
 
 before(async () => {
   server = await startServer();
@@ -29,7 +31,7 @@ test('boards are saved with their boxes and kept within the grid', async () => {
   });
   assert.equal(r.status, 200);
   assert.equal(r.data.version, 5);
-  assert.deepEqual(r.data.boards, [
+  assert.deepEqual(plain(r.data.boards), [
     { id: 'main', label: 'Übersicht', items: [{ id: 'kpi-cpu', x: 0, y: 0, w: 4, h: 4 }, { id: 'today', x: 15, y: 4, w: 9, h: 40 }] },
     { id: 'd-abc', label: 'Dashboard', items: [{ id: 'notes', x: 0, y: 0, w: 1, h: 1 }] },
   ]);
@@ -51,7 +53,7 @@ test('a module pulled narrower than its row keeps that width', async () => {
 
 test('an empty list of boards leaves one empty overview', async () => {
   const r = await admin.put('/api/dashboard/layout', { boards: [] });
-  assert.deepEqual(r.data.boards, [{ id: 'main', label: 'Übersicht', items: [] }]);
+  assert.deepEqual(plain(r.data.boards), [{ id: 'main', label: 'Übersicht', items: [] }]);
 });
 
 test('the older format with groups is still accepted', async () => {

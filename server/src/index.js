@@ -24,6 +24,7 @@ import { foodRouter } from './routes/food.js';
 import { wishlistRouter, startWishlist } from './routes/wishlist.js';
 import { lettersRouter, startLetters } from './routes/letters.js';
 import { todayRouter } from './routes/today.js';
+import { dashboardRouter } from './routes/dashboard.js';
 import { drawingsRouter } from './routes/drawings.js';
 import { closeImdb, startMedia } from './media.js';
 import { startJellyfin } from './jellyfin.js';
@@ -36,7 +37,6 @@ import { closeAllLive, guard } from './access.js';
 import { audit, auditRouter } from './audit.js';
 import { backupRouter, startBackup } from './backup.js';
 import { asOwner, readOwner, shareRouter } from './shares.js';
-import { boardSharesRouter } from './boardshares.js';
 import { calendarsRouter, startCalendars } from './calendars.js';
 import { brandRouter } from './brand.js';
 import { ssoSettings } from './sso.js';
@@ -105,7 +105,7 @@ app.use('/api', (req, res, next) => {
   };
   next();
 });
-app.use('/api', modulesRouter, usersRouter, ssoSettings, brandRouter, auditRouter, backupRouter, updatesRouter, inventoryRouter, dataRouter, networkRouter, notifyRouter, widgetsRouter, filesRouter, systemRouter, boardSharesRouter, mediaRouter, gamesRouter, financeRouter, shareRouter('trip', { items: '/travel/trips', others: '/travel/shared' }), shareRouter('list', { items: '/food/lists', others: '/food/shared' }), travelRouter, spotifyRouter, journalRouter, calendarsRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
+app.use('/api', modulesRouter, usersRouter, ssoSettings, brandRouter, auditRouter, backupRouter, updatesRouter, inventoryRouter, dataRouter, networkRouter, notifyRouter, widgetsRouter, filesRouter, systemRouter, dashboardRouter, mediaRouter, gamesRouter, financeRouter, shareRouter('trip', { items: '/travel/trips', others: '/travel/shared' }), shareRouter('list', { items: '/food/lists', others: '/food/shared' }), travelRouter, spotifyRouter, journalRouter, calendarsRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 
 const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };

@@ -5335,8 +5335,10 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 
 /* ---------- Settings: notification groups ---------- */
 .ng-pick { border: 0; margin: 0; padding: 0; min-width: 0; }
-.ng-pick legend { padding: 0 0 6px; font-size: calc(13px * var(--fs, 1)); font-weight: 500; color: var(--text-2); }
+/* float: WebKit counts the height of a plain legend twice at first and corrects it on the first click, which then misses */
+.ng-pick legend { float: left; width: 100%; padding: 0 0 6px; font-size: calc(13px * var(--fs, 1)); font-weight: 500; color: var(--text-2); }
 .ng-pick legend .faint { margin-left: 6px; font-weight: 400; }
+.ng-pick legend + * { clear: both; }
 .ng-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .ng-tools .search { flex: 1; min-width: 0; }
 .ng-tools .btn { flex-shrink: 0; }
@@ -5828,6 +5830,7 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 @media (prefers-reduced-motion: reduce) { .dg-item, .dg-ghost { transition: none !important; } }
 
 .dash-wait { font-size: calc(13.5px * var(--fs, 1)); }
+.dash-unseen { font-size: calc(13px * var(--fs, 1)); color: var(--text-3); }
 
 .dk { display: flex; flex-direction: column; gap: 1px; height: 100%; min-height: 0; padding: 12px 14px; color: var(--text); text-decoration: none !important; overflow: hidden; transition: background .15s; }
 .dk:hover { background: var(--surface-2); }
