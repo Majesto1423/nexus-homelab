@@ -417,6 +417,26 @@ CREATE INDEX IF NOT EXISTS idx_notify_group_users ON notify_group_users(user_id)
 CREATE INDEX IF NOT EXISTS idx_notify_group_devices ON notify_group_devices(device_id);`);
 // switched off by the member, who still belongs to the group
 addColumn('notify_group_users', 'muted', 'INTEGER NOT NULL DEFAULT 0');
+// Teams, Slack and other programs, see channels.js. kinds: JSON list; devices: 'all' or 'groups'
+db.exec(`CREATE TABLE IF NOT EXISTS notify_channels (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  address TEXT NOT NULL,
+  token TEXT NOT NULL DEFAULT '',
+  kinds TEXT NOT NULL DEFAULT '[]',
+  devices TEXT NOT NULL DEFAULT 'all',
+  paused INTEGER NOT NULL DEFAULT 0,
+  last_ok INTEGER,
+  last_error TEXT,
+  failed_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS notify_channel_groups (
+  channel_id INTEGER NOT NULL REFERENCES notify_channels(id) ON DELETE CASCADE,
+  group_id INTEGER NOT NULL REFERENCES notify_groups(id) ON DELETE CASCADE,
+  PRIMARY KEY (channel_id, group_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_notify_channel_groups ON notify_channel_groups(group_id);`);
 if (!db.prepare('SELECT COUNT(*) AS n FROM inventory_boards').get().n) {
   const { lastInsertRowid } = db.prepare('INSERT INTO inventory_boards (name, icon, categories, fields, custom, sort) VALUES (?, ?, ?, ?, ?, 0)').run(
     'Hardware', 'server',

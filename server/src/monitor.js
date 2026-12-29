@@ -2,11 +2,12 @@ import net from 'node:net';
 import tls from 'node:tls';
 import { spawn } from 'node:child_process';
 import { Agent, request } from 'undici';
-import { choice, forAccounts, gets, KINDS, wanted } from './alertchoice.js';
+import { choice, forAccounts, gets, KINDS, prefixOf, wanted } from './alertchoice.js';
+import { tellChannels } from './channels.js';
 import { db, getSetting, optimize, setSetting, ALERT_DEFAULTS } from './db.js';
 import { sendMail } from './mailer.js';
 import { sendNtfy } from './ntfy.js';
-import { notifyDevice, prefixOf } from './notify.js';
+import { notifyDevice } from './notify.js';
 import { isConfigured, overview } from './proxmox.js';
 import { startNetMonitor } from './netmon.js';
 import { startHealthMonitor } from './pvehealth.js';
@@ -37,6 +38,7 @@ export function alert(kind, level, message, ref = null) {
     notifyDevice(kind, level, message, Number(ref.slice('netdevice:'.length)));
     return true;
   }
+  tellChannels(kind, level, message);
   const prefix = prefixOf(level);
   forAccounts(() => {
     const c = choice();

@@ -3,13 +3,14 @@ import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } f
 import {
   ArrowLeft, Bell, BellRing, Check, ChevronRight, Clapperboard, Cpu, DatabaseBackup, House, RefreshCw, Images, KeyRound, Mail,
   Monitor, Moon, Music, Palette, Search, ShieldCheck, Shuffle, Star, Sun, Copy, ExternalLink, LogIn, Unplug, CalendarCheck, Plane, Smartphone,
-  Gamepad2, Library, LayoutGrid, Server, CircleAlert, Undo2, Users, Router, Plus, Trash2, ScrollText, Fingerprint, Building2,
+  Gamepad2, Library, LayoutGrid, Server, CircleAlert, Undo2, Users, Router, Plus, Trash2, ScrollText, Fingerprint, Building2, MessagesSquare,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { counted, relative } from '../format.js';
 import { isAdmin } from '../access.js';
 import UserSettings from '../components/UserSettings.jsx';
 import AlertSettings, { alertCards, alertChanges } from '../components/AlertSettings.jsx';
+import ChannelSettings from '../components/ChannelSettings.jsx';
 import BackupSettings from '../components/BackupSettings.jsx';
 import AuditLog from '../components/AuditLog.jsx';
 import SsoSettings from '../components/SsoSettings.jsx';
@@ -495,6 +496,8 @@ const GROUPS = [
         sections: [['SMTP-Server', 'port benutzer passwort absender empfänger']] },
       { id: 'push', icon: BellRing, color: '#8b5cf6', title: 'Push (ntfy)', text: 'Meldungen sofort aufs Handy', keywords: 'ntfy handy app topic',
         sections: [['ntfy', 'server thema token']] },
+      { id: 'channels', admin: true, icon: MessagesSquare, color: '#4a5fc1', title: 'Teams & Slack', text: 'Störungen in einen Kanal des Teams schicken', keywords: 'microsoft teams slack webhook kanal chat team ticketsystem ticket json störung unternehmen firma',
+        sections: [['Kanäle', 'webhook adresse workflows incoming']] },
     ],
   },
   {
@@ -569,6 +572,10 @@ function statusInfo(id, saved, sec) {
       return saved.spotify.clientId && saved.spotify.hasSecret ? { tone: 'warn', text: 'Konto fehlt' } : setup(false);
     case 'email': return setup(mailOk(saved));
     case 'push': return setup(saved.ntfy.topic);
+    case 'channels': {
+      const on = (saved.channels || []).filter((c) => !c.paused);
+      return on.some((c) => c.error) ? { tone: 'warn', text: 'Fehler' } : setup(on.length, counted(on.length, 'Kanal', 'Kanäle'));
+    }
     case 'alerts': {
       if (saved.alerts.email && !mailOk(saved)) return { tone: 'warn', text: 'E-Mail fehlt' };
       if (saved.alerts.ntfy && !saved.ntfy.topic) return { tone: 'warn', text: 'Push fehlt' };
@@ -839,6 +846,7 @@ function detailOf(id, saved) {
     case 'spotify': return saved.spotify.user?.name || (saved.spotify.clientId ? 'App eingetragen' : '');
     case 'email': return saved.smtp.host ? `${saved.smtp.host}:${saved.smtp.port}` : '';
     case 'push': return saved.ntfy.topic ? hostOf(saved.ntfy.server) : '';
+    case 'channels': return (saved.channels || []).map((c) => c.name).join(' · ');
     default: return '';
   }
 }
@@ -853,7 +861,7 @@ function Overview({ saved, sec, onSaved }) {
     setBusy(true);
     try { onSaved(await api.put('/api/settings/alerts', { [k]: v })); toast('Gespeichert'); } catch (e) { toast(e.message, true); } finally { setBusy(false); }
   };
-  const rows = [...SERVICES, 'email', 'push'].map((id) => ITEMS[id]).filter(itemOn).map(mine);
+  const rows = [...SERVICES, 'email', 'push', 'channels'].map((id) => ITEMS[id]).filter(itemOn).map(mine);
 
   return (
     <Shell saved={saved} sec={sec} head={(
@@ -1927,6 +1935,9 @@ export default function Settings() {
       );
       break;
 
+    case 'channels':
+      body = <ChannelSettings onChange={(channels) => setSaved((x) => ({ ...x, channels }))} />;
+      break;
     case 'backup':
       body = <BackupSettings onState={(backup) => setSaved((x) => ({ ...x, backup }))} />;
       break;

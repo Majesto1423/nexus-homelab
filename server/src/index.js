@@ -10,6 +10,7 @@ import { dataRouter } from './routes/data.js';
 import { inventoryRouter, startInventory } from './routes/inventory.js';
 import { networkRouter } from './routes/network.js';
 import { notifyRouter } from './routes/notify.js';
+import { channelsRouter } from './channels.js';
 import { widgetsRouter } from './routes/widgets.js';
 import { filesRouter } from './routes/files.js';
 import { systemRouter } from './routes/system.js';
@@ -105,7 +106,7 @@ app.use('/api', (req, res, next) => {
   };
   next();
 });
-app.use('/api', modulesRouter, usersRouter, ssoSettings, brandRouter, auditRouter, backupRouter, updatesRouter, inventoryRouter, dataRouter, networkRouter, notifyRouter, widgetsRouter, filesRouter, systemRouter, dashboardRouter, mediaRouter, gamesRouter, financeRouter, shareRouter('trip', { items: '/travel/trips', others: '/travel/shared' }), shareRouter('list', { items: '/food/lists', others: '/food/shared' }), travelRouter, spotifyRouter, journalRouter, calendarsRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
+app.use('/api', modulesRouter, usersRouter, ssoSettings, brandRouter, auditRouter, backupRouter, updatesRouter, inventoryRouter, dataRouter, networkRouter, notifyRouter, channelsRouter, widgetsRouter, filesRouter, systemRouter, dashboardRouter, mediaRouter, gamesRouter, financeRouter, shareRouter('trip', { items: '/travel/trips', others: '/travel/shared' }), shareRouter('list', { items: '/food/lists', others: '/food/shared' }), travelRouter, spotifyRouter, journalRouter, calendarsRouter, plannerRouter, foodRouter, wishlistRouter, lettersRouter, todayRouter, drawingsRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 
 const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8' };

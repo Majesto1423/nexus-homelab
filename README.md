@@ -176,6 +176,32 @@ Was gemeldet wird und wohin, stellt jede Person unter *Einstellungen → Meldung
 
 Die Schwellenwerte, etwa ab wann ein Speicher als voll gilt, sind für alle gleich. Ändern können sie nur Admins.
 
+### Teams, Slack und andere Programme
+
+Unter *Einstellungen → Teams & Slack* schickt Nexus Störungen in einen Kanal, den das ganze Team liest. Für jeden Kanal wählen Admins aus, was dort ankommt, bei Netzwerkgeräten auf Wunsch nur die aus bestimmten [Benachrichtigungsgruppen](#benachrichtigungsgruppen). Das ist unabhängig davon, was einzelne Personen für sich eingestellt haben. Persönliche Meldungen wie Termine landen nie in einem Kanal.
+
+- **Microsoft Teams:** Leg beim Kanal über *… → Workflows* einen Webhook an, mit der Vorlage „Send webhook alerts to a channel“. Die früheren Webhooks über „Connectors“ hat Microsoft im Mai 2026 abgeschaltet.
+- **Slack:** Leg unter [api.slack.com/apps](https://api.slack.com/apps) eine App mit *Incoming Webhooks* an.
+- **Anderes Programm:** Nexus schickt jede Meldung einzeln als JSON per POST, zum Beispiel an ein Ticketsystem oder n8n. Ein Schlüssel geht auf Wunsch als `Authorization: Bearer …` mit.
+
+```json
+{
+  "id": "0d4c1f0e-6b0b-4b52-9d0e-0c9f3a1f7a55",
+  "app": "Nexus",
+  "event": "deviceDown",
+  "level": "error",
+  "source": "Netzwerk",
+  "title": "Fehler · Netzwerk",
+  "message": "\"switch-1\" ist nicht erreichbar",
+  "time": "2026-12-29T09:15:00.000Z",
+  "devices": [{ "id": 3, "name": "switch-1", "ip": "10.0.0.2", "groups": ["Büro"] }]
+}
+```
+
+`level` ist `error`, `warning` oder `ok` (wieder in Ordnung), beim Testen `test`. `devices` ist bei allem leer, was kein Netzwerkgerät betrifft.
+
+Ist die Gegenstelle nicht erreichbar, versucht Nexus es rund 50 Minuten lang wieder, bei anderen Programmen immer mit derselben `id`. Ein Neustart von Nexus verwirft, was noch wartet. Teams und Slack begrenzen die Zahl der Nachrichten, deshalb fasst Nexus dort zusammen, was gleichzeitig passiert. Bisher sind Teams und Slack nur mit nachgebauten Diensten getestet. Klappt etwas nicht, melde es bitte auf GitHub.
+
 ### Zwei-Faktor-Pflicht
 
 Jede Person kann die Zwei-Faktor-Anmeldung unter *Einstellungen → Sicherheit* selbst einschalten. Unter *Einstellungen → Benutzer* machst du sie zur Pflicht, für Admins oder für alle. Wer sie noch nicht hat, richtet sie bei der nächsten Anmeldung ein und kommt vorher nicht weiter.
@@ -227,7 +253,7 @@ Beim ersten Start oder später unter *Einstellungen → Module* schaltet *Untern
 | TMDB (Filme & Serien) | nur nach einer Vereinbarung mit TMDB |
 | IGDB (Spiele) | nur nach einer Vereinbarung mit IGDB |
 
-Mehr für den Betrieb: [Gruppen](#gruppen), [Meldungen](#meldungen), [Zwei-Faktor-Pflicht](#zwei-faktor-pflicht), [Anmeldung mit dem Firmenkonto](#anmeldung-mit-dem-firmenkonto), [Protokoll](#protokoll) und [Inventar](#inventar) mit Ausgabe an Mitarbeiter.
+Mehr für den Betrieb: [Gruppen](#gruppen), [Meldungen](#meldungen), [Teams und Slack](#teams-slack-und-andere-programme), [Zwei-Faktor-Pflicht](#zwei-faktor-pflicht), [Anmeldung mit dem Firmenkonto](#anmeldung-mit-dem-firmenkonto), [Protokoll](#protokoll) und [Inventar](#inventar) mit Ausgabe an Mitarbeiter.
 
 ## HTTPS
 

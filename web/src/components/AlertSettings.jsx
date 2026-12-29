@@ -8,7 +8,7 @@ import { NumberRow, Pill, RowsHead, SetCard, SetRow, ToggleRow, hourOptions, wee
 import { toast } from './ui.jsx';
 
 // [key, title, description, the module it takes]. What a key means is told in server/src/alertchoice.js.
-const HOMELAB = [
+export const HOMELAB = [
   ['serviceDown', 'Dienste', 'Nicht erreichbar / wieder erreichbar', 'services'],
   ['certs', 'Zertifikate', 'Das Zertifikat eines Dienstes läuft bald ab', 'services'],
   ['proxmoxDown', 'Proxmox', 'Ein Node ist nicht erreichbar / wieder erreichbar', 'proxmox'],
@@ -23,7 +23,7 @@ const HOMELAB = [
   ['warranty', 'Garantien', 'Die Garantie eines Eintrags im Inventar läuft bald ab', 'inventory'],
   ['loans', 'Überfällige Rückgaben', 'Etwas Ausgegebenes aus dem Inventar ist nicht rechtzeitig zurück', 'inventory'],
 ];
-const DEVICES = [
+export const DEVICES = [
   ['deviceDown', 'Ausfälle', 'Nicht erreichbar / wieder erreichbar'],
   ['deviceLimits', 'Auslastung und Temperatur', 'Fünf Minuten lang über einem Schwellenwert'],
   ['deviceEvents', 'Ports, Neustarts und SNMP', 'Ein überwachter Port fällt auf, ein Gerät startet neu oder SNMP antwortet nicht mehr'],
@@ -45,7 +45,7 @@ const THRESHOLDS = [
   ['warrantyDays', 'Garantie-Warnung', 'So viele Tage vor Ablauf', 'Tage', 1, 365, 'inventory'],
   ['certDays', 'Zertifikats-Warnung', 'So viele Tage vor Ablauf, 0 = aus', 'Tage', 0, 90, 'services'],
 ];
-const offered = (list) => list.filter(([, , , on]) => (typeof on === 'function' ? on() : moduleOn(on)));
+export const offered = (list) => list.filter(([, , , on]) => (typeof on === 'function' ? on() : moduleOn(on)));
 const thresholds = () => (isAdmin() ? THRESHOLDS.filter((t) => moduleOn(t[6])) : []);
 
 /** for the search in the settings: is this card there? */
@@ -145,7 +145,7 @@ export default function AlertSettings({ saved, value: v, set, mailOk, onGroups }
 
   return (
     <>
-      <SetCard title="Kanäle" description="Was dir gemeldet wird und wohin, stellst du hier für dich ein. Andere Benutzer haben ihre eigene Auswahl.">
+      <SetCard title="Kanäle" description={<>Was dir gemeldet wird und wohin, stellst du hier für dich ein. Andere Benutzer haben ihre eigene Auswahl.{isAdmin() && <> Störungen für das ganze Team schickst du unter <Link to="/settings/channels">Teams & Slack</Link> in einen Kanal.</>}</>}>
         <div className="set-rows">
           <SetRow title="Dashboard" description="Welche Einträge in der Liste „Meldungen“ stehen">
             <select value={v.dashboard} onChange={(e) => set('dashboard', e.target.value)} aria-label="Meldungen auf dem Dashboard" style={{ width: 'auto' }}>

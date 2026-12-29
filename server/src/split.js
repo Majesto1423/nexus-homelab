@@ -10,7 +10,7 @@ import Database from 'better-sqlite3';
 export const COMMON_TABLES = new Set([
   'users', 'user_groups', 'user_group_members', 'user_logins', 'sessions', 'login_attempts', 'settings', 'alerts', 'audit_log', 'shares', 'board_shares',
   'services', 'service_checks', 'docs', 'doc_versions', 'inventory', 'inventory_boards', 'inventory_files', 'inventory_loans', 'racks', 'rack_devices', 'rack_cables',
-  'subnets', 'net_devices', 'net_metrics', 'net_metrics_15', 'net_traffic', 'net_traffic_15', 'net_neighbors', 'snmp_profiles', 'net_links', 'net_plans', 'notify_groups', 'notify_group_users', 'notify_group_devices', 'wan_checks', 'wan_outages', 'wan_ips', 'wan_speed',
+  'subnets', 'net_devices', 'net_metrics', 'net_metrics_15', 'net_traffic', 'net_traffic_15', 'net_neighbors', 'snmp_profiles', 'net_links', 'net_plans', 'notify_groups', 'notify_group_users', 'notify_group_devices', 'notify_channels', 'notify_channel_groups', 'wan_checks', 'wan_outages', 'wan_ips', 'wan_speed',
   'pve_backups', 'pve_backup_runs', 'pve_disks',
   'task_lists', 'tasks', 'task_log', 'events', 'event_people', 'waste_dates', 'planner_checks',
 ]);

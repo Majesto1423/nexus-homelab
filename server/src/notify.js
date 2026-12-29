@@ -1,13 +1,11 @@
 import { can } from './access.js';
-import { choice, DEVICE_KINDS, forAccounts, gets } from './alertchoice.js';
+import { choice, DEVICE_KINDS, forAccounts, gets, prefixOf } from './alertchoice.js';
+import { eachChannel, hears, sendToChannel, tellChannels } from './channels.js';
 import { allUsers, currentUser, db, getSetting, personalAlert, runAs } from './db.js';
 import { describeDevice } from './devicemail.js';
 import { mailReady, sendMail, SMTP_DEFAULTS } from './mailer.js';
 import { NTFY_DEFAULTS, sendNtfy } from './ntfy.js';
 import { HttpError, counted, logLine, text } from './util.js';
-
-const PREFIX = { ok: 'OK', warning: 'Warnung', test: 'Test' };
-export const prefixOf = (level) => PREFIX[level] || 'Fehler';
 
 const MAX_GROUPS = 100;
 
@@ -189,9 +187,19 @@ export function notifyDevice(kind, level, message, device) {
     const about = heard(kind, [device], c);
     if (about.size) send(c, { level, message, about, describe });
   });
+  tellChannels(kind, level, message, [device]);
 }
 
 const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names.at(-1)}` : names[0]);
+
+function behindText(level, news) {
+  const names = news.map((x) => `"${x.name}"`);
+  const causes = [...new Set(news.flatMap((x) => x.gates.map((g) => `"${g.name}"`)))];
+  const state = level === 'ok' ? 'wieder erreichbar' : `nicht erreichbar, weil ${list(causes)} ausgefallen ${causes.length > 1 ? 'sind' : 'ist'}`;
+  return news.length === 1 ? `${names[0]} ist ${state}` : `${news.length} Geräte sind ${state}: ${names.join(', ')}`;
+}
+// what is not a device is a Proxmox node
+const deviceOf = ({ key }) => Number(/^dev:(\d+)$/.exec(key)?.[1]) || null;
 
 /**
  * `items`: [{ id, name, gates: [{ key, name }] }], gates = the causes, which were reported. Whoever heard about a cause
@@ -203,20 +211,23 @@ export function notifyBehind(level, items) {
   forAccounts(() => {
     const c = choice();
     const about = heard('deviceDown', items.map((x) => x.id), c);
-    // what is not a device is a Proxmox node
-    const knows = ({ key }) => {
-      const cause = Number(/^dev:(\d+)$/.exec(key)?.[1]);
+    const knows = (gate) => {
+      const cause = deviceOf(gate);
       return cause ? heard('deviceDown', [cause], c).size > 0 : ways(c).all && gets('proxmoxDown', null, c);
     };
     const news = items.filter((x) => about.has(x.id) && !x.gates.some(knows));
     if (!news.length) return;
     for (const x of news) told.add(x.id);
-    const names = news.map((x) => `"${x.name}"`);
-    const causes = [...new Set(news.flatMap((x) => x.gates.map((g) => `"${g.name}"`)))];
-    const state = level === 'ok' ? 'wieder erreichbar' : `nicht erreichbar, weil ${list(causes)} ausgefallen ${causes.length > 1 ? 'sind' : 'ist'}`;
-    const message = news.length === 1 ? `${names[0]} ist ${state}` : `${news.length} Geräte sind ${state}: ${names.join(', ')}`;
+    const message = behindText(level, news);
     personalAlert('Netzwerk', message, level);
     send(c, { level, message, about: new Map(news.map((x) => [x.id, about.get(x.id)])), describe });
+  });
+  eachChannel((c) => {
+    const knows = (gate) => { const cause = deviceOf(gate); return cause ? hears(c, 'deviceDown', cause) : hears(c, 'proxmoxDown'); };
+    const news = items.filter((x) => hears(c, 'deviceDown', x.id) && !x.gates.some(knows));
+    if (!news.length) return;
+    for (const x of news) told.add(x.id);
+    sendToChannel(c, 'deviceDown', level, behindText(level, news), news.map((x) => x.id));
   });
   return told;
 }

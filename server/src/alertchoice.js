@@ -26,6 +26,8 @@ export const KINDS = {
 export const DEVICE_KINDS = Object.keys(KINDS).filter((kind) => KINDS[kind].device);
 // sent to one account only
 const PERSONAL = ['eventReminders', 'taskReminders', 'events', 'shares', 'lent', 'wishPrices'];
+const PREFIX = { ok: 'OK', warning: 'Warnung', test: 'Test' };
+export const prefixOf = (level) => PREFIX[level] || 'Fehler';
 const LISTS = { dashboard: ['all', 'chosen'], devices: ['all', 'groups'] };
 
 const memberships = () => db.prepare('SELECT group_id AS id, muted FROM notify_group_users WHERE user_id = ? ORDER BY group_id').all(currentUser().id);
@@ -71,10 +73,13 @@ function safely(user, fn) {
 }
 export const forAccounts = (fn) => allUsers().forEach((user) => safely(user, () => fn(user)));
 
-/** Is there anybody who wants to know? If not, it is neither stored nor remembered as told. Before the first account it is. */
+const inChannel = (kind) => Boolean(db.prepare(`SELECT 1 FROM notify_channels c WHERE NOT c.paused AND EXISTS (SELECT 1 FROM json_each(c.kinds) WHERE value = @kind)
+  AND (NOT @device OR c.devices = 'all' OR EXISTS (SELECT 1 FROM notify_channel_groups g WHERE g.channel_id = c.id))`).get({ kind, device: KINDS[kind].device ? 1 : 0 }));
+
+/** Is there anybody, or a channel, who wants to know? If not, it is neither stored nor remembered as told. Before the first account it is. */
 export function wanted(kind) {
   const users = allUsers();
-  return !users.length || users.some((user) => safely(user, () => reaches(kind, choice())));
+  return !users.length || inChannel(kind) || users.some((user) => safely(user, () => reaches(kind, choice())));
 }
 
 /** `b`: only what changed. The rest of the page is stored with it, so what somebody saw there stays. */

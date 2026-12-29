@@ -19,6 +19,7 @@ import { setNodeWindows, nodeMaintenance } from '../pvemaint.js';
 import { openConsole } from '../console.js';
 import { markIntentional } from '../monitor.js';
 import { mailAddress, sendMail, SMTP_DEFAULTS, testMessage } from '../mailer.js';
+import { channelList } from '../channels.js';
 import { chooseGroups, myGroups } from '../notify.js';
 import { sendNtfy, NTFY_DEFAULTS } from '../ntfy.js';
 import * as immich from '../immich.js';
@@ -228,6 +229,7 @@ function masked() {
       return { ...c, token: '', hasToken: Boolean(c.token) };
     })(),
     ...messages(),
+    channels: channelList(),
     updates: updateInfo(),
     backup: backupState(),
     sso: ssoInfo(),
