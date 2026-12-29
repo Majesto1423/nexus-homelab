@@ -2,6 +2,15 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 26.12.5 – 29.12.2026
+
+- Dashboard: Ein einzelnes Dashboard kannst du jetzt für andere Benutzer freigeben. Der Knopf „Teilen“ steht neben „Anpassen“, sobald es mehr als ein Konto gibt. Bei den anderen erscheint es als weiterer Reiter, und sie bekommen eine Meldung.
+- Dashboard: Geteilt wird nur, welche Module wo liegen. Jeder sieht darauf die Module, die sein Konto öffnen darf, und bei privaten Modulen wie Finanzen oder Essen seine eigenen Daten. Ändern kannst es nur du, die anderen können sich eine Kopie anlegen.
+- Musik: Die Suche stürzt nicht mehr ab, wenn du bei angezeigten Treffern den Filter wechselst, zum Beispiel von Künstlern zu Songs.
+- Verbindungen: Zu Proxmox, UniFi, Home Assistant, Immich, Jellyfin und den überwachten Diensten spricht Nexus bei HTTPS jetzt HTTP/2, wenn die Gegenstelle es anbietet. Dahinter steht das Paket undici 8.
+- Oberfläche: Sie läuft jetzt mit React 19. Am Aussehen und an der Bedienung ändert sich dadurch nichts.
+- Die Datenbank bekommt eine neue Tabelle, deine Daten bleiben, wie sie sind. Zurück auf 26.12.4 kommst du auch ohne Backup, geteilte Dashboards sehen die anderen dort nicht mehr.
+
 ## 26.12.4 – 28.12.2026
 
 - E-Mails: Unter Einstellungen → Name & Firma lädst du jetzt ein Bild hoch, das als Signatur unter jeder E-Mail von Nexus steht, auch unter Einladungen. Die Breite stellst du mit einem Regler ein, eine Vorschau zeigt das Ergebnis.
