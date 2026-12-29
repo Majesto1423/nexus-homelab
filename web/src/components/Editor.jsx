@@ -1,16 +1,10 @@
 import { useRef } from 'react';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent, Extension, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
-import Link from '@tiptap/extension-link';
-import Underline from '@tiptap/extension-underline';
-import Placeholder from '@tiptap/extension-placeholder';
-import Table from '@tiptap/extension-table';
-import TableRow from '@tiptap/extension-table-row';
-import TableHeader from '@tiptap/extension-table-header';
-import TableCell from '@tiptap/extension-table-cell';
-import TaskList from '@tiptap/extension-task-list';
-import TaskItem from '@tiptap/extension-task-item';
+import { OrderedList, TaskItem, TaskList } from '@tiptap/extension-list';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
+import { Placeholder } from '@tiptap/extensions';
 import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, Heading1, Heading2, Heading3, List, ListOrdered, ListChecks,
   Quote, Code, SquareCode, Link as LinkIcon, ImagePlus, Table as TableIcon, Minus, Undo, Redo, Rows3, Columns3, Trash2,
@@ -43,19 +37,29 @@ function toHref(typed) {
   return `${/^[\d.]+$|^\[/.test(host) || !host.includes('.') ? 'http' : 'https'}://${s}`;
 }
 
+// Tiptap 3 sees no text in a line break, so **bold** typed right after one (Shift+Enter) would stay as it is
+const BreakAsText = Extension.create({
+  name: 'breakAsText',
+  extendNodeSchema: (node) => (node.name === 'hardBreak' ? { leafText: () => '\n' } : {}),
+});
+
 export default function Editor({ content, onChange, placeholder, minimal = false, readOnly = false }) {
   const fileInput = useRef();
   const editor = useEditor({
     editable: !readOnly,
+    // the toolbar shows what the cursor stands in
+    shouldRerenderOnTransaction: true,
     extensions: [
-      StarterKit,
-      Underline,
+      // trailingNode would add an empty line to every text as soon as it is opened
+      StarterKit.configure({ link: { openOnClick: false, autolink: true }, orderedList: false, trailingNode: false }),
+      // its plugin turns pasted text like „24. Dezember“ into a list, even inside a code block
+      OrderedList.extend({ addProseMirrorPlugins: () => [] }),
+      BreakAsText,
       Image.configure({ inline: false }),
-      Link.configure({ openOnClick: false, autolink: true }),
       Placeholder.configure({ placeholder: placeholder || 'Hier schreiben… Bilder kannst du einfach hineinziehen oder einfügen.' }),
       Table.configure({ resizable: true }),
       TableRow, TableHeader, TableCell,
-      TaskList, TaskItem.configure({ nested: true }),
+      TaskList, TaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => `Erledigt: ${node.firstChild?.textContent || 'leerer Punkt'}` } }),
     ],
     content,
     editorProps: {
