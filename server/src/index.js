@@ -79,14 +79,17 @@ const perMinute = { windowMs: 60000, standardHeaders: 'draft-7', legacyHeaders: 
 const strangers = rateLimit({ ...perMinute, limit: 3000 });
 const accounts = rateLimit({ ...perMinute, limit: 30000, keyGenerator: (req) => String(req.user.id) });
 
+// without a body Express leaves req.body undefined
+const jsonBody = (limit) => [express.json({ limit }), (req, res, next) => { req.body ??= {}; next(); }];
+
 app.get('/api/health', health);
 // only small bodies before the session check: nobody without a login can make the server read 25 MB of JSON
-app.use('/api/auth', strangers, express.json({ limit: '100kb' }), authRouter);
+app.use('/api/auth', strangers, jsonBody('100kb'), authRouter);
 // the secret token in the address replaces the login
 app.use('/ics', strangers);
 app.use(icsRouter);
 app.use('/api', requireAuth, accounts);
-app.use('/api', (req, res, next) => { clearTimeout(req.arrival); next(); }, secondFactorFirst, express.json({ limit: '25mb' }), readOwner, (req, res, next) => runAs(req.user, next), guard, audit, asOwner);
+app.use('/api', (req, res, next) => { clearTimeout(req.arrival); next(); }, secondFactorFirst, jsonBody('25mb'), readOwner, (req, res, next) => runAs(req.user, next), guard, audit, asOwner);
 app.use('/api', (req, res, next) => {
   if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return next();
   const { send } = res;
@@ -183,7 +186,8 @@ if (fs.existsSync(indexFile)) {
 app.use(onError);
 
 const port = Number(process.env.PORT) || 3000;
-const server = app.listen(port, '0.0.0.0', () => {
+const server = app.listen(port, '0.0.0.0', (err) => {
+  if (err) throw err;
   console.log(`Nexus läuft auf Port ${port} (Daten: ${DATA_DIR})`);
   startMonitors();
   startWan();

@@ -1,5 +1,5 @@
 import express from 'express';
-import { ah, imageProxy } from '../util.js';
+import { ah, imageProxy, where } from '../util.js';
 import * as sp from '../spotify.js';
 
 export const spotifyRouter = express.Router();
@@ -28,10 +28,10 @@ spotifyRouter.post('/spotify/disconnect', (req, res) => {
 
 spotifyRouter.get('/spotify/home', ah(async (req, res) => res.json(await sp.home(req.query.range))));
 spotifyRouter.get('/spotify/search', ah(async (req, res) => res.json(await sp.search(req.query.q, req.query.type, req.query.offset))));
-spotifyRouter.get('/spotify/album/:id([A-Za-z0-9]+)', ah(async (req, res) => res.json(await sp.album(req.params.id))));
-spotifyRouter.get('/spotify/artist/:id([A-Za-z0-9]+)', ah(async (req, res) => res.json(await sp.artist(req.params.id))));
+spotifyRouter.get('/spotify/album/:id', where({ id: /^[a-z0-9]+$/i }), ah(async (req, res) => res.json(await sp.album(req.params.id))));
+spotifyRouter.get('/spotify/artist/:id', where({ id: /^[a-z0-9]+$/i }), ah(async (req, res) => res.json(await sp.artist(req.params.id))));
 spotifyRouter.get('/spotify/playlists', ah(async (req, res) => res.json(await sp.playlists())));
-spotifyRouter.get('/spotify/playlist/:id([A-Za-z0-9]+)', ah(async (req, res) => res.json(await sp.playlist(req.params.id))));
+spotifyRouter.get('/spotify/playlist/:id', where({ id: /^[a-z0-9]+$/i }), ah(async (req, res) => res.json(await sp.playlist(req.params.id))));
 spotifyRouter.get('/spotify/saved', ah(async (req, res) => res.json(await sp.saved(req.query.offset))));
 
 spotifyRouter.get('/spotify/player', ah(async (req, res) => res.json(await sp.player())));
@@ -49,7 +49,7 @@ spotifyRouter.get('/spotify/lyrics/:id', ah(async (req, res) => {
 }));
 
 spotifyRouter.get('/spotify/queue', ah(async (req, res) => res.json(await sp.queue())));
-spotifyRouter.post('/spotify/review/:year(\\d{4})/playlist', ah(async (req, res) => res.json(await sp.saveYearPlaylist(req.params.year, req.body?.limit))));
+spotifyRouter.post('/spotify/review/:year/playlist', where({ year: /^\d{4}$/ }), ah(async (req, res) => res.json(await sp.saveYearPlaylist(req.params.year, req.body?.limit))));
 
 spotifyRouter.get('/spotify/ratings', (req, res) => res.json({ items: sp.ratings(), playlist: sp.playlistInfo(), yearPlaylists: sp.yearPlaylists() }));
 spotifyRouter.put('/spotify/ratings/:id', ah(async (req, res) => res.json(await sp.rateTrack(req.params.id, req.body || {}))));

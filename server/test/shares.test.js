@@ -101,6 +101,18 @@ test('nothing but the shared trip is open', async () => {
   assert.equal((await ok(anna.get(`/api/travel/trips/${other.id}`))).items.length, 1);
 });
 
+test('a guest cannot delete from the finances of the owner', async () => {
+  const booking = await ok(anna.post(`/api/travel/trips/${trip.id}/bookings`, { kind: 'stay', title: 'Pension', start_date: '2027-05-01', cost: 80 }));
+  await ok(anna.post(`/api/travel/trips/${trip.id}/finance`, { entries: [{ type: 'booking', id: booking.id }] }));
+  const booked = async () => (await ok(anna.get('/api/finance/transactions'))).filter((t) => t.amount === 80);
+  const [tx] = await booked();
+  assert.ok(tx);
+  await ok(ben.del(of(`/travel/bookings/${booking.id}?finance=delete`)));
+  assert.equal((await ok(anna.get(`/api/travel/trips/${trip.id}`))).bookings.some((b) => b.id === booking.id), false);
+  assert.deepEqual(await booked(), [tx]);
+  await ok(anna.del(`/api/finance/transactions/${tx.id}`));
+});
+
 test('a shared shopping list, and whoever shops pays', async () => {
   await ok(anna.put(`/api/food/lists/${list.id}/share`, { people: [ids.ben] }));
   const shared = (await ok(ben.get('/api/food/meta'))).lists.find((l) => l.owner);

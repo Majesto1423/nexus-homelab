@@ -8,7 +8,7 @@ import { SMTP_DEFAULTS, mailAddress, mailReady, sendMail } from '../mailer.js';
 import { brandName } from '../brand.js';
 import { MODULES } from '../modules.js';
 import { hashPassword } from '../passwords.js';
-import { HttpError, ah, text, trimSlashes } from '../util.js';
+import { HttpError, ah, text, trimSlashes, where, NUMBER } from '../util.js';
 
 export const usersRouter = express.Router();
 usersRouter.use('/users', adminOnly);
@@ -143,7 +143,7 @@ usersRouter.post('/users', ah(async (req, res) => {
   res.json({ ...answer(req), invitation });
 }));
 
-usersRouter.post('/users/:id(\\d+)/invite', ah(async (req, res) => {
+usersRouter.post('/users/:id/invite', where({ id: NUMBER }), ah(async (req, res) => {
   const user = find(req.params.id);
   const origin = originOf(req.body?.url);
   if (db.prepare('SELECT joined_at FROM shared.users WHERE id = ?').get(user.id).joined_at) throw new HttpError(400, `${user.username} benutzt das Konto schon. Ein vergessenes Passwort setzt du zurück.`);
@@ -153,7 +153,7 @@ usersRouter.post('/users/:id(\\d+)/invite', ah(async (req, res) => {
   res.json({ ...answer(req), invitation });
 }));
 
-usersRouter.put('/users/:id(\\d+)', (req, res) => {
+usersRouter.put('/users/:id', where({ id: NUMBER }), (req, res) => {
   const user = find(req.params.id);
   const b = req.body || {};
   const username = 'username' in b ? checkName(b.username, user.id) : user.username;
@@ -184,7 +184,7 @@ usersRouter.put('/users/:id(\\d+)', (req, res) => {
   res.json(answer(req));
 });
 
-usersRouter.post('/users/:id(\\d+)/reset', ah(async (req, res) => {
+usersRouter.post('/users/:id/reset', where({ id: NUMBER }), ah(async (req, res) => {
   const user = find(req.params.id);
   if (user.id === req.user.id) throw new HttpError(400, 'Das eigene Passwort änderst du unter Sicherheit');
   const { password, twofactor } = req.body || {};
@@ -231,7 +231,7 @@ usersRouter.post('/users/groups', (req, res) => {
   record('users', 'Gruppe angelegt', name, [...rightsChanged(null, perms), ...(members.length ? [{ f: 'Mitglieder', a: '', b: nameList(members) }] : [])]);
   res.json({ ...answer(req), id });
 });
-usersRouter.put('/users/groups/:id(\\d+)', (req, res) => {
+usersRouter.put('/users/groups/:id', where({ id: NUMBER }), (req, res) => {
   const group = needGroup(req.params.id);
   const b = req.body || {};
   const name = 'name' in b ? groupName(b.name, group.id) : group.name;
@@ -247,7 +247,7 @@ usersRouter.put('/users/groups/:id(\\d+)', (req, res) => {
   if (detail.length) record('users', 'Gruppe geändert', name, detail);
   res.json(answer(req));
 });
-usersRouter.delete('/users/groups/:id(\\d+)', (req, res) => {
+usersRouter.delete('/users/groups/:id', where({ id: NUMBER }), (req, res) => {
   const group = needGroup(req.params.id);
   const members = membersOf(group.id);
   db.prepare('DELETE FROM shared.user_groups WHERE id = ?').run(group.id);
@@ -273,7 +273,7 @@ usersRouter.put('/users/twofactor', (req, res) => {
 });
 
 // what the person added to common modules stays
-usersRouter.delete('/users/:id(\\d+)', (req, res) => {
+usersRouter.delete('/users/:id', where({ id: NUMBER }), (req, res) => {
   const user = find(req.params.id);
   if (user.id === req.user.id) throw new HttpError(400, 'Das eigene Konto kannst du nicht löschen');
   if (user.admin && !otherAdmin(user.id)) throw new HttpError(400, 'Mindestens ein Konto muss Admin bleiben');

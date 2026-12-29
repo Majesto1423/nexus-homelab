@@ -43,7 +43,7 @@ test('a file whose name starts with a dot can be downloaded', async () => {
   const r = await admin.get('/api/files/download?path=.notizen');
   assert.equal(r.status, 200);
   assert.equal(String(r.data), 'geheim');
-  assert.match(r.headers.get('content-disposition'), /filename=".notizen"/);
+  assert.match(r.headers.get('content-disposition'), /filename="?\.notizen"?$/);
 });
 
 test('uploads that are read in memory have a limit together', async () => {

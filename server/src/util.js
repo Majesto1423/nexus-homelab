@@ -10,6 +10,10 @@ export class HttpError extends Error {
 // Express 4 does not forward rejected promises to the error handler on its own.
 export const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
+/** goes on to the next route if a part of the address does not look right, so /media/stats is not taken for an id */
+export const where = (rules) => (req, res, next) => next(Object.entries(rules).every(([name, re]) => re.test(req.params[name])) ? undefined : 'route');
+export const NUMBER = /^\d+$/;
+
 // multer limits each file, this limits all files of a request together
 export const uploadLimit = (mb) => (req, res, next) => next(
   Number(req.headers['content-length']) > mb * 1024 * 1024 ? new HttpError(413, `Zusammen sind die Dateien zu groß, höchstens ${mb} MB auf einmal`) : undefined,

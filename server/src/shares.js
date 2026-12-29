@@ -115,7 +115,9 @@ export function asOwner(req, res, next) {
     if (req.method !== 'GET' && !share.edit) return res.status(403).json({ error: 'Du darfst das nur ansehen', code: 'forbidden' });
     req.mayEdit = Boolean(share.edit) && can(KINDS[kind].area, 'edit', req.user);
     // the finances behind it stay with the owner
-    delete req.query.finance;
+    const { finance, ...query } = req.query;
+    // Express reads the address again on every access, so deleting from it changes nothing
+    Object.defineProperty(req, 'query', { value: query });
     return next();
   });
 }

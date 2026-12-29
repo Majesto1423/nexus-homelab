@@ -8,7 +8,7 @@ import { IMAGES_DIR, SHARED_FILES_DIR, SHARED_FOLDER, filesRoot, keepUser, runAs
 import {
   TRASH_DAYS, discard, dropVersions, forgetTrash, forgetVersion, keepVersion, moveInto, renameVersions, trashEntry, trashSize, trashed, versionEntry, versionsOf,
 } from '../trash.js';
-import { HttpError, ah } from '../util.js';
+import { HttpError, ah, where } from '../util.js';
 import { fetchFile } from '../webfetch.js';
 
 export const filesRouter = express.Router();
@@ -155,7 +155,7 @@ filesRouter.get('/files/trash', (req, res) => {
     .map((e) => ({ ...shownTrash(e), mayPurge: e.place === 'own' || req.user.admin }));
   res.json({ days: TRASH_DAYS, items });
 });
-filesRouter.post('/files/trash/:place(own|shared)/:id/restore', (req, res) => {
+filesRouter.post('/files/trash/:place/:id/restore', where({ place: /^(own|shared)$/i }), (req, res) => {
   const entry = trashEntry('file', req.params.place, req.params.id);
   const root = rootOf(entry.place);
   const parent = resolveInside(root, entry.path);
@@ -173,7 +173,7 @@ function purgeFile(entry, req) {
   if (!fs.existsSync(resolveInside(rootOf(entry.place), rel))) dropVersions(entry.place, rel);
   if (entry.place === 'shared') record('files', 'Endgültig gelöscht', `${SHARED_FOLDER}/${rel}`);
 }
-filesRouter.delete('/files/trash/:place(own|shared)/:id', (req, res) => {
+filesRouter.delete('/files/trash/:place/:id', where({ place: /^(own|shared)$/i }), (req, res) => {
   purgeFile(trashEntry('file', req.params.place, req.params.id), req);
   res.json({ ok: true });
 });

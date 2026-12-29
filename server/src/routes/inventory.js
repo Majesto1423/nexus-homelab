@@ -13,7 +13,7 @@ import { amount, check, day, notes, string } from '../fields.js';
 import { moduleJob } from '../modules.js';
 import { alert } from '../monitor.js';
 import { tell } from '../tell.js';
-import { HttpError, ah, isDate, isoDay, optDate, ownKey, parseAmount, text, uploadLimit } from '../util.js';
+import { HttpError, ah, isDate, isoDay, optDate, ownKey, parseAmount, text, uploadLimit, where, NUMBER } from '../util.js';
 
 export const FILES_DIR = path.join(DATA_DIR, 'inventory-files');
 fs.mkdirSync(FILES_DIR, { recursive: true });
@@ -385,4 +385,4 @@ inventoryRouter.post('/inventory/import', (req, res) => {
   return res.json({ ...answer, done: items.length });
 });
 
-inventoryRouter.get('/inventory/:id(\\d+)', (req, res) => res.json(detail(req.params.id)));
+inventoryRouter.get('/inventory/:id', where({ id: NUMBER }), (req, res) => res.json(detail(req.params.id)));

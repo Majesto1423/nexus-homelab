@@ -1,5 +1,5 @@
 import express from 'express';
-import { ah } from '../util.js';
+import { ah, where, NUMBER } from '../util.js';
 import * as media from '../media.js';
 import * as jellyfin from '../jellyfin.js';
 
@@ -16,7 +16,7 @@ mediaRouter.get('/media/tmdb/:kind/:tmdbId', ah(async (req, res) => res.json(jf(
 mediaRouter.get('/media/suggestions', ah(async (req, res) => res.json(await media.suggestions(req.query.kind, { onlyMine: req.query.mine === '1' }))));
 mediaRouter.get('/media/stats', (req, res) => res.json(media.stats(req.query.year)));
 mediaRouter.get('/media/services', ah(async (req, res) => res.json(await media.availableServices())));
-mediaRouter.get('/media/providers/:kind/:tmdbId(\\d+)', ah(async (req, res) => {
+mediaRouter.get('/media/providers/:kind/:tmdbId', where({ tmdbId: NUMBER }), ah(async (req, res) => {
   if (!['movie', 'tv'].includes(req.params.kind)) return res.status(400).json({ error: 'Ungültiger Titel' });
   const p = await media.providersOf(req.params.kind, Number(req.params.tmdbId));
   res.json({ ...p, mine: media.mineOf(p) });
@@ -40,20 +40,20 @@ mediaRouter.post('/media', ah(async (req, res) => {
   jellyfin.pushChange(null, x);
   res.json(jf(x));
 }));
-mediaRouter.get('/media/:id(\\d+)', (req, res) => res.json(jf(media.get(req.params.id))));
-mediaRouter.put('/media/:id(\\d+)', (req, res) => {
+mediaRouter.get('/media/:id', where({ id: NUMBER }), (req, res) => res.json(jf(media.get(req.params.id))));
+mediaRouter.put('/media/:id', where({ id: NUMBER }), (req, res) => {
   const before = media.get(req.params.id);
   const x = media.update(req.params.id, req.body || {});
   jellyfin.pushChange(before, x);
   res.json(jf(x));
 });
-mediaRouter.delete('/media/:id(\\d+)', (req, res) => {
+mediaRouter.delete('/media/:id', where({ id: NUMBER }), (req, res) => {
   media.remove(req.params.id);
   res.json({ ok: true });
 });
-mediaRouter.post('/media/:id(\\d+)/refresh', ah(async (req, res) => res.json(jf(await media.refresh(req.params.id)))));
-mediaRouter.get('/media/:id(\\d+)/season/:n(\\d+)', ah(async (req, res) => res.json(await media.season(req.params.id, req.params.n))));
-mediaRouter.post('/media/:id(\\d+)/episodes', (req, res) => {
+mediaRouter.post('/media/:id/refresh', where({ id: NUMBER }), ah(async (req, res) => res.json(jf(await media.refresh(req.params.id)))));
+mediaRouter.get('/media/:id/season/:n', where({ id: NUMBER, n: NUMBER }), ah(async (req, res) => res.json(await media.season(req.params.id, req.params.n))));
+mediaRouter.post('/media/:id/episodes', where({ id: NUMBER }), (req, res) => {
   const before = media.get(req.params.id);
   const x = media.markEpisodes(req.params.id, req.body || {});
   jellyfin.pushChange(before, x);

@@ -2,7 +2,7 @@ import express from 'express';
 import { adminOnly, isAdmin } from '../access.js';
 import { mailReady, testMessage } from '../mailer.js';
 import { deleteGroup, groupList, people, saveGroup, testGroup } from '../notify.js';
-import { ah } from '../util.js';
+import { ah, where, NUMBER } from '../util.js';
 
 export const notifyRouter = express.Router();
 
@@ -14,15 +14,15 @@ notifyRouter.post('/notify-groups', adminOnly, (req, res) => {
   const id = saveGroup(null, req.body || {});
   res.json({ id, groups: all() });
 });
-notifyRouter.put('/notify-groups/:id(\\d+)', adminOnly, (req, res) => {
+notifyRouter.put('/notify-groups/:id', where({ id: NUMBER }), adminOnly, (req, res) => {
   const id = saveGroup(req.params.id, req.body || {});
   res.json({ id, groups: all() });
 });
-notifyRouter.delete('/notify-groups/:id(\\d+)', adminOnly, (req, res) => {
+notifyRouter.delete('/notify-groups/:id', where({ id: NUMBER }), adminOnly, (req, res) => {
   deleteGroup(req.params.id);
   res.json({ groups: all() });
 });
-notifyRouter.post('/notify-groups/:id(\\d+)/test', adminOnly, ah(async (req, res) => {
+notifyRouter.post('/notify-groups/:id/test', where({ id: NUMBER }), adminOnly, ah(async (req, res) => {
   let result;
   await testMessage(async () => { result = await testGroup(req.params.id); });
   res.json(result);

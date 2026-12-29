@@ -40,7 +40,7 @@ export const systemRouter = express.Router();
 
 systemRouter.get('/proxmox/overview', ah(async (req, res) => res.json({ ...(await overview()), health: healthSummary() })));
 
-systemRouter.get('/proxmox/rrd/:type/:vmid?', ah(async (req, res) => {
+systemRouter.get('/proxmox/rrd/:type{/:vmid}', ah(async (req, res) => {
   res.json(await rrd(req.params.type, req.params.vmid, String(req.query.timeframe || 'hour'), req.query.node ? String(req.query.node) : ''));
 }));
 
