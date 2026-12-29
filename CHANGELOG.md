@@ -2,6 +2,16 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 26.12.8 – 29.12.2026
+
+- Teams & Slack: Nexus schickt Störungen jetzt in einen Kanal, den das ganze Team liest. Du legst ihn unter Einstellungen → Teams & Slack an, eine Anleitung und ein Test-Knopf sind dabei. Das können nur Admins.
+- Teams & Slack: Für jeden Kanal wählst du aus, was dort ankommt, bei Netzwerkgeräten auf Wunsch nur die aus bestimmten Benachrichtigungsgruppen. Was einzelne Benutzer für sich eingestellt haben, bleibt davon unberührt. Persönliches wie Termine und Erinnerungen landet nie in einem Kanal.
+- Teams & Slack: Auch andere Programme können Meldungen bekommen, zum Beispiel ein Ticketsystem oder n8n. Nexus schickt sie als JSON an eine Adresse deiner Wahl, der Aufbau steht in der README.
+- Teams & Slack: Ist die Gegenstelle nicht erreichbar, versucht Nexus es rund 50 Minuten lang wieder. Schlägt es fehl, steht der Grund in den Einstellungen.
+- Teams und Slack sind bisher nur mit nachgebauten Diensten getestet. Klappt etwas nicht, melde es bitte auf GitHub.
+- Einstellungen: Hinweise, dass bei einer Benachrichtigungsgruppe Benutzer oder Geräte fehlen, sind jetzt farbig hervorgehoben.
+- Die Datenbank bekommt zwei neue Tabellen, deine Daten bleiben, wie sie sind. Zurück auf 26.12.7 kommst du auch ohne Backup, dort schickt Nexus dann nichts mehr in die Kanäle.
+
 ## 26.12.7 – 29.12.2026
 
 - Dashboard: Geteilte Dashboards können die anderen jetzt mitbearbeiten, also Module verschieben, vergrößern, hinzufügen und entfernen. Beim Teilen entscheidest du mit „Dürfen auch ändern“, ob sie das dürfen. Änderungen gelten für alle, löschen und für weitere Personen freigeben kannst nur du.
