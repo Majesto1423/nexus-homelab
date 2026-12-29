@@ -2,6 +2,14 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 26.12.9 – 29.12.2026
+
+- Netzwerk: Der Netzplan füllt jetzt das ganze Fenster von links nach rechts und bis zum unteren Rand. Die Abstände zwischen den Geräten wachsen mit, bei nur wenigen Geräten ist das begrenzt.
+- Netzwerk: Ziehst du das Fenster größer oder kleiner oder klappst die Seitenleiste ein, passt sich der Plan neu ein. In breiten Fenstern stehen VMs und Container in mehr Spalten, in schmalen in weniger.
+- Netzwerk: Hast du im Netzplan selbst gezoomt oder ihn verschoben, bleibt dein Ausschnitt stehen, bis du auf „Einpassen“ klickst. Geräte, die du von Hand gesetzt hast, behalten ihren Platz im Plan. Danach bleibt auch die Zahl der Spalten gleich, bis du „Neu anordnen“ wählst.
+- Netzwerk: Auf dem Handy bleibt der Netzplan lesbar groß, du schiebst ihn mit dem Finger. Das Modul auf dem Dashboard ist unverändert.
+- Die Datenbank bleibt unverändert. Zurück auf 26.12.8 kommst du auch ohne Backup, dort steht der Plan dann wieder in der Mitte.
+
 ## 26.12.8 – 29.12.2026
 
 - Teams & Slack: Nexus schickt Störungen jetzt in einen Kanal, den das ganze Team liest. Du legst ihn unter Einstellungen → Teams & Slack an, eine Anleitung und ein Test-Knopf sind dabei. Das können nur Admins.
