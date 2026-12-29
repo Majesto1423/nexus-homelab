@@ -2,6 +2,15 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 26.12.7 – 29.12.2026
+
+- Dashboard: Geteilte Dashboards können die anderen jetzt mitbearbeiten, also Module verschieben, vergrößern, hinzufügen und entfernen. Beim Teilen entscheidest du mit „Dürfen auch ändern“, ob sie das dürfen. Änderungen gelten für alle, löschen und für weitere Personen freigeben kannst nur du.
+- Dashboard: Was du mit 26.12.5 oder 26.12.6 geteilt hast, können die anderen weiter nur ansehen, bis du den Haken setzt.
+- Dashboard: Geteilte Reiter schiebt jeder bei sich an die Stelle, die ihm passt.
+- Dashboard: Ändern zwei Leute gleichzeitig dasselbe Dashboard, fragt Nexus beim Speichern nach, statt still zu überschreiben. Das gilt auch, wenn du dein eigenes auf zwei Geräten änderst.
+- Teilen: In Safari ging der erste Klick auf „Dürfen auch ändern“ daneben, auch bei Reisen und Einkaufslisten. Das ist behoben.
+- Die Datenbank bekommt ein neues Feld, deine Daten bleiben, wie sie sind. Zurück auf 26.12.6 kommst du auch ohne Backup, dort können die anderen geteilte Dashboards wieder nur ansehen.
+
 ## 26.12.6 – 29.12.2026
 
 - Texteditor: In Dokumenten und im Tagebuch verschwindet kein Text mehr, wenn in einer Zeile zwei Backticks (`) stehen und du weitertippst.
