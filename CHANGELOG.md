@@ -2,6 +2,16 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 26.12.6 – 29.12.2026
+
+- Texteditor: In Dokumenten und im Tagebuch verschwindet kein Text mehr, wenn in einer Zeile zwei Backticks (`) stehen und du weitertippst.
+- Texteditor: Ein Link endet jetzt am Leerzeichen und nimmt den folgenden Text nicht mehr mit.
+- Texteditor: Wechselst du die Art einer Liste, gilt das für die ganze Liste statt nur für einen Punkt. Die Rücktaste rückt leere Listenpunkte und leere Zeilen in Zitaten aus.
+- Texteditor: Dahinter steht jetzt Tiptap 3. Deine Texte bleiben, wie sie sind.
+- Dateien: AVIF- und HEIC-Bilder und Opus-Musik liefert Nexus jetzt mit dem richtigen Dateityp aus.
+- Server: Er läuft jetzt mit Express 5. An der Bedienung ändert sich dadurch nichts.
+- Die Datenbank bleibt unverändert. Zurück auf 26.12.5 kommst du auch ohne Backup.
+
 ## 26.12.5 – 29.12.2026
 
 - Dashboard: Ein einzelnes Dashboard kannst du jetzt für andere Benutzer freigeben. Der Knopf „Teilen“ steht neben „Anpassen“, sobald es mehr als ein Konto gibt. Bei den anderen erscheint es als weiterer Reiter, und sie bekommen eine Meldung.
