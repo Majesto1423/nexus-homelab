@@ -510,6 +510,8 @@ function SearchTab() {
     return () => { alive = false; };
   }, [term, type]);
 
+  // the old hits go in the same step, or they are drawn once as the new kind
+  const pickType = (v) => { if (v !== type) { setRes(null); setType(v); } };
   const more = () => {
     setBusy(true);
     api.get(`/api/spotify/search?type=${type}&q=${encodeURIComponent(term)}&offset=${res.next}`)
@@ -526,7 +528,7 @@ function SearchTab() {
           onKeyDown={(e) => e.key === 'Escape' && setQ('')} />
         {busy ? <div className="spinner sm" /> : q && <button className="mu-icon-btn" onClick={() => setQ('')} aria-label="Leeren"><X size={18} /></button>}
       </div>
-      <Pills value={type} onChange={setType} options={SEARCH_TYPES} label="Suchen nach" />
+      <Pills value={type} onChange={pickType} options={SEARCH_TYPES} label="Suchen nach" />
       <div className="mu-search-results">
         {error && <div className="mu-error">{error}</div>}
         {term.length < 2 && <div className="mu-hint-big"><Sparkles size={26} /><span>Songs, Alben, Künstler oder Playlists</span></div>}
