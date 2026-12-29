@@ -10,6 +10,7 @@ import { choice, saveChoice } from '../alertchoice.js';
 import { record } from '../audit.js';
 import { ah, HttpError, isoDay, trimSlashes } from '../util.js';
 import { backupState } from '../backup.js';
+import { keepBoardShares } from '../boardshares.js';
 import { ssoInfo } from '../sso.js';
 import { isCompany } from '../brand.js';
 import { VERSION } from '../updates.js';
@@ -188,6 +189,7 @@ systemRouter.put('/dashboard/layout', (req, res) => {
     const boards = cleanBoards(req.body.boards);
     if (!boards.length) boards.push({ id: 'main', label: 'Übersicht', items: [] });
     setSetting('dashboard', { version: 5, boards });
+    keepBoardShares(boards.map((b) => b.id));
     return res.json({ version: 5, boards });
   }
   const ids = new Set();
@@ -202,6 +204,7 @@ systemRouter.put('/dashboard/layout', (req, res) => {
     .filter((w) => w && typeof w.id === 'string' && /^[a-z0-9-]{1,40}$/.test(w.id) && !seen.has(w.id) && seen.add(w.id))
     .map((w) => ({ id: w.id, size: 's', section: valid.has(w.section) ? w.section : sections[0].id }));
   setSetting('dashboard', { version: 4, sections, widgets });
+  keepBoardShares([]);
   res.json({ version: 4, sections, widgets });
 });
 

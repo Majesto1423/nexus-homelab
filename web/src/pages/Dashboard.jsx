@@ -5,11 +5,12 @@ import {
   Boxes, Globe, AlertTriangle, CheckCircle2, ShieldAlert, Trash2, Images, Network, Server, Rocket, Pencil,
   ArrowLeft, ArrowRight, RotateCcw, Bell, Database, Activity, Plus, LayoutGrid, Sun, StickyNote, ArrowDownUp, Radar, House,
   PackageCheck, ShieldCheck, Gauge, FileClock, LockKeyhole, Coins, Bookmark, Clapperboard, Wallet, Music, CalendarCheck, CookingPot,
-  Plane, Gamepad2, CalendarDays, NotebookPen, Gift, Mail, Search, Cpu, MemoryStick, HardDrive, Router,
+  Plane, Gamepad2, CalendarDays, NotebookPen, Gift, Mail, Search, Cpu, MemoryStick, HardDrive, Router, Users, Copy,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { useFocusInside, useLayer } from '../leave.js';
-import { Bar, LoadError, Modal, Skeleton, TabRow, usePolled, toast } from '../components/ui.jsx';
+import { Bar, LoadError, Modal, Skeleton, TabRow, useBusy, usePolled, toast } from '../components/ui.jsx';
+import ShareDialog from '../components/ShareDialog.jsx';
 import PhotoSlideshow from '../components/PhotoSlideshow.jsx';
 import { ServiceIcon, openService, isPaused } from './Services.jsx';
 import {
@@ -333,6 +334,12 @@ const ALERT_TIME = (ts) => {
   return today ? d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
 };
 const BOARD_KEY = 'dash.board';
+const MAX_BOARDS = 20; // as in server/src/routes/system.js
+const layoutOf = (boards) => ({
+  boards: boards.map((b) => ({ id: b.id, label: b.label.trim() || 'Dashboard', items: b.items.map(({ id, x, y, w, h, own }) => ({ id, x, y, w, h, own })) })),
+});
+// a colon never occurs in the id of an own board
+const foreignBoards = (others) => (others || []).map((b) => ({ id: `${b.owner.id}:${b.id}`, sharedId: b.id, owner: b.owner, label: b.label, items: cleanItems(b.items) }));
 
 export default function Dashboard() {
   const { user } = useOutletContext() || {};
@@ -353,9 +360,17 @@ export default function Dashboard() {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState(null);
 
+  const { data: sharing, error: sharingError, reload: reloadSharing } = usePolled((signal) => api.get('/api/dashboard/shared', signal), 60000);
+  const foreign = useMemo(() => foreignBoards(sharing?.others), [sharing]);
+  const [share, setShare] = useState(null);
+  const [copying, onceCopy] = useBusy();
+
   const [boardsError, setBoardsError] = useState(null);
+  // the server only knows boards that were saved once, not the ones made up here for a new account
+  const [stored, setStored] = useState(false);
   const loadBoards = useCallback(() => api.get('/api/dashboard/layout').then((d) => {
     const b = readBoards(d);
+    setStored(d.version === 5);
     setBoards(b);
     setSaved(b);
     setBoardsError(null);
@@ -373,7 +388,9 @@ export default function Dashboard() {
   }, []);
 
   const wanted = params.get('d') || (() => { try { return localStorage.getItem(BOARD_KEY); } catch { return null; } })();
-  const board = boards?.find((b) => b.id === wanted) || boards?.[0] || null;
+  const tabs = boards ? [...boards, ...(editing ? [] : foreign)] : [];
+  const pending = !editing && wanted?.includes(':') && !sharing && !sharingError;
+  const board = tabs.find((b) => b.id === wanted) || (pending ? null : tabs[0]) || null;
   const openBoard = (id) => {
     try { localStorage.setItem(BOARD_KEY, id); } catch {}
     setParams((p) => { const n = new URLSearchParams(p); n.set('d', id); return n; }, { replace: true });
@@ -411,7 +428,8 @@ export default function Dashboard() {
   const removeBoard = (id) => {
     if (boards.length < 2) return;
     const b = boards.find((x) => x.id === id);
-    if (b.items.length && !window.confirm(`Dashboard „${b.label}“ mit ${b.items.length} ${b.items.length === 1 ? 'Modul' : 'Modulen'} löschen?`)) return;
+    const others = sharing?.shared[id];
+    if ((b.items.length || others) && !window.confirm(`Dashboard „${b.label}“ mit ${counted(b.items.length, 'Modul', 'Modulen')} löschen?${others ? ` Es verschwindet auch bei ${counted(others, 'Person', 'Personen')}, mit ${others === 1 ? 'der' : 'denen'} du es teilst.` : ''}`)) return;
     const rest = boards.filter((x) => x.id !== id);
     setBoards(rest);
     openBoard(rest[Math.max(0, boards.indexOf(b) - 1)].id);
@@ -420,12 +438,11 @@ export default function Dashboard() {
   const save = async () => {
     setSaving(true);
     try {
-      const d = await api.put('/api/dashboard/layout', {
-        boards: boards.map((b) => ({ id: b.id, label: b.label.trim() || 'Dashboard', items: b.items.map(({ id, x, y, w, h, own }) => ({ id, x, y, w, h, own })) })),
-      });
-      const b = readBoards(d);
+      const b = readBoards(await api.put('/api/dashboard/layout', layoutOf(boards)));
       setBoards(b);
       setSaved(b);
+      setStored(true);
+      reloadSharing();
       setEditing(false);
       setRenaming(null);
       toast('Dashboard gespeichert');
@@ -434,6 +451,30 @@ export default function Dashboard() {
     } finally {
       setSaving(false);
     }
+  };
+  const storeFirst = async () => {
+    if (stored) return;
+    await api.put('/api/dashboard/layout', layoutOf(boards));
+    setStored(true);
+  };
+  const copyBoard = onceCopy(async (from) => {
+    if (boards.length >= MAX_BOARDS) { toast(`Mehr als ${MAX_BOARDS} eigene Dashboards gehen nicht`, true); return; }
+    const id = `d-${Date.now().toString(36)}`;
+    try {
+      const b = readBoards(await api.put('/api/dashboard/layout', layoutOf([...boards, { id, label: from.label, items: tidy(from.items.filter((w) => widgetOn(w.id))) }])));
+      setBoards(b);
+      setSaved(b);
+      setStored(true);
+      setShare(null);
+      openBoard(id);
+      toast('Kopie angelegt, sie gehört dir');
+    } catch (e) { toast(e.message, true); }
+  });
+  const leftBoard = () => {
+    setShare(null);
+    openBoard(boards[0].id);
+    reloadSharing();
+    toast('Das Dashboard wird dir nicht mehr angezeigt');
   };
   const cancelEdit = () => { setBoards(saved); setEditing(false); setAdding(false); setRenaming(null); };
 
@@ -644,6 +685,8 @@ export default function Dashboard() {
 
   const timeText = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   const items = board ? tidy(board.items.filter((w) => widgetOn(w.id))) : [];
+  const sharedTo = (!board?.owner && sharing?.shared[board?.id]) || 0;
+  const shareTitle = board?.owner ? `Geteilt von ${board.owner.name}` : sharedTo ? `Geteilt mit ${counted(sharedTo, 'Person', 'Personen')}` : 'Dashboard teilen';
   const cells = {};
   for (const it of items) {
     cells[it.id] = (
@@ -666,7 +709,7 @@ export default function Dashboard() {
 
       <div className="dash-nav">
         <TabRow className="dash-tabs" role="tablist" aria-label="Dashboards" open={board?.id}>
-          {(boards || []).map((b) => (
+          {tabs.map((b) => (
             editing && renaming === b.id ? (
               <input key={b.id} className="dash-tab-name" value={b.label} autoFocus aria-label="Name des Dashboards"
                 onFocus={(e) => e.target.select()} onChange={(e) => renameBoard(b.id, e.target.value)}
@@ -674,15 +717,23 @@ export default function Dashboard() {
             ) : (
               <button key={b.id} role="tab" aria-selected={b.id === board?.id} className={b.id === board?.id ? 'on' : ''}
                 onClick={() => openBoard(b.id)} onDoubleClick={() => editing && setRenaming(b.id)}
-                title={editing ? 'Doppelklick zum Umbenennen' : undefined}>
+                title={editing ? 'Doppelklick zum Umbenennen' : b.owner ? `Geteilt von ${b.owner.name}` : undefined}>
+                {b.owner && <Users size={14} aria-hidden="true" />}
                 {b.label}
+                {b.owner && <span className="dash-tab-owner">{b.owner.name}</span>}
                 {editing && <span className="dash-tab-count">{b.items.length}</span>}
               </button>
             )
           ))}
           {editing && <button className="dash-tab-add" onClick={addBoard} title="Dashboard hinzufügen" aria-label="Dashboard hinzufügen"><Plus size={15} /></button>}
         </TabRow>
-        {!editing && boards && <button className="btn sm ghost dash-edit-btn" onClick={() => setEditing(true)} title="Dashboard anpassen" aria-label="Dashboard anpassen"><Pencil size={14} /> <span>Anpassen</span></button>}
+        {!editing && board && !board.owner && sharing?.people > 0 && (
+          <button className="btn sm ghost dash-edit-btn" onClick={() => setShare(board)} title={shareTitle} aria-label={shareTitle}>
+            <Users size={14} /> {sharedTo || ''} <span>{sharedTo ? (sharedTo === 1 ? 'Person' : 'Personen') : 'Teilen'}</span>
+          </button>
+        )}
+        {!editing && board && !board.owner && <button className="btn sm ghost dash-edit-btn" onClick={() => setEditing(true)} title="Dashboard anpassen" aria-label="Dashboard anpassen"><Pencil size={14} /> <span>Anpassen</span></button>}
+        {board?.owner && <button className="btn sm ghost dash-edit-btn" onClick={() => setShare(board)} title={shareTitle} aria-label={shareTitle}><Users size={14} /> <span>Geteilt</span></button>}
       </div>
 
       {editing ? (
@@ -697,7 +748,7 @@ export default function Dashboard() {
           )}
           <span className="dash-bar-text">Module ziehen, an Ecke oder Kanten größer und kleiner ziehen. Der Nachbar rechts passt sich an, ohne Nachbar bleibt der Platz frei.</span>
           <div className="spacer" />
-          <button className="btn sm ghost" onClick={() => { if (window.confirm('Alle Dashboards auf den Standard zurücksetzen?')) { const d = defaultBoards(); setBoards(d); openBoard(d[0].id); } }}><RotateCcw size={14} /> Standard</button>
+          <button className="btn sm ghost" onClick={() => { if (window.confirm(`Alle Dashboards auf den Standard zurücksetzen?${Object.keys(sharing?.shared || {}).length ? ' Das gilt auch für die, die du mit anderen teilst.' : ''}`)) { const d = defaultBoards(); setBoards(d); openBoard(d[0].id); } }}><RotateCcw size={14} /> Standard</button>
           <button className="btn sm" onClick={() => setAdding(true)}><Plus size={14} /> Modul hinzufügen</button>
           <button className="btn sm" onClick={cancelEdit}>Abbrechen</button>
           <button className="btn sm primary" onClick={save} disabled={saving}>{saving ? 'Speichere…' : 'Speichern'}</button>
@@ -716,8 +767,8 @@ export default function Dashboard() {
         {board && !items.length && (
           <div className="dash-empty">
             <LayoutGrid size={28} />
-            <div>{boards.length > 1 ? `„${board.label}“ ist noch leer.` : 'Auf dem Dashboard sind noch keine Module.'}</div>
-            <button className="btn primary" onClick={() => { setEditing(true); setAdding(true); }}><Plus size={14} /> Modul hinzufügen</button>
+            <div>{board.owner && board.items.length ? `Die Module auf „${board.label}“ darf dein Konto nicht öffnen.` : board.owner || boards.length > 1 ? `„${board.label}“ ist noch leer.` : 'Auf dem Dashboard sind noch keine Module.'}</div>
+            {!board.owner && <button className="btn primary" onClick={() => { setEditing(true); setAdding(true); }}><Plus size={14} /> Modul hinzufügen</button>}
           </div>
         )}
         {board && items.length > 0 && (
@@ -730,6 +781,16 @@ export default function Dashboard() {
         <ZoomLayer key={zoom.id} id={zoom.id} label={WIDGET[zoom.id].label} closing={zoom.closing} onClose={closeZoom} onClosed={endZoom}>
           {widgets[zoom.id]('l') || <div className="card empty">{WIDGET[zoom.id].label} erscheint, sobald es Daten dafür gibt.</div>}
         </ZoomLayer>
+      )}
+      {share && (
+        <ShareDialog onClose={() => setShare(null)} onSaved={reloadSharing} onLeft={leftBoard}
+          what={{
+            base: '/api/dashboard/boards', leave: '/api/dashboard/shared', id: share.sharedId || share.id, title: share.label, owner: share.owner, noun: 'Dashboard', before: storeFirst,
+            note: 'Geteilt wird nur, welche Module wo liegen. Jeder sieht darauf die Module, die sein Konto öffnen darf, bei Finanzen, Essen, Notizen und Ähnlichem mit seinen eigenen Daten. Ändern kannst das Dashboard nur du, Änderungen kommen bei den anderen von selbst an.',
+            guest: `Ändern kann es nur ${share.owner?.name}. Du siehst darauf die Module, die dein Konto öffnen darf, bei Finanzen, Essen, Notizen und Ähnlichem mit deinen eigenen Daten. Möchtest du es anders haben, leg dir eine Kopie an.`,
+          }}>
+          <button type="button" className="btn" onClick={() => copyBoard(share)} disabled={copying}><Copy size={15} /> Kopie anlegen</button>
+        </ShareDialog>
       )}
       {adding && board && <AddCardModal board={board} render={(id) => widgets[id]('s')} onAdd={addWidget} onClose={() => setAdding(false)} />}
     </div>

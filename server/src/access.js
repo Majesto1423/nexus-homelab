@@ -34,7 +34,7 @@ const AREA_OF = [
 // the handlers themselves only return or change what belongs to the person
 const OPEN = [
   ['GET', /^modules$/], ['GET', /^search$/], ['GET', /^links$/], ['GET', /^dashboard(\/today)?$/],
-  ['*', /^dashboard\/layout$/], ['*', /^appearance$/], ['*', /^widgets\/(notes|bookmarks)$/], ['*', /^widgets\/weather(\/|$)/],
+  ['*', /^dashboard\/(layout|shared(\/\d+\/[a-z0-9-]+)?|boards\/[a-z0-9-]+\/share)$/], ['*', /^appearance$/], ['*', /^widgets\/(notes|bookmarks)$/], ['*', /^widgets\/weather(\/|$)/],
   ['*', /^images(\/|$)/],
   ['*', /^alerts$/],
   ['GET', /^settings$/], ['*', /^settings\/(alerts|ntfy|smtp|steam|jellyfin|airtrail|spotify)(\/test|\/login)?$/],

@@ -112,7 +112,7 @@ export default function AlertSettings({ saved, value: v, set, mailOk, onGroups }
   const daily = [
     ...(moduleOn('finance') ? [['financeReminder', 'Ausgaben eintragen', 'Wöchentliche Erinnerung, deine Ausgaben in Finanzen zu erfassen']] : []),
     ...(moduleOn('travel') ? [['travelReminders', 'Reisen', 'Am Abend vorher: Abreise, Check-in, Flüge und Züge, offene Packliste']] : []),
-    ...(moduleOn('travel') || moduleOn('food') ? [['shares', 'Geteiltes', 'Jemand teilt eine Reise oder eine Einkaufsliste mit dir']] : []),
+    ['shares', 'Geteiltes', `Jemand teilt ${['ein Dashboard', moduleOn('travel') && 'eine Reise', moduleOn('food') && 'eine Einkaufsliste'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' oder $1')} mit dir`],
     ...(moduleOn('wishlist') ? [['wishPrices', 'Wunschpreise', 'Ein Wunsch kostet nur noch so viel, wie du eingetragen hast']] : []),
     // things are handed out to everybody, not only to those who see the inventory
     ...(!isDisabled('inventory') ? [['lent', 'Ausgeliehenes', 'Du bekommst etwas aus dem Inventar, die Rückgabe ändert sich oder ist überfällig']] : []),

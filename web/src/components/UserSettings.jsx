@@ -279,7 +279,7 @@ export default function UserSettings({ onOwnMail }) {
       <SetCard title="Was ist getrennt?" nav="Getrennt">
         <div className="set-rows">
           <div className="set-row"><span className="set-row-text"><strong>Für alle gleich</strong><small>{shared}. Aufgaben und Termine im Planer kann man auf „Nur für mich sichtbar“ stellen, Termine auch bestimmten Benutzern zuweisen.</small></span></div>
-          <div className="set-row"><span className="set-row-text"><strong>Für jeden eigen</strong><small>{AREAS.filter((m) => !m.shared && m.id !== 'files').map((m) => m.label).join(', ')}, dazu Dashboard, Design, Notizen, Meldungen und eingebundene Kalender. Einzelne Reisen und Einkaufslisten lassen sich mit anderen teilen.</small></span></div>
+          <div className="set-row"><span className="set-row-text"><strong>Für jeden eigen</strong><small>{AREAS.filter((m) => !m.shared && m.id !== 'files').map((m) => m.label).join(', ')}, dazu Dashboard, Design, Notizen, Meldungen und eingebundene Kalender. Einzelne Dashboards, Reisen und Einkaufslisten lassen sich mit anderen teilen.</small></span></div>
           <div className="set-row"><span className="set-row-text"><strong>Dateien</strong><small>Jeder hat eigene Dateien. Der Ordner „Gemeinsam“ ist für alle da, die Dateien nutzen dürfen.</small></span></div>
         </div>
       </SetCard>

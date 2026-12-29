@@ -5743,6 +5743,8 @@ button.nl-fold:hover { background: var(--surface-3, var(--surface-2)); color: va
 .dash-tabs > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .dash-tab-count { font-size: calc(12px * var(--fs, 1)); font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .dash-tabs > .dash-tab-add { padding: 9px 10px; color: var(--text-3); }
+.dash-tabs > button > svg { flex-shrink: 0; color: var(--text-3); }
+.dash-tab-owner { max-width: 12em; overflow: hidden; text-overflow: ellipsis; font-size: calc(12px * var(--fs, 1)); font-weight: 400; color: var(--text-3); }
 .dash-tab-name {
   width: calc(180px * var(--fs, 1)); margin: 0 4px 5px; padding: 4px 8px; font: inherit; font-size: calc(14.5px * var(--fs, 1)); font-weight: 500;
   color: var(--text); background: var(--surface); border: 1px solid var(--accent); border-radius: calc(4px * var(--round)); outline: 0;
