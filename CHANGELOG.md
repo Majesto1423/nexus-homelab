@@ -2,6 +2,14 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 26.12.11 – 30.12.2026
+
+- Planer: Erledigte Aufgaben bleiben auf dem Board jetzt dauerhaft in der Spalte „Erledigt“ stehen, bis du sie selbst löschst. Bisher verschwanden sie dort nach 30 Tagen. Auch ältere sind wieder da, beim Scrollen lädt die Spalte sie nach.
+- Planer: „Erledigte löschen“ hat auch abgehakte Unteraufgaben von Aufgaben entfernt, die noch offen sind. Das ist behoben.
+- Planer: Vor dem Löschen nennt Nexus jetzt die genaue Zahl. Löschst du eine Liste, steht dort auch, wie viele erledigte Aufgaben mit verschwinden.
+- Android-App: Zwei Pakete, die nur beim Bauen gebraucht werden, sind aktualisiert und schließen Sicherheitslücken. Eine neue App brauchst du nicht.
+- Die Datenbank bleibt unverändert. Zurück auf 26.12.10 kommst du auch ohne Backup, dort zeigt „Erledigt“ dann wieder nur die letzten 30 Tage.
+
 ## 26.12.10 – 30.12.2026
 
 - Planer: „Listen“ ist jetzt ein Board. Jede Liste ist eine Spalte, ganz rechts steht „Erledigt“ mit allem aus den letzten 30 Tagen. Das Board ersetzt die bisherige Listenansicht.
