@@ -99,7 +99,7 @@ export default function Layout({ user, onLogout }) {
   usePageEnter(mainRef, location.pathname.split('/')[1]);
   const fullBleed = !off.has(pageModule) && (/^\/services\/\d+\/view/.test(location.pathname) || /^\/draw\/\d+/.test(location.pathname));
   const wide = location.pathname === '/';
-  const stretch = location.pathname === '/network' && !off.has(pageModule) && new URLSearchParams(location.search).get('tab') === 'plan';
+  const stretch = !off.has(pageModule) && (location.pathname === '/planner/tasks' || (location.pathname === '/network' && new URLSearchParams(location.search).get('tab') === 'plan'));
   const immersive = location.pathname.startsWith('/music') && !off.has(pageModule);
   // styles.css hides the buttons that change something; playing music changes nothing here
   const readonly = pageModule && pageModule !== 'music' && !off.has(pageModule) && !canEdit(pageModule);

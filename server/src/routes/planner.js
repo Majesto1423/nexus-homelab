@@ -684,6 +684,13 @@ plannerRouter.put('/planner/lists/:id', (req, res) => {
   res.json(listsWithCounts().find((l) => l.id === id));
 });
 
+plannerRouter.put('/planner/lists-order', (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number) : [];
+  const upd = db.prepare("UPDATE task_lists SET sort = ? WHERE id = ? AND kind = 'tasks'");
+  db.transaction(() => ids.forEach((id, i) => upd.run(i, id)))();
+  res.json({ ok: true });
+});
+
 plannerRouter.delete('/planner/lists/:id', (req, res) => {
   const id = Number(req.params.id);
   const other = db.prepare('SELECT id FROM task_lists WHERE id != ? ORDER BY archived, sort, id LIMIT 1').get(id);
@@ -716,6 +723,7 @@ plannerRouter.post('/planner/tasks', (req, res) => {
   const now = Date.now();
   v.sort = (db.prepare('SELECT MIN(sort) AS m FROM tasks WHERE list_id = ? AND parent_id IS ?').get(v.list_id, v.parent_id ?? null).m ?? 1) - 1;
   if (v.parent_id) v.sort = (db.prepare('SELECT MAX(sort) AS m FROM tasks WHERE parent_id = ?').get(v.parent_id).m ?? -1) + 1;
+  else if (req.body?.end) v.sort = (db.prepare('SELECT MAX(sort) AS m FROM tasks WHERE list_id = ? AND parent_id IS NULL').get(v.list_id).m ?? -1) + 1;
   const row = {
     list_id: v.list_id, parent_id: v.parent_id ?? null, title: v.title, notes: v.notes ?? null, due_date: v.due_date ?? null, due_time: v.due_time ?? null,
     priority: v.priority ?? 0, repeat: v.repeat ?? null, remind: v.remind ?? null, sort: v.sort, link_type: v.link_type ?? null, link_id: v.link_id ?? null, owner_id: v.owner_id ?? null, created_at: now, updated_at: now,

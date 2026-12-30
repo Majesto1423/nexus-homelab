@@ -34,6 +34,16 @@ export function relDay(iso, today = todayIso()) {
   return fmtDay(iso, Math.abs(d) > 300 ? { weekday: 'short', day: 'numeric', month: 'numeric', year: '2-digit' } : undefined);
 }
 
+const relative = new Intl.RelativeTimeFormat('de', { numeric: 'auto' });
+export function dueIn(iso, today = todayIso()) {
+  const d = diffDays(today, iso);
+  const n = Math.abs(d);
+  if (n < 14) return relative.format(d, 'day');
+  if (n < 60) return relative.format(Math.round(d / 7), 'week');
+  if (n < 550) return relative.format(Math.round(d / 30.44), 'month');
+  return relative.format(Math.round(d / 365.25), 'year');
+}
+
 export function repeatLabel(r) {
   if (!r) return '';
   const n = r.every || 1;

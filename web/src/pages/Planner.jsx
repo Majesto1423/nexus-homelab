@@ -1,33 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Columns3, Inbox, LayoutGrid, Link2, ListChecks, MapPin, Plus, Repeat,
-  Settings, Trash2, X, Clock, Eraser, Pencil, Lock, Users,
+  AlignLeft, ArrowLeft, ArrowRight, Bell, CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Clock, Columns3, EllipsisVertical,
+  Eraser, Hourglass, LayoutGrid, Link2, ListChecks, Lock, MapPin, Pencil, Plus, Repeat, Settings, Trash2, Users, X,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { canEdit } from '../access.js';
 import { counted } from '../format.js';
 import { useAutosave } from '../autosave.js';
 import { stepBack, useFocusInside, useLayer } from '../leave.js';
-import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, opens, toast, useBusy, useLoad } from '../components/ui.jsx';
+import { LoadError, Modal, PageSkeleton, SaveState, Skeleton, TabRow, opens, toast, useBusy, useLoad } from '../components/ui.jsx';
 import {
-  PRIORITIES, REMIND_OPTIONS, WD_LONG, WD_SHORT, addDays, addMonthsIso, diffDays, fmtDay, isDay, isoWeek, monthStart, parseIso, parseQuick,
-  relDay, remindLabel, repeatLabel, todayIso, weekStart, weekdayOf,
+  PRIORITIES, REMIND_OPTIONS, WD_LONG, WD_SHORT, addDays, addMonthsIso, diffDays, dueIn, fmtDay, isDay, isoOf, isoWeek, monthStart, parseIso,
+  parseQuick, relDay, remindLabel, repeatLabel, todayIso, weekStart, weekdayOf,
 } from '../planner.js';
-import { MotionList, Unfold } from '../motion.jsx';
+import { MotionList } from '../motion.jsx';
 import PickList from '../components/PickList.jsx';
 
 const LIST_COLORS = ['#64748b', '#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c'];
 const EVENT_COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#64748b'];
-const useMobile = () => {
-  const q = '(max-width: 860px)';
+const useMedia = (q) => {
   const [m, setM] = useState(() => window.matchMedia(q).matches);
   useEffect(() => {
     const mq = window.matchMedia(q);
     const on = () => setM(mq.matches);
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
-  }, []);
+  }, [q]);
   return m;
 };
 
@@ -76,7 +75,7 @@ function QuickAdd({ lists, defaults = {}, onCreated, autoFocus, placeholder = 'N
         toast(`Termin „${p.title}“ angelegt`);
       } else {
         await api.post('/api/planner/tasks', {
-          title: p.title, due_date: date, due_time: p.time, repeat: p.repeat, priority: p.priority, list_id: p.listId || defaults.listId || undefined, remind: p.remind,
+          title: p.title, due_date: date, due_time: p.time, repeat: p.repeat, priority: p.priority, list_id: p.listId || defaults.listId || undefined, remind: p.remind, end: defaults.end,
         });
       }
       setText('');
@@ -627,124 +626,299 @@ function MonthGrid({ anchor, items, onPick, actions }) {
   );
 }
 
-const SMART = [
-  ['open', 'Alle offenen', Inbox],
-  ['today', 'Heute & überfällig', CalendarDays],
-  ['planned', 'Geplant', Clock],
-  ['undated', 'Ohne Datum', ListChecks],
-  ['done', 'Erledigt', Check],
+const FILTERS = [
+  ['open', 'Alle', () => true],
+  ['today', 'Heute & überfällig', (t) => t.due_date && t.due_date <= todayIso()],
+  ['planned', 'Geplant', (t) => t.due_date],
+  ['undated', 'Ohne Datum', (t) => !t.due_date],
 ];
+const byDate = (a, b) => a.due_date.localeCompare(b.due_date) || (a.due_time || '99').localeCompare(b.due_time || '99') || (b.priority || 0) - (a.priority || 0);
+const bySort = (a, b) => a.sort - b.sort || a.id - b.id;
+const LONG_DAY = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
 
-function ListsView({ tasks, lists, sel, setSel, actions, reload, onEditList, mobile }) {
-  const today = todayIso();
-  const [showDone, setShowDone] = useState(false);
-  const [dragId, setDragId] = useState(null);
-  const listOf = (id) => lists.find((l) => l.id === id);
+function ColumnMenu({ name, children }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useLayer(() => setOpen(false), '', open);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    window.addEventListener('pointerdown', away);
+    return () => window.removeEventListener('pointerdown', away);
+  }, [open]);
+  return (
+    <div className="pl-kmenu-wrap edit-only" ref={box}>
+      <button className="btn sm icon ghost" onClick={() => setOpen((x) => !x)} aria-label={`Menü für ${name}`} aria-expanded={open}><EllipsisVertical size={17} /></button>
+      {open && <div className="pl-kmenu" onClick={() => setOpen(false)}>{children}</div>}
+    </div>
+  );
+}
+
+function TaskCard({ t, list, subs, mark, actions, ...drag }) {
+  const done = !!t.done_at;
+  const late = !done && t.due_date && t.due_date < todayIso();
+  const day = done ? isoOf(new Date(t.done_at)) : t.due_date;
+  const DayIcon = done ? Check : late ? Hourglass : CalendarDays;
+  const time = !done && t.due_time && Math.abs(diffDays(todayIso(), t.due_date)) <= 2 ? ` ${t.due_time}` : '';
+  const subsDone = subs.filter((x) => x.done_at).length;
+  return (
+    <div className={`pl-kcard ${done ? 'done' : ''} ${mark}`} data-id={t.id} role="button" {...opens(() => actions.onTask(t.id))} {...drag}>
+      <div className="pl-kcard-top">
+        <span className="pl-knum">#{t.id}</span>
+        {day && (
+          <span className={`pl-kdue ${late ? 'late' : ''}`} title={`${done ? 'Erledigt' : 'Fällig'} am ${fmtDay(day, LONG_DAY)}${!done && t.due_time ? `, ${t.due_time} Uhr` : ''}`}>
+            <DayIcon size={12} />{dueIn(day)}{time}
+          </span>
+        )}
+      </div>
+      <div className="pl-kcard-title">
+        <Check0 small done={done} priority={t.priority} onClick={() => actions.onToggle({ id: t.id, repeat: !!t.repeat, done, due_date: t.due_date, title: t.title })} />
+        <span><span className="strike">{t.title}</span></span>
+      </div>
+      {(list || t.notes || subs.length > 0 || t.repeat || t.remind != null || t.link || t.private) && (
+        <div className="pl-kcard-meta">
+          {list && <span><i className="pl-dot" style={{ background: list.color || 'var(--muted)' }} />{list.name}</span>}
+          {t.notes && <span title={t.notes.slice(0, 300)} role="img" aria-label="Hat Notizen"><AlignLeft size={13} /></span>}
+          {subs.length > 0 && <span title={`${subsDone} von ${counted(subs.length, 'Unteraufgabe', 'Unteraufgaben')} erledigt`}><ListChecks size={13} />{subsDone}/{subs.length}</span>}
+          {t.repeat && <span title="Wiederholt sich"><Repeat size={13} />{repeatLabel(t.repeat)}</span>}
+          {t.remind != null && <span title={`Erinnerung: ${remindLabel(t.remind)}`} role="img" aria-label={`Erinnerung: ${remindLabel(t.remind)}`}><Bell size={13} /></span>}
+          {t.link && <span title="Verknüpft"><Link2 size={13} /><em>{t.link.title || 'verknüpft'}</em></span>}
+          {t.private && <span title="Nur für mich sichtbar" role="img" aria-label="Nur für mich sichtbar"><Lock size={13} /></span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Holding a card and then moving the finger, because browsers hardly offer drag and drop for touch. `on` gets
+ * start(id), over(column element, y) and end(dropped).
+ */
+function useTouchDrag(board, enabled, on) {
+  const now = useRef(on);
+  now.current = on;
+  useEffect(() => {
+    const box = board.current;
+    if (!box || !enabled) return undefined;
+    let hold = 0;
+    let frame = 0;
+    let from = null; // { card, x, y }
+    let ghost = null;
+    let at = null;
+    const stop = (dropped) => {
+      clearTimeout(hold);
+      cancelAnimationFrame(frame);
+      from = null;
+      if (!ghost) return;
+      ghost.remove();
+      ghost = null;
+      box.classList.remove('touching');
+      now.current.end(dropped);
+    };
+    const columnAt = () => [...box.querySelectorAll('.pl-kcol')].find((c) => { const r = c.getBoundingClientRect(); return at.x >= r.left && at.x <= r.right; });
+    const tick = () => {
+      const edge = 44;
+      const pull = (v, lo, hi) => (v < lo + edge ? -1 : v > hi - edge ? 1 : 0) * 9;
+      const view = box.getBoundingClientRect();
+      box.scrollLeft += pull(at.x, view.left, view.right);
+      const col = columnAt();
+      const cards = col?.querySelector('.pl-kcards');
+      if (cards) { const r = cards.getBoundingClientRect(); cards.scrollTop += pull(at.y, r.top, r.bottom); }
+      now.current.over(col, at.y);
+      frame = requestAnimationFrame(tick);
+    };
+    const lift = () => {
+      const { card, x, y } = from;
+      if (!card.isConnected) return;
+      const r = card.getBoundingClientRect();
+      at = { x, y };
+      ghost = card.cloneNode(true);
+      ghost.removeAttribute('data-id');
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.classList.add('ghost');
+      Object.assign(ghost.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px` });
+      board.current.parentElement.appendChild(ghost);
+      box.classList.add('touching');
+      navigator.vibrate?.(15);
+      now.current.start(Number(card.dataset.id));
+      tick();
+    };
+    const down = (e) => {
+      stop(false);
+      const card = e.touches.length === 1 && !e.target.closest('.pl-check') && e.target.closest('.pl-kcard:not(.is-leaving)');
+      if (!card) return;
+      from = { card, x: e.touches[0].clientX, y: e.touches[0].clientY };
+      hold = setTimeout(lift, 350);
+    };
+    const go = (e) => {
+      if (!from) return;
+      const { clientX: x, clientY: y } = e.touches[0];
+      if (!ghost) { if (Math.hypot(x - from.x, y - from.y) > 8) stop(false); return; }
+      e.preventDefault(); // otherwise the page would scroll along
+      at = { x, y };
+      ghost.style.transform = `translate(${x - from.x}px, ${y - from.y}px) rotate(1.5deg)`;
+    };
+    const up = (e) => {
+      if (ghost) e.preventDefault(); // no click afterwards, it would open the task
+      stop(e.type === 'touchend');
+    };
+    const menu = (e) => { if (from || ghost) e.preventDefault(); };
+    box.addEventListener('touchstart', down, { passive: true });
+    box.addEventListener('touchmove', go, { passive: false });
+    box.addEventListener('touchend', up, { passive: false });
+    box.addEventListener('touchcancel', up);
+    box.addEventListener('contextmenu', menu);
+    return () => {
+      stop(false);
+      box.removeEventListener('touchstart', down);
+      box.removeEventListener('touchmove', go);
+      box.removeEventListener('touchend', up);
+      box.removeEventListener('touchcancel', up);
+      box.removeEventListener('contextmenu', menu);
+    };
+  }, [board, enabled]);
+}
+
+function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
+  const [filter, setFilter] = useState('open');
+  const [drag, setDrag] = useState(null);
+  const [over, setOver] = useState(null); // { col: list id or 'done', before: task id or null for the end }
+  const [adding, setAdding] = useState(null);
+  const board = useRef(null);
+  const mayEdit = canEdit('planner');
+  const touch = useMedia('(hover: none)');
+  const columns = lists.filter((l) => !l.archived);
+  const archived = lists.filter((l) => l.archived);
   const top = tasks.filter((t) => !t.parent_id);
-  const subs = (id) => tasks.filter((t) => t.parent_id === id);
-  const isList = typeof sel === 'number' && lists.some((l) => l.id === sel);
-  if (typeof sel === 'number' && !isList) sel = 'open';
-  const filter = {
-    open: (t) => !t.done_at,
-    today: (t) => !t.done_at && t.due_date && t.due_date <= today,
-    planned: (t) => !t.done_at && t.due_date,
-    undated: (t) => !t.done_at && !t.due_date,
-    done: (t) => !!t.done_at,
-  };
-  let shown = top.filter(isList ? (t) => t.list_id === sel && !t.done_at : filter[sel] || filter.open);
-  if (sel === 'planned' || sel === 'today' || sel === 'open') shown = shown.sort((a, b) => (a.due_date ? 0 : 1) - (b.due_date ? 0 : 1) || (a.due_date || '').localeCompare(b.due_date || '') || (a.due_time || '99').localeCompare(b.due_time || '99') || (b.priority || 0) - (a.priority || 0));
-  if (sel === 'done') shown = shown.sort((a, b) => b.done_at - a.done_at);
-  const doneHere = isList ? top.filter((t) => t.list_id === sel && t.done_at) : [];
-  const counts = Object.fromEntries(SMART.map(([k]) => [k, top.filter(filter[k]).length]));
-  const list = isList ? listOf(sel) : null;
+  const open = top.filter((t) => !t.done_at && columns.some((l) => l.id === t.list_id));
+  const done = top.filter((t) => t.done_at).sort((a, b) => b.done_at - a.done_at);
+  const dated = filter === 'today' || filter === 'planned';
+  const inList = (id) => open.filter((t) => t.list_id === id).sort(bySort);
 
-  const reorder = async (targetId) => {
-    if (!dragId || dragId === targetId) return;
-    const ids = shown.map((t) => t.id).filter((id) => id !== dragId);
-    ids.splice(ids.indexOf(targetId), 0, dragId);
-    setDragId(null);
-    await api.put('/api/planner/tasks-order', { ids }).catch((e) => toast(e.message, true));
+  const move = async (task, col, before) => {
+    if (col === 'done') {
+      if (!task.done_at) await actions.onToggle({ id: task.id, repeat: !!task.repeat, done: false, due_date: task.due_date, title: task.title });
+      return;
+    }
+    const moved = task.list_id !== col || !!task.done_at;
+    const old = inList(col).map((t) => t.id);
+    const ids = old.filter((id) => id !== task.id);
+    ids.splice(before ? ids.indexOf(before) : ids.length, 0, task.id);
+    if (!moved && (filter !== 'open' || ids.join() === old.join())) return;
+    setTasks((all) => all.map((t) => (ids.includes(t.id) ? { ...t, sort: ids.indexOf(t.id), ...(t.id === task.id ? { list_id: col, done_at: null } : {}) } : t)));
+    try {
+      if (moved) await api.put(`/api/planner/tasks/${task.id}`, { list_id: col, ...(task.done_at ? { done: false } : {}) });
+      await api.put('/api/planner/tasks-order', { ids });
+    } catch (e) { toast(e.message, true); }
     reload();
   };
 
-  const clearDone = async (which) => {
-    try { await api.post('/api/planner/tasks/clear-done', which); reload(); } catch (e) { toast(e.message, true); }
+  const target = (box, y, col) => {
+    if (col === 'done' || filter !== 'open') return null;
+    for (const el of box.querySelectorAll('.pl-kcard:not(.is-leaving)')) {
+      const id = Number(el.dataset.id);
+      const r = el.getBoundingClientRect();
+      if (id !== drag && y < r.top + r.height / 2) return id;
+    }
+    return null;
   };
-
-  const row = (t) => {
-    const s = subs(t.id);
-    const overdueDay = t.due_date && t.due_date < today && !t.done_at;
+  const hover = (box, y) => {
+    const col = box && (Number(box.dataset.col) || box.dataset.col);
+    const next = col ? { col, before: target(box, y, col) } : null;
+    setOver((o) => (o?.col === next?.col && o?.before === next?.before ? o : next));
+  };
+  // called on the drop itself: the card leaves its column at once, and a removed element gets no dragend
+  const finish = (to) => {
+    const task = top.find((t) => t.id === drag);
+    setDrag(null);
+    setOver(null);
+    if (task && to) move(task, to.col, to.before);
+  };
+  useTouchDrag(board, mayEdit && touch, { start: setDrag, over: hover, end: (dropped) => finish(dropped && over) });
+  const dropProps = (col) => ({
+    'data-col': col,
+    onDragOver: (e) => { if (drag) { e.preventDefault(); hover(e.currentTarget, e.clientY); } },
+    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver((o) => (o?.col === col ? null : o)); },
+    onDrop: (e) => { if (drag) { e.preventDefault(); finish({ col, before: target(e.currentTarget, e.clientY, col) }); } },
+  });
+  const card = (t, col, shown) => {
+    const here = drag && over?.col === col && col !== 'done' && filter === 'open';
+    const mark = [drag === t.id && 'drag', here && over.before === t.id && 'before', here && !over.before && t === shown.at(-1) && 'after'].filter(Boolean).join(' ');
     return (
-      <div key={t.id} className={`pl-row ${t.done_at ? 'done' : ''} ${dragId === t.id ? 'drag' : ''}`} role="button" {...opens(() => actions.onTask(t.id))}
-        draggable={isList && !mobile} onDragStart={() => setDragId(t.id)} onDragEnd={() => setDragId(null)}
-        onDragOver={(e) => dragId && e.preventDefault()} onDrop={(e) => { e.preventDefault(); reorder(t.id); }}>
-        <Check0 done={!!t.done_at} priority={t.priority} onClick={() => actions.onToggle({ id: t.id, repeat: !!t.repeat, done: !!t.done_at, due_date: t.due_date, title: t.title })} />
-        <div className="pl-row-text">
-          <div className="pl-row-title"><span className="strike">{t.title}</span></div>
-          <div className="pl-row-meta">
-            {t.due_date && <span className={overdueDay ? 'err' : t.due_date === today ? 'accent' : ''}><CalendarDays size={12} />{relDay(t.due_date)}{t.due_time && ` ${t.due_time}`}</span>}
-            {t.repeat && <span><Repeat size={12} />{repeatLabel(t.repeat)}</span>}
-            {t.remind != null && <span><Bell size={12} />{remindLabel(t.remind)}</span>}
-            {s.length > 0 && <span><ListChecks size={12} />{s.filter((x) => x.done_at).length}/{s.length}</span>}
-            {t.link && <span><Link2 size={12} />{t.link.title || 'verknüpft'}</span>}
-            {!isList && <span><i className="pl-dot" style={{ background: listOf(t.list_id)?.color }} />{listOf(t.list_id)?.name}</span>}
-            {t.notes && <span className="faint pl-row-notes">{t.notes.slice(0, 80)}</span>}
-          </div>
-        </div>
-      </div>
+      <TaskCard key={t.id} t={t} mark={mark} actions={actions} subs={tasks.filter((x) => x.parent_id === t.id)}
+        list={col === 'done' ? lists.find((l) => l.id === t.list_id) : null} draggable={mayEdit && !touch}
+        onDragStart={(e) => { e.dataTransfer.setData('text/plain', `task:${t.id}`); e.dataTransfer.effectAllowed = 'move'; setDrag(t.id); }}
+        onDragEnd={() => { setDrag(null); setOver(null); }} />
     );
   };
 
+  const shift = async (i, by) => {
+    const ids = columns.map((l) => l.id);
+    ids.splice(i + by, 0, ...ids.splice(i, 1));
+    try { await api.put('/api/planner/lists-order', { ids }); } catch (e) { toast(e.message, true); }
+    reload();
+  };
+  const clearDone = async () => {
+    if (!window.confirm('Alle erledigten Aufgaben endgültig löschen?')) return;
+    try { await api.post('/api/planner/tasks/clear-done', {}); } catch (e) { toast(e.message, true); }
+    reload();
+  };
+  const added = async (id) => {
+    await reload();
+    requestAnimationFrame(() => { const box = board.current?.querySelector(`[data-col="${id}"] .pl-kcards`); if (box) box.scrollTop = box.scrollHeight; });
+  };
+
   return (
-    <div className="pl-lists">
-      <nav className="pl-lists-nav">
-        {SMART.map(([k, label, Icon]) => (
-          <button key={k} className={sel === k ? 'on' : ''} onClick={() => setSel(k)}><Icon size={16} />{label}{k !== 'done' && <em>{counts[k] || ''}</em>}</button>
-        ))}
-        <h4>Listen</h4>
-        {lists.filter((l) => !l.archived).map((l) => (
-          <button key={l.id} className={sel === l.id ? 'on' : ''} onClick={() => setSel(l.id)}>
-            <i className="pl-dot" style={{ background: l.color || 'var(--muted)' }} />{l.name}<em className={l.overdue ? 'err' : ''}>{l.open || ''}</em>
-          </button>
-        ))}
-        {lists.some((l) => l.archived) && <h4>Archiv</h4>}
-        {lists.filter((l) => l.archived).map((l) => (
-          <button key={l.id} className={sel === l.id ? 'on' : ''} onClick={() => setSel(l.id)}><i className="pl-dot" style={{ background: 'var(--muted)' }} />{l.name}</button>
-        ))}
-        <button className="pl-newlist" onClick={() => onEditList({})}><Plus size={15} />Neue Liste</button>
-      </nav>
-      <div className="pl-lists-main">
-        <div className="pl-lists-head">
-          <h2>{list ? <><i className="pl-dot lg" style={{ background: list.color }} />{list.name}</> : SMART.find(([k]) => k === sel)?.[1]}</h2>
-          {list && <button className="btn sm icon ghost" onClick={() => onEditList(list)} aria-label="Liste bearbeiten" title="Liste bearbeiten"><Pencil size={15} /></button>}
-          <div className="spacer" />
-          {sel === 'done' && counts.done > 0 && (
-            <button className="btn sm ghost" onClick={() => window.confirm('Alle erledigten Aufgaben endgültig löschen?') && clearDone({})}><Eraser size={14} /> Erledigte löschen</button>
-          )}
-        </div>
-        {sel !== 'done' && (
-          <QuickAdd lists={lists} onCreated={reload} defaults={{ listId: isList ? sel : undefined, date: sel === 'today' ? today : undefined }}
-            placeholder={isList ? `Aufgabe in „${list?.name}“ – Datum, #liste, !! gehen auch` : 'Neue Aufgabe'} />
-        )}
-        <MotionList className="card pl-rows">
-          {shown.map(row)}
-          {!shown.length && <div className="empty">{sel === 'done' ? 'In den letzten 30 Tagen nichts erledigt.' : 'Nichts offen. 🎉'}</div>}
-        </MotionList>
-        {isList && doneHere.length > 0 && (
-          <>
-            <button className="btn sm ghost pl-done-toggle" onClick={() => setShowDone((x) => !x)}>
-              <ChevronRight size={14} style={{ transform: showDone ? 'rotate(90deg)' : 'none' }} /> Erledigt ({doneHere.length})
-            </button>
-            {showDone && (
-              <Unfold>
-                <MotionList className="card pl-rows">{doneHere.map(row)}</MotionList>
-                <button className="btn sm ghost" onClick={() => window.confirm(`Erledigte Aufgaben aus „${list?.name}“ endgültig löschen?`) && clearDone({ list_id: sel })}><Eraser size={14} /> Erledigte dieser Liste löschen</button>
-              </Unfold>
-            )}
-          </>
+    <>
+      <div className="pl-kbar">
+        <TabRow open={filter} className="seg pl-kfilter" role="group" aria-label="Aufgaben filtern">
+          {FILTERS.map(([k, label, test]) => (
+            <button key={k} className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{label} <em>{open.filter(test).length}</em></button>
+          ))}
+        </TabRow>
+        <button className="btn edit-only" onClick={() => onEditList({})} aria-label="Neue Liste"><Plus size={15} /> <span>Neue Liste</span></button>
+      </div>
+      <div className="pl-kb" ref={board}>
+        {columns.map((l, i) => {
+          const shown = inList(l.id).filter(FILTERS.find(([k]) => k === filter)[2]);
+          if (dated) shown.sort(byDate);
+          return (
+            <section key={l.id} className={`pl-kcol ${drag && over?.col === l.id ? 'over' : ''}`} aria-label={l.name} {...dropProps(l.id)}>
+              <header className="pl-khead">
+                <i className="pl-dot" style={{ background: l.color || 'var(--muted)' }} />
+                <h2>{l.name}</h2>
+                <span className="pl-kcount">{shown.length}</span>
+                <ColumnMenu name={l.name}>
+                  <button onClick={() => onEditList(l)}><Pencil size={15} /> Bearbeiten</button>
+                  <button disabled={i === 0} onClick={() => shift(i, -1)}><ArrowLeft size={15} /> Nach links</button>
+                  <button disabled={i === columns.length - 1} onClick={() => shift(i, 1)}><ArrowRight size={15} /> Nach rechts</button>
+                </ColumnMenu>
+              </header>
+              <MotionList className="pl-kcards">{shown.map((t) => card(t, l.id, shown))}</MotionList>
+              {adding === l.id
+                ? <QuickAdd compact lists={lists} autoFocus defaults={{ listId: l.id, end: true, date: dated ? todayIso() : undefined }} onCreated={() => added(l.id)} placeholder="z. B. „Angebot prüfen morgen !!“" />
+                : <button className="pl-add" onClick={() => setAdding(l.id)}><Plus size={14} /> Aufgabe hinzufügen</button>}
+            </section>
+          );
+        })}
+        <section className={`pl-kcol ${drag && over?.col === 'done' ? 'over' : ''}`} aria-label="Erledigt" {...dropProps('done')}>
+          <header className="pl-khead">
+            <CheckCheck size={16} className="pl-kdone" />
+            <h2>Erledigt</h2>
+            <span className="pl-kcount">{done.length}</span>
+            {done.length > 0 && <ColumnMenu name="Erledigt"><button className="danger" onClick={clearDone}><Eraser size={15} /> Erledigte löschen</button></ColumnMenu>}
+          </header>
+          <MotionList className="pl-kcards">{done.map((t) => card(t, 'done', done))}</MotionList>
+          <p className="pl-hint">{done.length ? 'Zeigt die letzten 30 Tage.' : 'In den letzten 30 Tagen nichts erledigt.'}</p>
+        </section>
+        {mayEdit && archived.length > 0 && (
+          <div className="pl-kmore">
+            <h3>Archiv</h3>
+            {archived.map((l) => <button key={l.id} className="pl-add" onClick={() => onEditList(l)}><i className="pl-dot" /> {l.name}{l.open > 0 && ` (${l.open} offen)`}</button>)}
+          </div>
         )}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -756,9 +930,8 @@ export default function Planner() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { state: step } = useLocation();
-  const mobile = useMobile();
+  const mobile = useMedia('(max-width: 860px)');
   const anchor = isDay(params.get('date')) ? params.get('date') : todayIso();
-  const [sel, setSel] = useState(() => { try { const v = localStorage.getItem('pl-list'); return v && /^\d+$/.test(v) ? Number(v) : v || 'open'; } catch { return 'open'; } });
   const [listEdit, setListEdit] = useState(null);
   const [newEvent, setNewEvent] = useState(null);
   const [foreign, setForeign] = useState(null);
@@ -775,17 +948,17 @@ export default function Planner() {
     return [s, addDays(s, 6)];
   }, [tab, anchor]);
 
-  const { data, error, reload } = useLoad(range.join(), (signal) => Promise.all([
+  const { data, error, reload, setData } = useLoad(range.join(), (signal) => Promise.all([
     api.get('/api/planner/lists', signal), api.get('/api/planner/tasks', signal), api.get(`/api/planner/agenda?from=${range[0]}&to=${range[1]}`, signal), api.get('/api/planner/overview?days=1', signal),
   ]), [tab]);
   const loaded = Boolean(data);
+  const setTasks = (change) => setData(([l, t, ...rest]) => [l, change(t), ...rest]);
   const [lists, tasks, items, { overdue }] = data || NOTHING;
   useEffect(() => {
     const on = () => document.visibilityState === 'visible' && reload();
     document.addEventListener('visibilitychange', on);
     return () => document.removeEventListener('visibilitychange', on);
   }, [reload]);
-  useEffect(() => { try { localStorage.setItem('pl-list', String(sel)); } catch {} }, [sel]);
   useEffect(() => {
     if (params.get('add') === '1') {
       quickRef.current?.focus();
@@ -867,7 +1040,7 @@ export default function Planner() {
       ) : tab === 'month' ? (
         <MonthGrid anchor={anchor} items={items} actions={actions} onPick={(d) => go('week', d)} />
       ) : (
-        <ListsView tasks={tasks} lists={lists} sel={sel} setSel={setSel} actions={actions} reload={reload} onEditList={setListEdit} mobile={mobile} />
+        <TaskBoard tasks={tasks} lists={lists} actions={actions} reload={reload} setTasks={setTasks} onEditList={setListEdit} />
       )}
 
       {taskId && <TaskDrawer key={taskId} id={taskId} lists={lists} onClose={close} onChanged={reload} />}
