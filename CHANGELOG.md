@@ -2,6 +2,15 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 26.12.12 – 30.12.2026
+
+- Planer: Aufgaben kannst du jetzt Personen zuweisen, einer oder mehreren. Zur Auswahl stehen alle Konten, die den Planer nutzen dürfen. Auf dem Board siehst du ihre Kürzel auf der Karte.
+- Planer: Wer neu zugewiesen wird, bekommt eine Meldung, und nur die Zugewiesenen werden an die Aufgabe erinnert. Die Meldung schaltet jeder für sich unter Einstellungen → Meldungen ab.
+- Planer: Private Aufgaben sehen auch die Zugewiesenen. Sie können sie bearbeiten und abhaken, löschen und weiter zuweisen kannst nur du. Aufgaben aus Briefen, Reisen und Tagebuch bleiben privat und lassen sich nicht zuweisen.
+- Planer: Mit Tags ordnest du Aufgaben einem Thema zu. Neue Tags legst du direkt in der Aufgabe an, Namen und Farben änderst du über „Tags“ auf dem Board. Sie gelten für alle, und die Suche findet offene Aufgaben auch über ihren Tag.
+- Planer: Das Board filterst du jetzt auch nach Person und nach Tag. Neue Aufgaben übernehmen den gewählten Filter, und „Erledigte löschen“ entfernt nur, was gerade angezeigt wird.
+- Die Datenbank bekommt drei neue Tabellen, deine Daten bleiben, wie sie sind. Zurück auf 26.12.11 kommst du auch ohne Backup, dort fehlen Personen und Tags in der Anzeige, und zugewiesene private Aufgaben sieht wieder nur, wer sie angelegt hat.
+
 ## 26.12.11 – 30.12.2026
 
 - Planer: Erledigte Aufgaben bleiben auf dem Board jetzt dauerhaft in der Spalte „Erledigt“ stehen, bis du sie selbst löschst. Bisher verschwanden sie dort nach 30 Tagen. Auch ältere sind wieder da, beim Scrollen lädt die Spalte sie nach.
