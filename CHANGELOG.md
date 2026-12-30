@@ -2,6 +2,16 @@
 
 Nexus liest diese Datei für den Hinweis „Update verfügbar“. Neue Versionen kommen nach oben, jede Änderung ist ein Punkt.
 
+## 26.12.10 – 30.12.2026
+
+- Planer: „Listen“ ist jetzt ein Board. Jede Liste ist eine Spalte, ganz rechts steht „Erledigt“ mit allem aus den letzten 30 Tagen. Das Board ersetzt die bisherige Listenansicht.
+- Planer: Aufgaben ziehst du zwischen den Spalten hin und her und innerhalb einer Spalte an die gewünschte Stelle. Am Handy und Tablet hältst du die Karte dafür kurz gedrückt. Auf „Erledigt“ gezogen ist eine Aufgabe abgehakt, zurückgezogen ist sie wieder offen.
+- Planer: Mit „Neue Liste“ legst du eigene Spalten an. Über die drei Punkte einer Spalte änderst du Name und Farbe, schiebst sie nach links oder rechts, archivierst oder löschst sie.
+- Planer: Die Karten zeigen Nummer und Fälligkeit, zum Beispiel „in 6 Monaten“, Überfälliges in Rot. Symbole stehen für Notizen, Unteraufgaben, Wiederholung und Erinnerung. Über dem Board filterst du nach „Heute & überfällig“, „Geplant“ und „Ohne Datum“.
+- Planer: Aufgaben, die du ohne Liste anlegst, landen in der Spalte ganz links. Verschiebst du die Spalten, ändert sich also auch dieses Ziel.
+- Das Ziehen mit dem Finger ist bisher nur mit einem simulierten Android-Handy getestet. Klappt etwas nicht, melde es bitte auf GitHub.
+- Die Datenbank bleibt unverändert. Zurück auf 26.12.9 kommst du auch ohne Backup, dort siehst du wieder die alte Listenansicht.
+
 ## 26.12.9 – 29.12.2026
 
 - Netzwerk: Der Netzplan füllt jetzt das ganze Fenster von links nach rechts und bis zum unteren Rand. Die Abstände zwischen den Geräten wachsen mit, bei nur wenigen Geräten ist das begrenzt.
