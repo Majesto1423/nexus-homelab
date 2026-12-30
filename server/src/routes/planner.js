@@ -420,7 +420,8 @@ export function listsWithCounts() {
   const today = isoDay();
   return db.prepare(`SELECT l.*,
       (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.done_at IS NULL AND t.parent_id IS NULL) AS open,
-      (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.done_at IS NULL AND t.parent_id IS NULL AND t.due_date IS NOT NULL AND t.due_date < ?) AS overdue
+      (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.done_at IS NULL AND t.parent_id IS NULL AND t.due_date IS NOT NULL AND t.due_date < ?) AS overdue,
+      (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.done_at IS NOT NULL AND t.parent_id IS NULL) AS done
     FROM task_lists l WHERE l.kind = 'tasks' ORDER BY l.archived, l.sort, l.id`).all(today);
 }
 
@@ -703,7 +704,7 @@ plannerRouter.delete('/planner/lists/:id', (req, res) => {
 });
 
 plannerRouter.get('/planner/tasks', (req, res) => {
-  const since = Date.now() - 30 * DAY;
+  const since = req.query.done === 'all' ? 0 : Date.now() - 30 * DAY;
   const rows = db.prepare('SELECT * FROM tasks WHERE done_at IS NULL OR done_at >= ? ORDER BY sort, id').all(since);
   const logs = db.prepare('SELECT task_id, COUNT(*) AS n, MAX(done_at) AS last FROM task_log GROUP BY task_id').all();
   const byTask = new Map(logs.map((l) => [l.task_id, l]));
@@ -778,8 +779,8 @@ plannerRouter.delete('/planner/tasks/:id', (req, res) => {
 plannerRouter.post('/planner/tasks/clear-done', (req, res) => {
   const list = Number(req.body?.list_id) || null;
   const info = list
-    ? db.prepare('DELETE FROM shared.tasks WHERE id IN (SELECT id FROM tasks WHERE done_at IS NOT NULL AND list_id = ?)').run(list)
-    : db.prepare('DELETE FROM shared.tasks WHERE id IN (SELECT id FROM tasks WHERE done_at IS NOT NULL)').run();
+    ? db.prepare('DELETE FROM shared.tasks WHERE id IN (SELECT id FROM tasks WHERE done_at IS NOT NULL AND parent_id IS NULL AND list_id = ?)').run(list)
+    : db.prepare('DELETE FROM shared.tasks WHERE id IN (SELECT id FROM tasks WHERE done_at IS NOT NULL AND parent_id IS NULL)').run();
   res.json({ deleted: info.changes });
 });
 

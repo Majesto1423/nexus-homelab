@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
+import Database from 'better-sqlite3';
 import { dueIn } from '../../web/src/planner.js';
 import { setupAdmin, startServer } from './helpers.js';
 
@@ -39,6 +41,37 @@ test('a done task dragged back to another list is open again there', async () =>
   assert.equal(back.done_at, null);
   assert.equal(back.list_id, doing.id);
   assert.equal(back.title, 'Zurück');
+});
+
+test('the board keeps every done task, however old', async () => {
+  const [inbox] = await ok(admin.get('/api/planner/lists'));
+  const old = await ok(admin.post('/api/planner/tasks', { title: 'Lange her', list_id: inbox.id }));
+  await ok(admin.post(`/api/planner/tasks/${old.id}/done`, { done: true }));
+  const file = new Database(path.join(server.dataDir, 'homelab.db'));
+  file.prepare('UPDATE tasks SET done_at = ? WHERE id = ?').run(Date.now() - 400 * 86400000, old.id);
+  file.close();
+  const has = async (query) => (await ok(admin.get(`/api/planner/tasks${query}`))).some((t) => t.id === old.id);
+  assert.equal(await has('?done=all'), true);
+  assert.equal(await has(''), false, 'week and month do not need them');
+  assert.equal((await ok(admin.get('/api/planner/lists')))[0].done, 1);
+});
+
+test('clearing done tasks leaves the ticked subtasks of open ones', async () => {
+  const [inbox] = await ok(admin.get('/api/planner/lists'));
+  const add = async (title, parent) => ok(admin.post('/api/planner/tasks', { title, list_id: inbox.id, parent_id: parent }));
+  const tick = (t) => ok(admin.post(`/api/planner/tasks/${t.id}/done`, { done: true }));
+  const open = await add('Offen');
+  await tick(await add('Teil 1', open.id));
+  await add('Teil 2', open.id);
+  const done = await add('Fertig');
+  const part = await add('Teil davon', done.id);
+  await tick(part);
+  await tick(done);
+  await ok(admin.post('/api/planner/tasks/clear-done', { list_id: inbox.id }));
+  await ok(admin.post('/api/planner/tasks/clear-done', {}));
+  assert.deepEqual((await ok(admin.get(`/api/planner/tasks/${open.id}`))).subtasks.map((t) => [t.title, !!t.done_at]), [['Teil 1', true], ['Teil 2', false]]);
+  const left = (await ok(admin.get('/api/planner/tasks?done=all'))).map((t) => t.id);
+  assert.equal(left.includes(done.id) || left.includes(part.id), false);
 });
 
 test('how far away a day is', () => {

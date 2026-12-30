@@ -431,7 +431,8 @@ function ListModal({ list, onClose, onChanged }) {
     } catch (e) { toast(e.message, true); }
   });
   const remove = async () => {
-    if (!window.confirm(`Liste „${list.name}“ mit ${counted(list.open, 'offenen Aufgabe', 'offenen Aufgaben')} löschen?`)) return;
+    const inside = [list.open && counted(list.open, 'offenen Aufgabe', 'offenen Aufgaben'), list.done && counted(list.done, 'erledigten Aufgabe', 'erledigten Aufgaben')].filter(Boolean).join(' und ');
+    if (!window.confirm(`Liste „${list.name}“${inside && ` mit ${inside}`} endgültig löschen?`)) return;
     try { await api.del(`/api/planner/lists/${list.id}`); onChanged(); onClose(); } catch (e) { toast(e.message, true); }
   };
   return (
@@ -634,6 +635,7 @@ const FILTERS = [
 ];
 const byDate = (a, b) => a.due_date.localeCompare(b.due_date) || (a.due_time || '99').localeCompare(b.due_time || '99') || (b.priority || 0) - (a.priority || 0);
 const bySort = (a, b) => a.sort - b.sort || a.id - b.id;
+const DONE_STEP = 60; // enough to fill any screen, the rest follows while scrolling
 const LONG_DAY = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
 
 function ColumnMenu({ name, children }) {
@@ -784,6 +786,7 @@ function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
   const [drag, setDrag] = useState(null);
   const [over, setOver] = useState(null); // { col: list id or 'done', before: task id or null for the end }
   const [adding, setAdding] = useState(null);
+  const [doneShown, setDoneShown] = useState(DONE_STEP);
   const board = useRef(null);
   const mayEdit = canEdit('planner');
   const touch = useMedia('(hover: none)');
@@ -859,9 +862,12 @@ function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
     reload();
   };
   const clearDone = async () => {
-    if (!window.confirm('Alle erledigten Aufgaben endgültig löschen?')) return;
+    if (!window.confirm(`${counted(done.length, 'erledigte Aufgabe', 'erledigte Aufgaben')} endgültig löschen?`)) return;
     try { await api.post('/api/planner/tasks/clear-done', {}); } catch (e) { toast(e.message, true); }
     reload();
+  };
+  const moreDone = ({ currentTarget: box }) => {
+    if (doneShown < done.length && box.scrollTop + box.clientHeight > box.scrollHeight - 600) setDoneShown((n) => n + DONE_STEP);
   };
   const added = async (id) => {
     await reload();
@@ -908,8 +914,8 @@ function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
             <span className="pl-kcount">{done.length}</span>
             {done.length > 0 && <ColumnMenu name="Erledigt"><button className="danger" onClick={clearDone}><Eraser size={15} /> Erledigte löschen</button></ColumnMenu>}
           </header>
-          <MotionList className="pl-kcards">{done.map((t) => card(t, 'done', done))}</MotionList>
-          <p className="pl-hint">{done.length ? 'Zeigt die letzten 30 Tage.' : 'In den letzten 30 Tagen nichts erledigt.'}</p>
+          <MotionList className="pl-kcards" onScroll={moreDone}>{done.slice(0, doneShown).map((t) => card(t, 'done', done))}</MotionList>
+          {!done.length && <p className="pl-hint">Noch nichts erledigt.</p>}
         </section>
         {mayEdit && archived.length > 0 && (
           <div className="pl-kmore">
@@ -949,7 +955,7 @@ export default function Planner() {
   }, [tab, anchor]);
 
   const { data, error, reload, setData } = useLoad(range.join(), (signal) => Promise.all([
-    api.get('/api/planner/lists', signal), api.get('/api/planner/tasks', signal), api.get(`/api/planner/agenda?from=${range[0]}&to=${range[1]}`, signal), api.get('/api/planner/overview?days=1', signal),
+    api.get('/api/planner/lists', signal), api.get(`/api/planner/tasks${tab === 'tasks' ? '?done=all' : ''}`, signal), api.get(`/api/planner/agenda?from=${range[0]}&to=${range[1]}`, signal), api.get('/api/planner/overview?days=1', signal),
   ]), [tab]);
   const loaded = Boolean(data);
   const setTasks = (change) => setData(([l, t, ...rest]) => [l, change(t), ...rest]);
