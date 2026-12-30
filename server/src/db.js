@@ -553,7 +553,9 @@ function personalDb(id) {
     c.function('sees_source', { deterministic: false }, (source) => (seesSource(source) ? 1 : 0));
     // Entries of somebody else do not exist here. Reading uses the plain name, writing shared.<name>.
     c.exec(`
-      CREATE TEMP VIEW tasks AS SELECT * FROM shared.tasks WHERE owner_id IS NULL OR owner_id = ${Number(id)};
+      CREATE TEMP VIEW tasks AS SELECT * FROM shared.tasks WHERE owner_id IS NULL OR owner_id = ${Number(id)}
+        OR id IN (SELECT task_id FROM shared.task_people WHERE user_id = ${Number(id)})
+        OR parent_id IN (SELECT task_id FROM shared.task_people WHERE user_id = ${Number(id)});
       CREATE TEMP VIEW docs AS SELECT * FROM shared.docs WHERE deleted_at IS NULL;
       CREATE TEMP VIEW events AS SELECT * FROM shared.events WHERE owner_id IS NULL OR owner_id = ${Number(id)}
         OR id IN (SELECT event_id FROM shared.event_people WHERE user_id = ${Number(id)});

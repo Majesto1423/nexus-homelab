@@ -132,7 +132,7 @@ describe('where a choice starts', () => {
   test('nobody else gets anything new unasked', () => {
     const c = as('anna', choice);
     assert.deepEqual(Object.entries(c).filter(([, v]) => v === true).map(([k]) => k).sort(),
-      ['deviceDown', 'deviceEvents', 'deviceLimits', 'eventReminders', 'events', 'lent', 'printerAlerts', 'shares', 'taskReminders', 'wishPrices']);
+      ['deviceDown', 'deviceEvents', 'deviceLimits', 'eventReminders', 'events', 'lent', 'printerAlerts', 'shares', 'taskReminders', 'tasks', 'wishPrices']);
     assert.deepEqual([c.devices, c.dashboard, c.ungrouped], ['groups', 'all', false], 'devices only through groups');
   });
 

@@ -147,7 +147,7 @@ Unter *Einstellungen → Benutzer* legst du weitere Konten an. Für jedes Konto 
 | Planer, Fotos, Proxmox, Dienste, Netzwerk, Serverschrank, Inventar, Dokumentation, Home Assistant | Finanzen, Essen, Wunschliste, Reisen, Tagebuch, Filme & Serien, Spiele, Musik, Zeichnen, Briefe, dazu Dashboard, Design, Notizen und Meldungen |
 
 - **Dateien:** Jeder hat eigene Dateien. Dazu gibt es den Ordner „Gemeinsam“ für alle, die Dateien nutzen dürfen.
-- **Planer:** Aufgaben und Termine lassen sich auf „Nur für mich sichtbar“ stellen. Einen Termin kannst du außerdem Benutzern zuweisen. Sie bekommen eine Meldung, sehen ihn auch dann, wenn er privat ist, und nur sie werden daran erinnert. Aufgaben aus Briefen, Reisen und Tagebuch sind immer privat.
+- **Planer:** Aufgaben und Termine lassen sich auf „Nur für mich sichtbar“ stellen. Beides kannst du außerdem Benutzern zuweisen. Sie bekommen eine Meldung, sehen den Eintrag auch dann, wenn er privat ist, und nur sie werden daran erinnert. Private Aufgaben können die Zugewiesenen bearbeiten und abhaken, löschen kannst nur du sie. Tags ordnen Aufgaben einem Thema zu und gelten für alle. Aufgaben aus Briefen, Reisen und Tagebuch sind immer privat und lassen sich nicht zuweisen.
 - **Dashboards:** Über *Teilen* gibst du ein einzelnes Dashboard für andere frei, auf Wunsch auch zum Ändern. Bei ihnen erscheint es als weiterer Reiter, den jeder bei sich an eine andere Stelle schieben kann. Geteilt wird nur, welche Module wo liegen: Jeder sieht darauf die Module, die sein Konto öffnen darf, und bei privaten Modulen wie Finanzen seine eigenen Daten. Wer etwas ändert, ändert es für alle. Wer es nur für sich anders haben möchte, legt sich eine Kopie an.
 - **Reisen und Einkaufslisten** sieht erst einmal nur, wer sie angelegt hat. Über *Teilen* gibst du eine einzelne Reise oder Liste für andere frei, auf Wunsch auch zum Ändern. Wer einen geteilten Einkauf abschließt, bucht ihn in die eigenen Finanzen.
 - **Fremde Kalender:** Unter *Einstellungen → Planer & Kalender* bindest du Kalender aus Google, Apple, Outlook oder Nextcloud über ihre iCal-Adresse ein. Nexus ruft sie alle zwei Stunden ab und ändert dort nichts. Sehen kannst sie nur du.
@@ -171,7 +171,7 @@ Was gemeldet wird und wohin, stellt jede Person unter *Einstellungen → Meldung
 
 - **Kanäle:** E-Mail, Push und die Liste auf dem Dashboard.
 - **Netzwerkgeräte:** Meldungen zu allen Geräten oder nur zu bestimmten [Benachrichtigungsgruppen](#benachrichtigungsgruppen).
-- **Kalender:** Erinnerungen an Termine und Aufgaben, Termine mit anderen, die Zusammenfassung am Morgen und die Müllabfuhr lassen sich einzeln ausschalten.
+- **Kalender:** Erinnerungen an Termine und Aufgaben, Termine mit anderen, zugewiesene Aufgaben, die Zusammenfassung am Morgen und die Müllabfuhr lassen sich einzeln ausschalten.
 - **Am Anfang** ist bei Admins fast alles an. Alle anderen bekommen, was sie selbst betrifft, und die Meldungen ihrer Benachrichtigungsgruppen. Den Rest schalten sie selbst ein.
 
 Die Schwellenwerte, etwa ab wann ein Speicher als voll gilt, sind für alle gleich. Ändern können sie nur Admins.

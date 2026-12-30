@@ -148,10 +148,12 @@ export async function entities() {
       url: `/wishlist?wish=${w.id}`, text: [w.title, w.shop, w.category, w.note].filter(Boolean).join(' '),
     });
   }
-  for (const t of rowsOf('SELECT t.id, t.title, t.notes, t.due_date, t.due_time, t.link_type, t.link_id, l.name AS list FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE t.done_at IS NULL')) {
+  for (const t of rowsOf(`SELECT t.id, t.title, t.notes, t.due_date, t.due_time, t.link_type, t.link_id, l.name AS list,
+    (SELECT group_concat(g.name, ' ') FROM task_tag_links k JOIN task_tags g ON g.id = k.tag_id WHERE k.task_id = t.id) AS tags
+    FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE t.done_at IS NULL`)) {
     add({
       type: 'task', id: t.id, title: t.title, sub: ['Aufgabe', t.list, t.due_date ? `fällig ${dayName(t.due_date)}${t.due_time ? ` ${t.due_time}` : ''}` : null].filter(Boolean).join(' · '),
-      url: `/planner/tasks?task=${t.id}`, text: [t.title, t.notes].filter(Boolean).join(' '), link: t.link_type ? `${t.link_type}:${t.link_id}` : null,
+      url: `/planner/tasks?task=${t.id}`, text: [t.title, t.tags, t.notes].filter(Boolean).join(' '), link: t.link_type ? `${t.link_type}:${t.link_id}` : null,
     });
   }
   for (const e of rowsOf('SELECT id, title, start_date, start_time, location, notes FROM events')) {

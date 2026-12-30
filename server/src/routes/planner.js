@@ -80,8 +80,8 @@ CREATE TABLE IF NOT EXISTS planner_checks (
 );
 `);
 
-// A task with an owner is seen only by that person: everything linked to private data, and what is marked "Nur für
-// mich".
+// A task with an owner is seen by that person and by whoever it is assigned to (see the views in db.js). What is linked
+// to private data can't be assigned.
 addColumn('tasks', 'owner_id', 'INTEGER', () => {
   db.prepare("UPDATE tasks SET owner_id = (SELECT MIN(id) FROM users) WHERE link_type IN ('letter', 'trip', 'journal')").run();
 });
@@ -94,7 +94,25 @@ db.exec(`CREATE TABLE IF NOT EXISTS event_people (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   PRIMARY KEY (event_id, user_id)
 ) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS idx_event_people_user ON event_people(user_id);`);
+CREATE INDEX IF NOT EXISTS idx_event_people_user ON event_people(user_id);
+CREATE TABLE IF NOT EXISTS task_people (
+  task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (task_id, user_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_task_people_user ON task_people(user_id);
+CREATE TABLE IF NOT EXISTS task_tags (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  color TEXT,
+  created_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS task_tag_links (
+  task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  tag_id INTEGER NOT NULL REFERENCES task_tags(id) ON DELETE CASCADE,
+  PRIMARY KEY (task_id, tag_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_task_tag_links_tag ON task_tag_links(tag_id);`);
 
 if (!db.prepare('SELECT id FROM task_lists LIMIT 1').get()) {
   db.prepare("INSERT INTO task_lists (name, color, icon, sort, created_at) VALUES ('Eingang', '#64748b', 'inbox', 0, ?)").run(Date.now());
@@ -395,6 +413,7 @@ function taskValues(b, prev = {}) {
   return v;
 }
 
+const foreign = (t) => t.owner_id != null && t.owner_id !== currentUser()?.id;
 const taskRow = (t) => (t ? { ...t, repeat: parseRepeat(t.repeat), private: t.owner_id != null } : t);
 
 function linkTitle(type, id) {
@@ -508,12 +527,73 @@ function editable(id) {
   return e;
 }
 
-function savePeople(id, input) {
+const idsOf = (input) => [...new Set((Array.isArray(input) ? input : []).map((x) => Number(x?.id ?? x)))];
+function allowedPeople(input) {
   const allowed = new Set(plannerPeople().map((u) => u.id));
-  const people = [...new Set((Array.isArray(input) ? input : []).map(Number))].filter((u) => allowed.has(u));
+  return idsOf(input).filter((u) => allowed.has(u));
+}
+
+function savePeople(id, input) {
+  const people = allowedPeople(input);
   db.prepare('DELETE FROM shared.event_people WHERE event_id = ?').run(id);
   const add = db.prepare('INSERT INTO shared.event_people (event_id, user_id) VALUES (?, ?)');
   for (const u of people) add.run(id, u);
+}
+
+/** Returns the function that adds people, tags and a foreign owner to a task; with `id` only for that one. */
+function taskExtras(id = null) {
+  const names = new Map(allUsers().map((u) => [u.id, u.username]));
+  const people = new Map();
+  const tags = new Map();
+  const put = (map, key, value) => (map.has(key) ? map.get(key).push(value) : map.set(key, [value]));
+  for (const r of db.prepare('SELECT task_id, user_id FROM task_people WHERE @id IS NULL OR task_id = @id ORDER BY user_id').all({ id })) put(people, r.task_id, { id: r.user_id, name: names.get(r.user_id) });
+  for (const { task_id, ...tag } of db.prepare(`SELECT l.task_id, g.id, g.name, g.color FROM task_tag_links l JOIN task_tags g ON g.id = l.tag_id
+    WHERE @id IS NULL OR l.task_id = @id ORDER BY g.name COLLATE NOCASE`).all({ id })) put(tags, task_id, tag);
+  return (t) => ({ ...t, people: people.get(t.id) || [], tags: tags.get(t.id) || [], owner: foreign(t) ? names.get(t.owner_id) || null : null });
+}
+const fullTask = (id) => withLink(taskExtras(id)(taskRow(db.prepare('SELECT * FROM tasks WHERE id = ?').get(id))));
+
+/** Returns whom the task was not assigned to before. */
+function saveTaskLinks(task, b) {
+  if (task.parent_id) return [];
+  const before = db.prepare('SELECT user_id FROM task_people WHERE task_id = ?').all(task.id).map((r) => r.user_id);
+  const people = PRIVATE_LINKS.includes(task.link_type) ? [] : 'people' in b ? allowedPeople(b.people) : before;
+  if (people.join() !== before.join()) {
+    db.prepare('DELETE FROM shared.task_people WHERE task_id = ?').run(task.id);
+    const add = db.prepare('INSERT INTO shared.task_people (task_id, user_id) VALUES (?, ?)');
+    for (const u of people) add.run(task.id, u);
+  }
+  if ('tags' in b) {
+    db.prepare('DELETE FROM shared.task_tag_links WHERE task_id = ?').run(task.id);
+    const add = db.prepare('INSERT INTO shared.task_tag_links (task_id, tag_id) SELECT ?, id FROM task_tags WHERE id = ?');
+    for (const tag of idsOf(b.tags)) add.run(task.id, tag);
+  }
+  return people.filter((u) => !before.includes(u));
+}
+
+function tellAssigned(people, t) {
+  const me = currentUser();
+  const when = t.due_date ? `fällig ${new Date(`${t.due_date}T00:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${t.due_time ? `, ${t.due_time} Uhr` : ''}` : 'ohne Datum';
+  for (const id of people.filter((p) => p !== me.id)) {
+    tell(id, 'tasks', 'Planer', `${me.username}: Neue Aufgabe „${t.title}“ (${when})`, {
+      title: `Neue Aufgabe „${t.title}“`, text: `${when[0].toUpperCase()}${when.slice(1)}\nvon ${me.username}`,
+      extra: { tags: ['clipboard'], click: `homelab://open/planner/tasks?task=${t.id}` },
+    });
+  }
+}
+
+// A tag that is only on tasks this person can't see is left out, its name may say too much.
+function visibleTags() {
+  return db.prepare(`SELECT g.id, g.name, g.color, (SELECT COUNT(*) FROM task_tag_links l JOIN tasks t ON t.id = l.task_id WHERE l.tag_id = g.id) AS tasks,
+    EXISTS (SELECT 1 FROM task_tag_links l WHERE l.tag_id = g.id) AS used FROM task_tags g`).all()
+    .filter((g) => g.tasks || !g.used).map(({ used, ...g }) => g).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+const TAG_COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c', '#64748b'];
+const sameName = (name) => db.prepare('SELECT id, name, color FROM task_tags').all().find((g) => g.name.toLocaleLowerCase('de') === name.toLocaleLowerCase('de'));
+function tagName(b) {
+  const name = text(String(b?.name ?? '').replace(/^[\s#]+/, ''), 40);
+  if (!name) throw new HttpError(400, 'Bitte einen Namen angeben');
+  return name;
 }
 
 function eventWhen(e) {
@@ -542,11 +622,14 @@ const safe = (fn) => { try { return fn(); } catch (e) { if (!/no such table|no s
 function taskItems(from, to, { projected = true } = {}) {
   const lists = new Map(db.prepare("SELECT id, name, color FROM task_lists WHERE kind = 'tasks'").all().map((l) => [l.id, l]));
   const items = [];
+  const me = currentUser()?.id;
+  const extras = taskExtras();
   const rows = db.prepare(`SELECT * FROM tasks WHERE due_date IS NOT NULL AND parent_id IS NULL
     AND ((done_at IS NULL AND (due_date <= ? OR repeat IS NOT NULL)) OR (done_at IS NOT NULL AND due_date >= ? AND due_date <= ?))`).all(to, from, to);
   for (const t of rows) {
     const list = lists.get(t.list_id);
-    const base = { source: 'task', kind: 'task', id: t.id, time: t.due_time, title: t.title, sub: list?.name, color: list?.color, priority: t.priority, url: `/planner/tasks?task=${t.id}`, repeat: !!t.repeat, list_id: t.list_id };
+    const { people } = extras(t);
+    const base = { people: people.map((p) => p.name).filter(Boolean), others: people.length > 0 && !people.some((p) => p.id === me), source: 'task', kind: 'task', id: t.id, time: t.due_time, title: t.title, sub: list?.name, color: list?.color, priority: t.priority, url: `/planner/tasks?task=${t.id}`, repeat: !!t.repeat, list_id: t.list_id };
     if (t.due_date >= from && t.due_date <= to) items.push({ ...base, key: `task:${t.id}`, date: t.due_date, done: !!t.done_at });
     const rule = parseRepeat(t.repeat);
     if (projected && rule && !t.done_at) {
@@ -708,7 +791,8 @@ plannerRouter.get('/planner/tasks', (req, res) => {
   const rows = db.prepare('SELECT * FROM tasks WHERE done_at IS NULL OR done_at >= ? ORDER BY sort, id').all(since);
   const logs = db.prepare('SELECT task_id, COUNT(*) AS n, MAX(done_at) AS last FROM task_log GROUP BY task_id').all();
   const byTask = new Map(logs.map((l) => [l.task_id, l]));
-  res.json(rows.map((t) => withLink({ ...taskRow(t), log: byTask.get(t.id) || null })));
+  const extras = taskExtras();
+  res.json(rows.map((t) => withLink({ ...extras(taskRow(t)), log: byTask.get(t.id) || null })));
 });
 
 plannerRouter.get('/planner/tasks/:id', (req, res) => {
@@ -716,7 +800,7 @@ plannerRouter.get('/planner/tasks/:id', (req, res) => {
   if (!t) throw new HttpError(404, 'Aufgabe nicht gefunden');
   const subtasks = db.prepare('SELECT * FROM tasks WHERE parent_id = ? ORDER BY sort, id').all(t.id).map(taskRow);
   const log = db.prepare('SELECT due_date, done_at FROM task_log WHERE task_id = ? ORDER BY done_at DESC LIMIT 50').all(t.id);
-  res.json({ ...withLink(taskRow(t)), subtasks, history: log });
+  res.json({ ...fullTask(t.id), subtasks, history: log });
 });
 
 plannerRouter.post('/planner/tasks', (req, res) => {
@@ -729,23 +813,33 @@ plannerRouter.post('/planner/tasks', (req, res) => {
     list_id: v.list_id, parent_id: v.parent_id ?? null, title: v.title, notes: v.notes ?? null, due_date: v.due_date ?? null, due_time: v.due_time ?? null,
     priority: v.priority ?? 0, repeat: v.repeat ?? null, remind: v.remind ?? null, sort: v.sort, link_type: v.link_type ?? null, link_id: v.link_id ?? null, owner_id: v.owner_id ?? null, created_at: now, updated_at: now,
   };
-  const { lastInsertRowid } = db.prepare(`INSERT INTO shared.tasks (list_id, parent_id, title, notes, due_date, due_time, priority, repeat, remind, sort, link_type, link_id, owner_id, created_at, updated_at)
-    VALUES (@list_id, @parent_id, @title, @notes, @due_date, @due_time, @priority, @repeat, @remind, @sort, @link_type, @link_id, @owner_id, @created_at, @updated_at)`).run(row);
-  res.json(withLink(taskRow(db.prepare('SELECT * FROM tasks WHERE id = ?').get(lastInsertRowid))));
+  const add = db.prepare(`INSERT INTO shared.tasks (list_id, parent_id, title, notes, due_date, due_time, priority, repeat, remind, sort, link_type, link_id, owner_id, created_at, updated_at)
+    VALUES (@list_id, @parent_id, @title, @notes, @due_date, @due_time, @priority, @repeat, @remind, @sort, @link_type, @link_id, @owner_id, @created_at, @updated_at)`);
+  const [id, added] = db.transaction(() => {
+    const made = Number(add.run(row).lastInsertRowid);
+    return [made, saveTaskLinks({ ...row, id: made }, req.body)];
+  })();
+  const t = fullTask(id);
+  tellAssigned(added, t);
+  res.json(t);
 });
 
 plannerRouter.put('/planner/tasks/:id', (req, res) => {
   const prev = db.prepare('SELECT * FROM tasks WHERE id = ?').get(Number(req.params.id));
   if (!prev) throw new HttpError(404, 'Aufgabe nicht gefunden');
   const b = req.body || {};
+  if (foreign(prev) && ['private', 'people', 'link_type', 'parent_id'].some((k) => k in b)) throw new HttpError(403, `Wer diese Aufgabe sieht, kann nur ${nameOf(prev.owner_id) || 'die Person'} ändern, die sie angelegt hat`);
   const v = taskValues(b, prev);
-  db.transaction(() => {
+  const added = db.transaction(() => {
     db.prepare(`UPDATE shared.tasks SET list_id = @list_id, parent_id = @parent_id, title = @title, notes = @notes, due_date = @due_date, due_time = @due_time,
       priority = @priority, repeat = @repeat, remind = @remind, link_type = @link_type, link_id = @link_id, owner_id = @owner_id, updated_at = @updated_at WHERE id = @id`).run({ ...v, updated_at: Date.now() });
     db.prepare('UPDATE shared.tasks SET list_id = ?, owner_id = ? WHERE parent_id = ?').run(v.list_id, v.owner_id ?? null, prev.id);
     if ('done' in b) setDone(db.prepare('SELECT * FROM tasks WHERE id = ?').get(prev.id), !!b.done);
+    return saveTaskLinks(v, b);
   })();
-  res.json(withLink(taskRow(db.prepare('SELECT * FROM tasks WHERE id = ?').get(prev.id))));
+  const t = fullTask(prev.id);
+  tellAssigned(added, t);
+  res.json(t);
 });
 
 // The same click may arrive twice (double click, a second device, a lost answer), and then the next date must not be
@@ -772,16 +866,47 @@ plannerRouter.put('/planner/tasks-order', (req, res) => {
 });
 
 plannerRouter.delete('/planner/tasks/:id', (req, res) => {
-  db.prepare('DELETE FROM shared.tasks WHERE id IN (SELECT id FROM tasks WHERE id = ?)').run(Number(req.params.id));
+  const t = db.prepare('SELECT id, parent_id, owner_id FROM tasks WHERE id = ?').get(Number(req.params.id));
+  if (!t) return res.json({ ok: true });
+  if (foreign(t) && !t.parent_id) throw new HttpError(403, `Diese Aufgabe kann nur ${nameOf(t.owner_id) || 'die Person'} löschen, die sie angelegt hat`);
+  db.prepare('DELETE FROM shared.tasks WHERE id = ?').run(t.id);
   res.json({ ok: true });
 });
 
 plannerRouter.post('/planner/tasks/clear-done', (req, res) => {
-  const list = Number(req.body?.list_id) || null;
-  const info = list
-    ? db.prepare('DELETE FROM shared.tasks WHERE id IN (SELECT id FROM tasks WHERE done_at IS NOT NULL AND parent_id IS NULL AND list_id = ?)').run(list)
-    : db.prepare('DELETE FROM shared.tasks WHERE id IN (SELECT id FROM tasks WHERE done_at IS NOT NULL AND parent_id IS NULL)').run();
+  const { list_id: list, ids } = req.body || {};
+  const info = db.prepare(`DELETE FROM shared.tasks WHERE id IN (SELECT id FROM tasks WHERE done_at IS NOT NULL AND parent_id IS NULL AND (owner_id IS NULL OR owner_id = @me)
+    AND (@list IS NULL OR list_id = @list) AND (@ids IS NULL OR id IN (SELECT value FROM json_each(@ids))))`)
+    .run({ me: req.user.id, list: Number(list) || null, ids: Array.isArray(ids) ? JSON.stringify(idsOf(ids)) : null });
   res.json({ deleted: info.changes });
+});
+
+plannerRouter.get('/planner/tags', (req, res) => res.json(visibleTags()));
+
+plannerRouter.post('/planner/tags', (req, res) => {
+  const name = tagName(req.body);
+  const known = sameName(name);
+  if (known) return res.json(known);
+  const tag = { name, color: color(req.body.color) || TAG_COLORS[db.prepare('SELECT COUNT(*) AS n FROM task_tags').get().n % TAG_COLORS.length] };
+  const { lastInsertRowid } = db.prepare('INSERT INTO task_tags (name, color, created_at) VALUES (?, ?, ?)').run(tag.name, tag.color, Date.now());
+  res.json({ id: Number(lastInsertRowid), ...tag });
+});
+
+plannerRouter.put('/planner/tags/:id', (req, res) => {
+  const tag = visibleTags().find((g) => g.id === Number(req.params.id));
+  if (!tag) throw new HttpError(404, 'Tag nicht gefunden');
+  const b = req.body || {};
+  const name = 'name' in b ? tagName(b) : tag.name;
+  const known = sameName(name);
+  if (known && known.id !== tag.id) throw new HttpError(409, `Den Tag „${known.name}“ gibt es schon`);
+  db.prepare('UPDATE task_tags SET name = ?, color = ? WHERE id = ?').run(name, color(b.color) || tag.color, tag.id);
+  res.json(visibleTags().find((g) => g.id === tag.id));
+});
+
+plannerRouter.delete('/planner/tags/:id', (req, res) => {
+  const tag = visibleTags().find((g) => g.id === Number(req.params.id));
+  if (tag) db.prepare('DELETE FROM task_tags WHERE id = ?').run(tag.id);
+  res.json({ ok: true });
 });
 
 plannerRouter.get('/planner/people', (req, res) => res.json(plannerPeople().map((u) => ({ id: u.id, name: u.username, me: u.id === req.user.id }))));
@@ -1041,10 +1166,13 @@ async function push(title, message, extra, failed = []) {
 const atTime = (iso, time) => new Date(`${iso}T${time || '09:00'}:00`).getTime();
 const remindLabel = (m) => (m === 0 ? 'jetzt' : m < 60 ? `in ${m} Min` : m < 1440 ? `in ${Math.round(m / 60)} Std` : `in ${Math.round(m / 1440)} T`);
 
+// what is assigned to others only is no reminder for this person
+const FOR_ME = '(id NOT IN (SELECT task_id FROM task_people) OR id IN (SELECT task_id FROM task_people WHERE user_id = @me))';
+
 export function summaryText(now = new Date()) {
   const today = isoDay(now);
   const lines = [];
-  const overdue = db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE done_at IS NULL AND parent_id IS NULL AND due_date < ?').get(today).n;
+  const overdue = db.prepare(`SELECT COUNT(*) AS n FROM tasks WHERE done_at IS NULL AND parent_id IS NULL AND due_date < @today AND ${FOR_ME}`).get({ today, me: currentUser()?.id ?? null }).n;
   if (overdue) lines.push(`⚠ ${overdue} ${overdue === 1 ? 'Aufgabe ist' : 'Aufgaben sind'} überfällig`);
   const items = agenda(today, today, { projected: false }).filter((i) => !i.done && !i.others);
   const fmt = (i) => `${i.time ? `${i.time} ` : ''}${i.title}`;
@@ -1076,7 +1204,7 @@ export function dueReminders(now = new Date()) {
   const t = now.getTime();
   const today = isoDay(now);
   const window = (at) => t >= at && t - at < 6 * 3600000;
-  for (const task of db.prepare('SELECT * FROM tasks WHERE done_at IS NULL AND remind IS NOT NULL AND due_date >= ? AND due_date <= ?').all(addDays(today, -1), addDays(today, 70))) {
+  for (const task of db.prepare(`SELECT * FROM tasks WHERE done_at IS NULL AND remind IS NOT NULL AND due_date >= @from AND due_date <= @to AND ${FOR_ME}`).all({ from: addDays(today, -1), to: addDays(today, 70), me: currentUser()?.id ?? null })) {
     const at = atTime(task.due_date, task.due_time) - task.remind * 60000;
     if (window(at)) out.push({ kind: 'taskReminders', key: `task:${task.id}:${task.due_date}:${task.due_time || ''}:${task.remind}`, title: task.title, message: `${dueText(task, today)}${task.notes ? `\n${task.notes.slice(0, 200)}` : ''}`, click: `homelab://open/planner/tasks?task=${task.id}` });
   }

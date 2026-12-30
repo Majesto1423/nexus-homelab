@@ -138,7 +138,7 @@ const RULES = [
   one('POST', /^docs\/(\d+)\/versions\/\d+\/restore$/, 'docs', () => 'Ältere Fassung wiederhergestellt', (m) => nameById('docs', m[1], 'title')),
   one('POST', /^planner\/tasks\/(\d+)\/done$/, 'planner', (m, req) => (req.body?.done === false ? 'Aufgabe wieder geöffnet' : 'Aufgabe erledigt'), (m) => nameById('tasks', m[1], 'title'),
     { skip: (m) => db.prepare('SELECT owner_id FROM tasks WHERE id = ?').get(Number(m[1]))?.owner_id != null }),
-  one('POST', /^planner\/tasks\/clear-done$/, 'planner', () => 'Erledigte Aufgaben gelöscht', (m, req) => (req.body?.list_id ? nameById('task_lists', req.body.list_id) : 'alle Listen'), { skip: (m, req, answer) => answer && !answer.deleted }),
+  one('POST', /^planner\/tasks\/clear-done$/, 'planner', () => 'Erledigte Aufgaben gelöscht', (m, req) => (req.body?.list_id ? nameById('task_lists', req.body.list_id) : Array.isArray(req.body?.ids) ? count(req.body.ids.length, req.body.ids.length === 1 ? 'Aufgabe' : 'Aufgaben') : 'alle Listen'), { skip: (m, req, answer) => answer && !answer.deleted }),
   one('PUT', /^planner\/settings$/, 'settings', () => 'Einstellungen geändert', () => 'Planer', { skip: (m, req) => !req.user.admin || !(req.body?.waste || 'state' in (req.body || {})) }),
   one('POST', /^racks\/(\d+)\/devices$/, 'rack', () => 'Rack-Gerät eingebaut', (m, req) => req.body?.name),
   one('POST', /^racks\/(\d+)\/cables$/, 'rack', () => 'Kabel angelegt', (m) => nameById('racks', m[1])),

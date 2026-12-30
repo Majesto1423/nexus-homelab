@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlignLeft, ArrowLeft, ArrowRight, Bell, CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Clock, Columns3, EllipsisVertical,
-  Eraser, Hourglass, LayoutGrid, Link2, ListChecks, Lock, MapPin, Pencil, Plus, Repeat, Settings, Trash2, Users, X,
+  Eraser, Hourglass, LayoutGrid, Link2, ListChecks, Lock, MapPin, Pencil, Plus, Repeat, Settings, Tags, Trash2, Users, X,
 } from 'lucide-react';
 import { api } from '../api.js';
-import { canEdit } from '../access.js';
+import { canEdit, currentUser, isAdmin } from '../access.js';
 import { counted } from '../format.js';
 import { useAutosave } from '../autosave.js';
 import { stepBack, useFocusInside, useLayer } from '../leave.js';
@@ -16,6 +16,7 @@ import {
 } from '../planner.js';
 import { MotionList } from '../motion.jsx';
 import PickList from '../components/PickList.jsx';
+import { Avatars, Tag, TagPicker, TagsModal } from '../components/TaskTags.jsx';
 
 const LIST_COLORS = ['#64748b', '#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d', '#ea580c'];
 const EVENT_COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#64748b'];
@@ -75,7 +76,7 @@ function QuickAdd({ lists, defaults = {}, onCreated, autoFocus, placeholder = 'N
         toast(`Termin „${p.title}“ angelegt`);
       } else {
         await api.post('/api/planner/tasks', {
-          title: p.title, due_date: date, due_time: p.time, repeat: p.repeat, priority: p.priority, list_id: p.listId || defaults.listId || undefined, remind: p.remind, end: defaults.end,
+          title: p.title, due_date: date, due_time: p.time, repeat: p.repeat, priority: p.priority, list_id: p.listId || defaults.listId || undefined, remind: p.remind, end: defaults.end, people: defaults.people, tags: defaults.tags,
         });
       }
       setText('');
@@ -99,6 +100,7 @@ function QuickAdd({ lists, defaults = {}, onCreated, autoFocus, placeholder = 'N
             <button type="button" className={effKind === 'event' ? 'on' : ''} onClick={() => setKind('event')}>Termin</button>
           </span>
           {!p.date && defaults.date && <span className="pl-chip">{relDay(defaults.date)}</span>}
+          {effKind === 'task' && defaults.hints?.map((h) => <span key={h} className="pl-chip">{h}</span>)}
           {p.chips.map(([k, label]) => <span key={k} className={`pl-chip ${k}`}>{label}</span>)}
           {!p.chips.length && !defaults.date && <span className="faint">ohne Datum</span>}
         </div>
@@ -174,6 +176,8 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
     },
   });
 
+  const { data: everybody } = useLoad('people', (signal) => api.get('/api/planner/people', signal).catch(() => []));
+
   const box = useRef(null);
   useLayer(onClose);
   useFocusInside(box);
@@ -219,6 +223,10 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
       onClose();
     } catch (e) { toast(e.message, true); }
   };
+
+  const linked = ['letter', 'trip', 'journal'].includes(t?.link_type);
+  // somebody who has lost the planner since then stays in the list, so that the box can be cleared
+  const who = [...(everybody || []), ...(t?.people || []).filter((p) => !everybody?.some((x) => x.id === p.id))];
 
   return (
     <>
@@ -268,10 +276,23 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
                     {t.remind != null && !t.due_time && <span className="hint">Ohne Uhrzeit gilt 9:00 Uhr.</span>}
                   </label>
                 )}
-                {!t.parent_id && (
-                  <label className="check" title={t.link ? 'Aufgaben zu Briefen, Reisen und Tagebuch sieht immer nur, wer sie angelegt hat' : undefined}>
-                    <input type="checkbox" checked={!!t.private} disabled={t.private && ['letter', 'trip', 'journal'].includes(t.link_type)} onChange={(e) => change({ private: e.target.checked })} />
-                    Nur für mich sichtbar
+                {!t.parent_id && canEdit('planner') && <TagPicker chosen={t.tags} onChange={(tags) => change({ tags })} />}
+                {!t.parent_id && !canEdit('planner') && t.tags.length > 0 && <div className="tg-hits">{t.tags.map((g) => <Tag key={g.id} tag={g} />)}</div>}
+                {!t.parent_id && !linked && !t.owner && (
+                  <div>
+                    <PickList label="Zugewiesen an" items={who.map((p) => ({ id: p.id, label: p.me ? `${p.name} (ich)` : p.name }))} chosen={t.people.map((p) => p.id)}
+                      onChange={(ids) => change({ people: ids.map((x) => who.find((p) => p.id === x)).filter(Boolean).map(({ id: person, name }) => ({ id: person, name })) }, 1500)} />
+                    <p className="hint pl-assign-hint">
+                      {t.people.length ? 'Nur diese Personen werden erinnert. Wer neu dazukommt, bekommt eine Meldung.' : 'Ohne Auswahl gilt die Aufgabe für alle.'}
+                      {who.length === 1 && isAdmin() && <> Weitere Personen brauchen ein eigenes Konto, das legst du unter <Link to="/settings/users">Einstellungen → Benutzer</Link> an.</>}
+                    </p>
+                  </div>
+                )}
+                {t.owner && <p className="hint">{`Private Aufgabe von ${t.owner}, zugewiesen an ${t.people.map((p) => p.name).join(', ')}. Löschen und anderen zuweisen kann sie nur ${t.owner}.`}</p>}
+                {!t.parent_id && !t.owner && (
+                  <label className="check" title={linked ? 'Aufgaben zu Briefen, Reisen und Tagebuch sieht immer nur, wer sie angelegt hat' : undefined}>
+                    <input type="checkbox" checked={!!t.private} disabled={t.private && linked} onChange={(e) => change({ private: e.target.checked })} />
+                    {`Nur für mich${t.people.length ? ' und die Zugewiesenen' : ''} sichtbar`}
                   </label>
                 )}
                 <label className="field"><span>Notizen</span>
@@ -313,7 +334,7 @@ function TaskDrawer({ id, lists, onClose, onChanged }) {
               <span className="faint">Angelegt {new Date(t.created_at).toLocaleDateString('de-DE')}</span>
               <SaveState state={state} />
               <div className="spacer" />
-              <button className="btn danger" onClick={remove}><Trash2 size={15} /> Löschen</button>
+              {!t.owner && <button className="btn danger" onClick={remove}><Trash2 size={15} /> Löschen</button>}
             </div>
           </>
         )}
@@ -476,11 +497,12 @@ function Item({ it, onTask, onEvent, onForeign, onToggle, onCheck, dragging, set
         <Check0 small done={it.done} priority={it.priority} disabled={it.projected || it.logged} onClick={() => onToggle(it)} />
         <span className="pl-item-text">
           <span className="pl-item-title"><span className="strike">{it.title}</span></span>
-          {!compact && (it.time || it.repeat || it.sub) && (
+          {!compact && (it.time || it.repeat || it.sub || it.people?.length > 0) && (
             <span className="pl-item-meta">
               {it.time && <><Clock size={11} />{it.time}</>}
               {it.repeat && <Repeat size={11} />}
               {it.sub && <span>{it.color && <i className="pl-dot" style={{ background: it.color }} />}{it.sub}</span>}
+              {it.people?.length > 0 && <span><Users size={11} />{it.people.join(', ')}</span>}
             </span>
           )}
         </span>
@@ -663,6 +685,7 @@ function TaskCard({ t, list, subs, mark, actions, ...drag }) {
   const DayIcon = done ? Check : late ? Hourglass : CalendarDays;
   const time = !done && t.due_time && Math.abs(diffDays(todayIso(), t.due_date)) <= 2 ? ` ${t.due_time}` : '';
   const subsDone = subs.filter((x) => x.done_at).length;
+  const secret = t.owner ? `Private Aufgabe von ${t.owner}` : `Nur für mich${t.people.length ? ' und die Zugewiesenen' : ''} sichtbar`;
   return (
     <div className={`pl-kcard ${done ? 'done' : ''} ${mark}`} data-id={t.id} role="button" {...opens(() => actions.onTask(t.id))} {...drag}>
       <div className="pl-kcard-top">
@@ -677,15 +700,17 @@ function TaskCard({ t, list, subs, mark, actions, ...drag }) {
         <Check0 small done={done} priority={t.priority} onClick={() => actions.onToggle({ id: t.id, repeat: !!t.repeat, done, due_date: t.due_date, title: t.title })} />
         <span><span className="strike">{t.title}</span></span>
       </div>
-      {(list || t.notes || subs.length > 0 || t.repeat || t.remind != null || t.link || t.private) && (
+      {(list || t.tags.length > 0 || t.people.length > 0 || t.notes || subs.length > 0 || t.repeat || t.remind != null || t.link || t.private) && (
         <div className="pl-kcard-meta">
+          {t.tags.map((g) => <Tag key={g.id} tag={g} />)}
           {list && <span><i className="pl-dot" style={{ background: list.color || 'var(--muted)' }} />{list.name}</span>}
           {t.notes && <span title={t.notes.slice(0, 300)} role="img" aria-label="Hat Notizen"><AlignLeft size={13} /></span>}
           {subs.length > 0 && <span title={`${subsDone} von ${counted(subs.length, 'Unteraufgabe', 'Unteraufgaben')} erledigt`}><ListChecks size={13} />{subsDone}/{subs.length}</span>}
           {t.repeat && <span title="Wiederholt sich"><Repeat size={13} />{repeatLabel(t.repeat)}</span>}
           {t.remind != null && <span title={`Erinnerung: ${remindLabel(t.remind)}`} role="img" aria-label={`Erinnerung: ${remindLabel(t.remind)}`}><Bell size={13} /></span>}
           {t.link && <span title="Verknüpft"><Link2 size={13} /><em>{t.link.title || 'verknüpft'}</em></span>}
-          {t.private && <span title="Nur für mich sichtbar" role="img" aria-label="Nur für mich sichtbar"><Lock size={13} /></span>}
+          {t.private && <span title={secret} role="img" aria-label={secret}><Lock size={13} /></span>}
+          {t.people.length > 0 && <Avatars people={t.people} />}
         </div>
       )}
     </div>
@@ -783,6 +808,9 @@ function useTouchDrag(board, enabled, on) {
 
 function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
   const [filter, setFilter] = useState('open');
+  const [person, setPerson] = useState(''); // '', 'me', 'none' or an id
+  const [tag, setTag] = useState('');
+  const [editTags, setEditTags] = useState(false);
   const [drag, setDrag] = useState(null);
   const [over, setOver] = useState(null); // { col: list id or 'done', before: task id or null for the end }
   const [adding, setAdding] = useState(null);
@@ -792,11 +820,21 @@ function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
   const touch = useMedia('(hover: none)');
   const columns = lists.filter((l) => !l.archived);
   const archived = lists.filter((l) => l.archived);
-  const top = tasks.filter((t) => !t.parent_id);
+  const me = currentUser()?.id;
+  const all = tasks.filter((t) => !t.parent_id);
+  const unique = (list) => [...new Map(list.map((x) => [x.id, x])).values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const tags = unique(all.flatMap((t) => t.tags));
+  const others = unique(all.flatMap((t) => t.people)).filter((p) => p.id !== me);
+  // the last task with it may be gone while it is still chosen
+  const onlyTag = tags.find((g) => g.id === Number(tag));
+  const onlyPerson = person === 'me' ? { id: me, name: 'mir' } : others.find((p) => p.id === Number(person));
+  const top = all.filter((t) => (!onlyTag || t.tags.some((g) => g.id === onlyTag.id))
+    && (person === 'none' ? !t.people.length : !onlyPerson || t.people.some((p) => p.id === onlyPerson.id)));
+  const plain = filter === 'open' && !onlyTag && !onlyPerson && person !== 'none';
   const open = top.filter((t) => !t.done_at && columns.some((l) => l.id === t.list_id));
   const done = top.filter((t) => t.done_at).sort((a, b) => b.done_at - a.done_at);
   const dated = filter === 'today' || filter === 'planned';
-  const inList = (id) => open.filter((t) => t.list_id === id).sort(bySort);
+  const inList = (id, from = open) => from.filter((t) => t.list_id === id && !t.done_at).sort(bySort);
 
   const move = async (task, col, before) => {
     if (col === 'done') {
@@ -804,10 +842,10 @@ function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
       return;
     }
     const moved = task.list_id !== col || !!task.done_at;
-    const old = inList(col).map((t) => t.id);
+    const old = inList(col, all).map((t) => t.id);
     const ids = old.filter((id) => id !== task.id);
     ids.splice(before ? ids.indexOf(before) : ids.length, 0, task.id);
-    if (!moved && (filter !== 'open' || ids.join() === old.join())) return;
+    if (!moved && (!plain || ids.join() === old.join())) return;
     setTasks((all) => all.map((t) => (ids.includes(t.id) ? { ...t, sort: ids.indexOf(t.id), ...(t.id === task.id ? { list_id: col, done_at: null } : {}) } : t)));
     try {
       if (moved) await api.put(`/api/planner/tasks/${task.id}`, { list_id: col, ...(task.done_at ? { done: false } : {}) });
@@ -817,7 +855,7 @@ function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
   };
 
   const target = (box, y, col) => {
-    if (col === 'done' || filter !== 'open') return null;
+    if (col === 'done' || !plain) return null;
     for (const el of box.querySelectorAll('.pl-kcard:not(.is-leaving)')) {
       const id = Number(el.dataset.id);
       const r = el.getBoundingClientRect();
@@ -845,7 +883,7 @@ function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
     onDrop: (e) => { if (drag) { e.preventDefault(); finish({ col, before: target(e.currentTarget, e.clientY, col) }); } },
   });
   const card = (t, col, shown) => {
-    const here = drag && over?.col === col && col !== 'done' && filter === 'open';
+    const here = drag && over?.col === col && col !== 'done' && plain;
     const mark = [drag === t.id && 'drag', here && over.before === t.id && 'before', here && !over.before && t === shown.at(-1) && 'after'].filter(Boolean).join(' ');
     return (
       <TaskCard key={t.id} t={t} mark={mark} actions={actions} subs={tasks.filter((x) => x.parent_id === t.id)}
@@ -861,9 +899,10 @@ function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
     try { await api.put('/api/planner/lists-order', { ids }); } catch (e) { toast(e.message, true); }
     reload();
   };
+  const mine = done.filter((t) => !t.owner);
   const clearDone = async () => {
-    if (!window.confirm(`${counted(done.length, 'erledigte Aufgabe', 'erledigte Aufgaben')} endgültig löschen?`)) return;
-    try { await api.post('/api/planner/tasks/clear-done', {}); } catch (e) { toast(e.message, true); }
+    if (!window.confirm(`${counted(mine.length, 'erledigte Aufgabe', 'erledigte Aufgaben')} endgültig löschen?`)) return;
+    try { await api.post('/api/planner/tasks/clear-done', { ids: mine.map((t) => t.id) }); } catch (e) { toast(e.message, true); }
     reload();
   };
   const moreDone = ({ currentTarget: box }) => {
@@ -882,7 +921,28 @@ function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
             <button key={k} className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{label} <em>{open.filter(test).length}</em></button>
           ))}
         </TabRow>
-        <button className="btn edit-only" onClick={() => onEditList({})} aria-label="Neue Liste"><Plus size={15} /> <span>Neue Liste</span></button>
+        {(tags.length > 0 || others.length > 0 || all.some((t) => t.people.length)) && (
+          <div className="pl-kselects">
+            {all.some((t) => t.people.length) && (
+              <select value={person === 'me' || person === 'none' ? person : onlyPerson?.id || ''} onChange={(e) => setPerson(e.target.value)} className={onlyPerson || person === 'none' ? 'on' : ''} aria-label="Nach Person filtern">
+                <option value="">Alle Personen</option>
+                <option value="me">Mir zugewiesen</option>
+                {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                <option value="none">Niemandem zugewiesen</option>
+              </select>
+            )}
+            {tags.length > 0 && (
+              <select value={onlyTag?.id || ''} onChange={(e) => setTag(e.target.value)} className={onlyTag ? 'on' : ''} aria-label="Nach Tag filtern">
+                <option value="">Alle Tags</option>
+                {tags.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            )}
+          </div>
+        )}
+        <div className="pl-kactions edit-only">
+          <button className="btn" onClick={() => setEditTags(true)} aria-label="Tags bearbeiten"><Tags size={15} /> <span>Tags</span></button>
+          <button className="btn" onClick={() => onEditList({})} aria-label="Neue Liste"><Plus size={15} /> <span>Neue Liste</span></button>
+        </div>
       </div>
       <div className="pl-kb" ref={board}>
         {columns.map((l, i) => {
@@ -902,7 +962,10 @@ function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
               </header>
               <MotionList className="pl-kcards">{shown.map((t) => card(t, l.id, shown))}</MotionList>
               {adding === l.id
-                ? <QuickAdd compact lists={lists} autoFocus defaults={{ listId: l.id, end: true, date: dated ? todayIso() : undefined }} onCreated={() => added(l.id)} placeholder="z. B. „Angebot prüfen morgen !!“" />
+                ? <QuickAdd compact lists={lists} autoFocus defaults={{
+                  listId: l.id, end: true, date: dated ? todayIso() : undefined, people: onlyPerson && [onlyPerson.id], tags: onlyTag && [onlyTag.id],
+                  hints: [onlyTag?.name, onlyPerson && `für ${onlyPerson.name === 'mir' ? 'mich' : onlyPerson.name}`].filter(Boolean),
+                }} onCreated={() => added(l.id)} placeholder="z. B. „Angebot prüfen morgen !!“" />
                 : <button className="pl-add" onClick={() => setAdding(l.id)}><Plus size={14} /> Aufgabe hinzufügen</button>}
             </section>
           );
@@ -912,10 +975,10 @@ function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
             <CheckCheck size={16} className="pl-kdone" />
             <h2>Erledigt</h2>
             <span className="pl-kcount">{done.length}</span>
-            {done.length > 0 && <ColumnMenu name="Erledigt"><button className="danger" onClick={clearDone}><Eraser size={15} /> Erledigte löschen</button></ColumnMenu>}
+            {mine.length > 0 && <ColumnMenu name="Erledigt"><button className="danger" onClick={clearDone}><Eraser size={15} /> Erledigte löschen</button></ColumnMenu>}
           </header>
           <MotionList className="pl-kcards" onScroll={moreDone}>{done.slice(0, doneShown).map((t) => card(t, 'done', done))}</MotionList>
-          {!done.length && <p className="pl-hint">Noch nichts erledigt.</p>}
+          {!done.length && <p className="pl-hint">{top.length === all.length ? 'Noch nichts erledigt.' : 'Hierzu ist nichts erledigt.'}</p>}
         </section>
         {mayEdit && archived.length > 0 && (
           <div className="pl-kmore">
@@ -924,6 +987,7 @@ function TaskBoard({ tasks, lists, actions, reload, setTasks, onEditList }) {
           </div>
         )}
       </div>
+      {editTags && <TagsModal onClose={() => setEditTags(false)} onChanged={reload} />}
     </>
   );
 }

@@ -25,7 +25,7 @@ export const KINDS = {
 };
 export const DEVICE_KINDS = Object.keys(KINDS).filter((kind) => KINDS[kind].device);
 // sent to one account only
-const PERSONAL = ['eventReminders', 'taskReminders', 'events', 'shares', 'lent', 'wishPrices'];
+const PERSONAL = ['eventReminders', 'taskReminders', 'events', 'tasks', 'shares', 'lent', 'wishPrices'];
 const PREFIX = { ok: 'OK', warning: 'Warnung', test: 'Test' };
 export const prefixOf = (level) => PREFIX[level] || 'Fehler';
 const LISTS = { dashboard: ['all', 'chosen'], devices: ['all', 'groups'] };

@@ -106,6 +106,7 @@ export default function AlertSettings({ saved, value: v, set, mailOk, onGroups }
     ['eventReminders', 'Erinnerungen an Termine', 'Zu der Zeit, die am Termin eingestellt ist'],
     ['taskReminders', 'Erinnerungen an Aufgaben', 'Zu der Zeit, die an der Aufgabe eingestellt ist, auch bei Fristen von Briefen'],
     ['events', 'Termine mit dir', 'Jemand trägt dich bei einem Termin ein, verschiebt ihn oder sagt ihn ab'],
+    ['tasks', 'Aufgaben für dich', 'Jemand weist dir eine Aufgabe zu'],
     ['summary', 'Zusammenfassung am Morgen', <>Ab {clock(info.summaryHour)} Uhr, was heute ansteht. Die Uhrzeit steht unter <Link to="/settings/planner#zusammenfassung">Planer & Kalender</Link></>],
     ...(info.waste ? [['wasteReminder', 'Müllabfuhr', <>Am Vorabend ab {clock(info.wasteHour)} Uhr. Die Uhrzeit steht unter <Link to="/settings/planner#muellabfuhr">Planer & Kalender</Link></>]] : []),
   ];
@@ -204,7 +205,7 @@ export default function AlertSettings({ saved, value: v, set, mailOk, onGroups }
       {alertCards.Kalender() && (
         <SetCard title="Kalender" status={status(calendar)} description="Termine und Aufgaben aus dem Planer. Erinnerungen und Zusammenfassung kommen nur per E-Mail oder Push.">
           <div className="set-rows">{calendar.map(row)}</div>
-          {quiet && calendar.some(([k]) => k !== 'events' && v[k]) && <p className="hint warn-text">E-Mail und Push sind aus, deshalb kommen gerade keine Erinnerungen.</p>}
+          {quiet && calendar.some(([k]) => k !== 'events' && k !== 'tasks' && v[k]) && <p className="hint warn-text">E-Mail und Push sind aus, deshalb kommen gerade keine Erinnerungen.</p>}
         </SetCard>
       )}
 
